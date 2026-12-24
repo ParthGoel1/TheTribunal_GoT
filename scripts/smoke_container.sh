@@ -30,6 +30,7 @@ expect / 200 '<title>Tribunal</title>'
 expect /trials/example 200 '<title>Tribunal</title>'
 expect /api/unknown 404 'Not Found'
 expect /api/case 503 'case_assets_missing'
+expect /api/models 200 '"synthetic":true'
 expect /licenses/third-party.txt 200 'SIL OPEN FONT LICENSE'
 asset=$(curl -fsS "$base/" | grep -oE '/assets/[^"]+\.js' | head -1)
 expect "$asset" 200 'Service is running'

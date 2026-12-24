@@ -1,6 +1,7 @@
 import "./App.css";
 import { CaseBriefing } from "./case/CaseBriefing";
 import { checkHealth } from "./health";
+import { TrialSetup } from "./setup/TrialSetup";
 import { Button } from "./ui/Button";
 import { ChamberArches } from "./ui/ChamberArches";
 import { Panel } from "./ui/Panel";
@@ -49,7 +50,12 @@ export function App() {
             )}
           </Panel>
         </div>
-        {health === "ready" && <CaseBriefing />}
+        {health === "ready" && (
+          <>
+            <CaseBriefing />
+            <TrialSetup />
+          </>
+        )}
       </main>
       <footer>
         <p>

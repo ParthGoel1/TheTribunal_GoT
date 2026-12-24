@@ -13,6 +13,7 @@ function stubFetch(...replies: Array<() => Promise<Response>>) {
   const queue = [...replies];
   fetchMock.mockImplementation(async (url) => {
     if (url === "/api/case") return json(caseFixture);
+    if (url === "/api/models") return json({ version: "t", synthetic: true, models: [] });
     const reply = queue.shift();
     if (!reply) throw new Error("Unexpected request");
     return reply();

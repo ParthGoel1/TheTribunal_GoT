@@ -64,12 +64,7 @@
         "judge_b": "synthetic/model-1",
         "judge_c": "synthetic/model-2"
       },
-      "issues": [
-        [
-          "assignments",
-          "mixed_models"
-        ]
-      ]
+      "issues": [["assignments", "mixed_models"]]
     },
     {
       "name": "single-model setup given seven models",
@@ -83,12 +78,7 @@
         "judge_b": "synthetic/model-6",
         "judge_c": "synthetic/model-7"
       },
-      "issues": [
-        [
-          "assignments",
-          "mixed_models"
-        ]
-      ]
+      "issues": [["assignments", "mixed_models"]]
     },
     {
       "name": "seven-model setup given one model",
@@ -103,34 +93,13 @@
         "judge_c": "synthetic/model-1"
       },
       "issues": [
-        [
-          "assignments.jon_snow",
-          "duplicate_model"
-        ],
-        [
-          "assignments.tyrion_lannister",
-          "duplicate_model"
-        ],
-        [
-          "assignments.daenerys_targaryen",
-          "duplicate_model"
-        ],
-        [
-          "assignments.grey_worm",
-          "duplicate_model"
-        ],
-        [
-          "assignments.judge_a",
-          "duplicate_model"
-        ],
-        [
-          "assignments.judge_b",
-          "duplicate_model"
-        ],
-        [
-          "assignments.judge_c",
-          "duplicate_model"
-        ]
+        ["assignments.jon_snow", "duplicate_model"],
+        ["assignments.tyrion_lannister", "duplicate_model"],
+        ["assignments.daenerys_targaryen", "duplicate_model"],
+        ["assignments.grey_worm", "duplicate_model"],
+        ["assignments.judge_a", "duplicate_model"],
+        ["assignments.judge_b", "duplicate_model"],
+        ["assignments.judge_c", "duplicate_model"]
       ]
     },
     {
@@ -146,14 +115,8 @@
         "judge_c": "synthetic/model-1"
       },
       "issues": [
-        [
-          "assignments.jon_snow",
-          "duplicate_model"
-        ],
-        [
-          "assignments.judge_c",
-          "duplicate_model"
-        ]
+        ["assignments.jon_snow", "duplicate_model"],
+        ["assignments.judge_c", "duplicate_model"]
       ]
     },
     {
@@ -167,12 +130,7 @@
         "judge_b": "synthetic/model-1",
         "judge_c": "synthetic/model-1"
       },
-      "issues": [
-        [
-          "assignments.grey_worm",
-          "missing_role"
-        ]
-      ]
+      "issues": [["assignments.grey_worm", "missing_role"]]
     },
     {
       "name": "missing role in a seven-model setup",
@@ -185,46 +143,20 @@
         "judge_b": "synthetic/model-6",
         "judge_c": "synthetic/model-7"
       },
-      "issues": [
-        [
-          "assignments.judge_a",
-          "missing_role"
-        ]
-      ]
+      "issues": [["assignments.judge_a", "missing_role"]]
     },
     {
       "name": "no roles",
       "mode": "seven_models",
       "assignments": {},
       "issues": [
-        [
-          "assignments.jon_snow",
-          "missing_role"
-        ],
-        [
-          "assignments.tyrion_lannister",
-          "missing_role"
-        ],
-        [
-          "assignments.daenerys_targaryen",
-          "missing_role"
-        ],
-        [
-          "assignments.grey_worm",
-          "missing_role"
-        ],
-        [
-          "assignments.judge_a",
-          "missing_role"
-        ],
-        [
-          "assignments.judge_b",
-          "missing_role"
-        ],
-        [
-          "assignments.judge_c",
-          "missing_role"
-        ]
+        ["assignments.jon_snow", "missing_role"],
+        ["assignments.tyrion_lannister", "missing_role"],
+        ["assignments.daenerys_targaryen", "missing_role"],
+        ["assignments.grey_worm", "missing_role"],
+        ["assignments.judge_a", "missing_role"],
+        ["assignments.judge_b", "missing_role"],
+        ["assignments.judge_c", "missing_role"]
       ]
     },
     {
@@ -240,12 +172,7 @@
         "judge_c": "synthetic/model-7",
         "judge_d": "synthetic/model-8"
       },
-      "issues": [
-        [
-          "assignments",
-          "unknown_role"
-        ]
-      ]
+      "issues": [["assignments", "unknown_role"]]
     },
     {
       "name": "extra role in a single-model setup",
@@ -260,12 +187,7 @@
         "judge_c": "synthetic/model-1",
         "narrator": "synthetic/model-1"
       },
-      "issues": [
-        [
-          "assignments",
-          "unknown_role"
-        ]
-      ]
+      "issues": [["assignments", "unknown_role"]]
     },
     {
       "name": "misspelled role",
@@ -280,14 +202,8 @@
         "Jon_Snow": "synthetic/model-1"
       },
       "issues": [
-        [
-          "assignments.jon_snow",
-          "missing_role"
-        ],
-        [
-          "assignments",
-          "unknown_role"
-        ]
+        ["assignments.jon_snow", "missing_role"],
+        ["assignments", "unknown_role"]
       ]
     },
     {
@@ -302,12 +218,7 @@
         "judge_b": "other/model",
         "judge_c": "synthetic/model-7"
       },
-      "issues": [
-        [
-          "assignments.judge_b",
-          "unapproved_model"
-        ]
-      ]
+      "issues": [["assignments.judge_b", "unapproved_model"]]
     },
     {
       "name": "unapproved model for every role",
@@ -322,34 +233,13 @@
         "judge_c": "other/model"
       },
       "issues": [
-        [
-          "assignments.jon_snow",
-          "unapproved_model"
-        ],
-        [
-          "assignments.tyrion_lannister",
-          "unapproved_model"
-        ],
-        [
-          "assignments.daenerys_targaryen",
-          "unapproved_model"
-        ],
-        [
-          "assignments.grey_worm",
-          "unapproved_model"
-        ],
-        [
-          "assignments.judge_a",
-          "unapproved_model"
-        ],
-        [
-          "assignments.judge_b",
-          "unapproved_model"
-        ],
-        [
-          "assignments.judge_c",
-          "unapproved_model"
-        ]
+        ["assignments.jon_snow", "unapproved_model"],
+        ["assignments.tyrion_lannister", "unapproved_model"],
+        ["assignments.daenerys_targaryen", "unapproved_model"],
+        ["assignments.grey_worm", "unapproved_model"],
+        ["assignments.judge_a", "unapproved_model"],
+        ["assignments.judge_b", "unapproved_model"],
+        ["assignments.judge_c", "unapproved_model"]
       ]
     },
     {
@@ -364,12 +254,7 @@
         "judge_b": "synthetic/model-6:latest",
         "judge_c": "synthetic/model-7"
       },
-      "issues": [
-        [
-          "assignments.judge_b",
-          "unapproved_model"
-        ]
-      ]
+      "issues": [["assignments.judge_b", "unapproved_model"]]
     },
     {
       "name": "approved model in different letter case",
@@ -383,12 +268,7 @@
         "judge_b": "SYNTHETIC/MODEL-6",
         "judge_c": "synthetic/model-7"
       },
-      "issues": [
-        [
-          "assignments.judge_b",
-          "unapproved_model"
-        ]
-      ]
+      "issues": [["assignments.judge_b", "unapproved_model"]]
     },
     {
       "name": "approved model with a trailing space",
@@ -402,12 +282,7 @@
         "judge_b": "synthetic/model-6 ",
         "judge_c": "synthetic/model-7"
       },
-      "issues": [
-        [
-          "assignments.judge_b",
-          "unapproved_model"
-        ]
-      ]
+      "issues": [["assignments.judge_b", "unapproved_model"]]
     },
     {
       "name": "no model chosen for one role",
@@ -421,12 +296,7 @@
         "judge_b": "",
         "judge_c": "synthetic/model-7"
       },
-      "issues": [
-        [
-          "assignments.judge_b",
-          "unapproved_model"
-        ]
-      ]
+      "issues": [["assignments.judge_b", "unapproved_model"]]
     },
     {
       "name": "two roles sharing an unapproved model",
@@ -441,14 +311,8 @@
         "judge_c": "synthetic/model-7"
       },
       "issues": [
-        [
-          "assignments.judge_a",
-          "unapproved_model"
-        ],
-        [
-          "assignments.judge_b",
-          "unapproved_model"
-        ]
+        ["assignments.judge_a", "unapproved_model"],
+        ["assignments.judge_b", "unapproved_model"]
       ]
     }
   ]

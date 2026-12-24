@@ -21,8 +21,15 @@
   cursor: pointer;
 }
 
-.button:hover {
+.button:hover:enabled {
   background: var(--color-damson-deep);
+}
+
+.button:disabled {
+  border: 1px dashed var(--color-control);
+  background: transparent;
+  color: var(--color-ink-soft);
+  cursor: not-allowed;
 }
 
 .status {

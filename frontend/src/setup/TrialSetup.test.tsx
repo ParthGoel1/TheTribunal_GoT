@@ -1,0 +1,188 @@
+// FR-02, FR-03, NFR-05: choosing a configuration, with trials still disabled.
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import axe from "axe-core";
+import { expect, test, vi } from "vitest";
+import { TrialSetup } from "./TrialSetup";
+
+const models = {
+  version: "synthetic-1",
+  synthetic: true,
+  models: Array.from({ length: 8 }, (_, index) => ({
+    id: `synthetic/model-${index + 1}`,
+    label: `Synthetic model ${index + 1}`,
+  })),
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const valid = async () => json({ valid: true, issues: [] });
+
+function stubFetch({
+  list = async () => json(models),
+  check = valid,
+}: { list?: () => Promise<Response>; check?: () => Promise<Response> } = {}) {
+  const fetchMock = vi.fn<typeof fetch>(async (url) => {
+    if (url === "/api/models") return list();
+    if (url === "/api/configuration-checks") return check();
+    throw new Error(`Unexpected request: ${String(url)}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return {
+    checks: () =>
+      fetchMock.mock.calls
+        .filter(([url]) => url === "/api/configuration-checks")
+        .map(([, init]) => JSON.parse(String(init?.body))),
+    urls: () => fetchMock.mock.calls.map(([url]) => String(url)),
+  };
+}
+
+async function renderSetup(options?: Parameters<typeof stubFetch>[0]) {
+  const requests = stubFetch(options);
+  const view = render(<TrialSetup />);
+  await screen.findByRole("radio", { name: /Version 1/ });
+  return { ...view, ...requests };
+}
+
+const chooseVersion2 = () => fireEvent.click(screen.getByRole("radio", { name: /Version 2/ }));
+const choose = (role: string, model: string) =>
+  fireEvent.change(screen.getByLabelText(role), { target: { value: model } });
+const check = () => fireEvent.click(screen.getByRole("button", { name: "Check setup" }));
+
+test("labels the models as placeholders", async () => {
+  await renderSetup();
+  expect(screen.getByText(/placeholder models/)).toBeVisible();
+});
+
+test("version 1 assigns one model to all seven roles", async () => {
+  const { checks } = await renderSetup();
+  expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  choose("Model for all seven roles", "synthetic/model-3");
+  check();
+  expect(await screen.findByText("This setup is valid.")).toBeVisible();
+  const [body] = checks();
+  expect(body.mode).toBe("single_model");
+  expect(Object.keys(body.assignments)).toHaveLength(7);
+  expect(new Set(Object.values(body.assignments))).toEqual(new Set(["synthetic/model-3"]));
+});
+
+test("version 2 starts with seven different models, grouped by role", async () => {
+  const { checks } = await renderSetup();
+  chooseVersion2();
+  expect(screen.getAllByRole("combobox")).toHaveLength(7);
+  for (const [group, count] of [
+    ["Defence", 2],
+    ["Prosecution", 2],
+    ["Judges", 3],
+  ] as const) {
+    const fields = screen.getByRole("group", { name: group });
+    expect(within(fields).getAllByRole("combobox")).toHaveLength(count);
+  }
+  check();
+  expect(await screen.findByText("This setup is valid.")).toBeVisible();
+  expect(new Set(Object.values(checks()[0].assignments)).size).toBe(7);
+});
+
+test("marks both roles that share a model and sends nothing until fixed", async () => {
+  const { checks } = await renderSetup();
+  chooseVersion2();
+  choose("Judge C", "synthetic/model-1");
+  for (const role of ["Jon Snow", "Judge C"]) {
+    expect(screen.getByLabelText(role)).toBeInvalid();
+    expect(screen.getByLabelText(role)).toHaveAccessibleDescription(/different model/);
+  }
+  expect(screen.getByLabelText("Judge A")).toBeValid();
+
+  check();
+  expect(screen.getByRole("alert")).toHaveTextContent("2 roles");
+  expect(screen.getByLabelText("Jon Snow")).toHaveFocus();
+  expect(checks()).toHaveLength(0);
+
+  choose("Judge C", "synthetic/model-8");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Jon Snow")).toBeValid();
+  check();
+  expect(await screen.findByText("This setup is valid.")).toBeVisible();
+});
+
+test("requires a model for every role", async () => {
+  const { checks } = await renderSetup();
+  chooseVersion2();
+  choose("Grey Worm", "");
+  check();
+  expect(screen.getByLabelText("Grey Worm")).toBeInvalid();
+  expect(screen.getByRole("alert")).toHaveTextContent("1 role");
+  expect(checks()).toHaveLength(0);
+});
+
+test("keeps each version's choices when switching", async () => {
+  await renderSetup();
+  chooseVersion2();
+  choose("Judge C", "synthetic/model-8");
+  fireEvent.click(screen.getByRole("radio", { name: /Version 1/ }));
+  chooseVersion2();
+  expect(screen.getByLabelText("Judge C")).toHaveValue("synthetic/model-8");
+});
+
+test("shows the server's reasons when it disagrees", async () => {
+  const issue = {
+    path: "assignments.judge_a",
+    code: "unapproved_model",
+    message: "Choose a model from the approved list",
+  };
+  await renderSetup({ check: async () => json({ valid: false, issues: [issue] }) });
+  check();
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Judge A: Choose a model from the approved list");
+  expect(screen.queryByText("This setup is valid.")).not.toBeInTheDocument();
+});
+
+test.each([
+  ["the network fails", async () => Promise.reject(new TypeError("offline"))],
+  ["the server fails", async () => json({}, 500)],
+  ["the answer is malformed", async () => json({ issues: [] })],
+])("never reports a valid setup when %s", async (_case, reply) => {
+  await renderSetup({ check: reply });
+  check();
+  expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t be checked");
+  expect(screen.queryByText("This setup is valid.")).not.toBeInTheDocument();
+});
+
+test("ignores an answer about a setup that has since changed", async () => {
+  let answer: (response: Response) => void = () => {};
+  await renderSetup({ check: () => new Promise((resolve) => (answer = resolve)) });
+  check();
+  choose("Model for all seven roles", "synthetic/model-2");
+  answer(await valid());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByText("This setup is valid.")).not.toBeInTheDocument();
+});
+
+test("cannot start a trial, even with a valid setup", async () => {
+  const { urls } = await renderSetup();
+  check();
+  await screen.findByText("This setup is valid.");
+  const start = screen.getByRole("button", { name: "Start trial" });
+  expect(start).toBeDisabled();
+  expect(start).toHaveAccessibleDescription(/isn’t available yet/);
+  fireEvent.click(start);
+  expect(new Set(urls())).toEqual(new Set(["/api/models", "/api/configuration-checks"]));
+});
+
+test("explains when models cannot be loaded and lets the user retry", async () => {
+  let attempts = 0;
+  stubFetch({ list: async () => (attempts++ === 0 ? json({}, 500) : json(models)) });
+  render(<TrialSetup />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("models couldn’t be loaded");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("radio", { name: /Version 1/ })).toBeVisible();
+});
+
+test("has no detectable accessibility violations, including with errors", async () => {
+  const { container } = await renderSetup();
+  chooseVersion2();
+  choose("Judge C", "synthetic/model-1");
+  check();
+  await waitFor(() => expect(screen.getByRole("alert")).toBeVisible());
+  const { violations } = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations).toEqual([]);
+});

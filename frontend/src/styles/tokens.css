@@ -6,6 +6,7 @@
   --color-ink: #211a1e;
   --color-ink-soft: #5b5258;
   --color-rule: #c3c1bf;
+  --color-control: #7a7377; /* Borders of inputs; at least 3:1 on the sheet */
 
   /* Damson: the person's actions and judgment, plus the masthead */
   --color-damson: #451a2b;

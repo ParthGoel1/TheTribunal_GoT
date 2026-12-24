@@ -31,6 +31,10 @@ test.each([
   expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
 });
 
+test("control borders reach 3:1 on the sheet", () => {
+  expect(contrast("color-control", "color-sheet")).toBeGreaterThanOrEqual(3);
+});
+
 test("defence and prosecution carry nearly equal visual weight", () => {
   const difference =
     contrast("color-defence", "color-sheet") - contrast("color-prosecution", "color-sheet");

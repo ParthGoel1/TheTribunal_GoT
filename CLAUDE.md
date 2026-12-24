@@ -1,0 +1,70 @@
+# CLAUDE.md — Tribunal agent context
+
+## Mission and authority
+
+Build the Tribunal for Parth Goel's Agentic Software Engineering course. Claude Code is permitted per the owner. **Read [spec.md](spec.md) before editing; it owns product behavior, requirements, customer decisions and acceptance criteria.** This file governs implementation. Read only relevant existing code and audit entries for the active task.
+
+Parth is the engineer and approves product/architecture changes, model selection, spending, deployment/publication and risky actions. You own routine implementation details within an approved task (functions, module organization, local refactoring, tests). Do not invent ambiguous requirements; propose the smallest defensible decision and explain trade-offs. Never weaken an acceptance criterion silently.
+
+## Build-turn discipline
+
+A build turn is one bounded, authorized coding task starting from a committed Git checkpoint, with implementation, verification and a handoff. The course requires a commit before every agent run; apply this conservatively to each new authorized coding run, and seek clarification if the course defines a stricter boundary.
+
+1. Inspect Git status/log; ensure a genuine pre-run commit. Preserve user work; do not stash, reset or amend without approval.
+2. Restate task, relevant FR/NFR/AC IDs, plan and exclusions. Ask only when a consequential decision is missing.
+3. Implement the smallest complete, verifiable slice. Use TDD where appropriate.
+4. Review diff, run relevant checks and practical regression suite; record observed outcomes.
+5. Update the context state below and `docs/verification.md`; explain limitations and next action.
+6. Make meaningful local commits within the authorized turn, ending with a clean tree (DEC-03). Then stop: the owner reviews and must approve the next turn. Do not push, amend published history, deploy, incur charges, publish restricted assets or perform destructive actions without approval.
+
+Target roughly eight meaningful commits per working day by using small coherent slices; never create no-op, backdated or fabricated history to meet a quota. Test implementation and feature implementation may be separate meaningful commits when the evidence supports it.
+
+## Testing and verification
+
+- Use RED → GREEN → REFACTOR for software behavior (validators, orchestration, contracts, state transitions, persistence rules, authorization). Capture actual failing test for expected missing behavior, then actual passing tests and regression results. Don't weaken tests just to make them pass.
+- Use deterministic fake model responses in default unit/integration tests, isolated PostgreSQL for real persistence checks, component/browser tests for interaction, and health/smoke/manual checks for deployment or docs. Do not manufacture a failing unit test for every non-code task.
+- Exercise negative paths: invalid mode/output, independent prompts, injection-like advocate content, retries with feedback, historical recovery provenance, database-only retries and ambiguous commits, overlapping starts, owner scope, cost limits, failed state, replay without inference.
+- Live tests require owner-approved budget and real OpenRouter calls. Never present fake responses as live. Do not assert a predetermined morally correct verdict.
+- Engineer/designated reviewer assesses sampled AI output against spec's semantic checklist. End users exercise moral judgment, not mandatory quality evaluation.
+- Report unavailable checks honestly; never claim a test, deployment, live run or review occurred unless observed.
+
+## Implementation and safety
+
+- Honor spec architecture (React + TypeScript, FastAPI, PostgreSQL, OpenRouter; one shared fixed workflow). Keep API handlers thin, contracts typed and model adapter injectable.
+- Follow spec's exact role isolation, prompt/version snapshots, retry/recovery and human-authority rules. No hidden model substitution or unlabeled reuse. Treat all LLM-generated text as inert data; delimit it and separate it from trusted judge instructions.
+- Persist attempt records before dispatch; never reissue a paid call solely because persistence failed. Use idempotent storage writes/transactions, preserve original outputs, and transparently mark uncertain failures.
+- Tie record ownership to persistent reviewer identities, not sessions; store access codes only as secure hashes. Enforce ownership, atomic single-active-run policy, duplicate redirect only for same owner, configured budget and curated model IDs. Default tests must not spend real credit.
+- Keep credentials server-side in environment/secret storage, use placeholder-only .env.example and .gitignore. No keys in code, frontend, logs, snapshots or exports. Escape model text; parameterize database access; minimize personal data.
+- Prefer readable cohesive functions and minimal dependencies. Don't add features beyond scope or frameworks without justification. Never stage `source-materials/`, `private-assets/` or text extracted from the course pack; tests use synthetic fixtures. External reference repositories are for engineering inspiration only: do not copy their implementation or adopt conflicting requirements. Never publish restricted course assets or email content without permission; record decisions in your own words.
+
+## Audit artifacts
+
+- `spec.md`: product source of truth; approved changes recorded with rationale.
+- `docs/decisions.md`: date, decision ID, choice, alternatives, reason, approval/source, affected requirements.
+- `docs/verification.md`: append actual turn date/time, scope/IDs, pre-run commit hash, task prompt or faithful summary, changed paths, RED/GREEN/refactor or other verification commands and observed results, live/manual evidence, risks and review status. Link genuine result commits when available.
+- `README.md`: accurate current project status, actual setup/test instructions and live URL after verification. No invented facts.
+
+## Build roadmap (approved 24 December 2026, DEC-01 and DEC-04)
+
+| Turn | Scope | Frontend increment | Gate |
+|---|---|---|---|
+| 1 | Deployable skeleton, test harness, hosting research | App shell showing API health | Local container serves app and health endpoint |
+| 2 | Case assets and immutable snapshots | Case briefing | AC-01, AC-22 (part) |
+| 3 | Output contracts and model rules | Trial setup form and validation | AC-02, AC-03, AC-08 |
+| 4 | Prompts and seven-role pipeline with a fake model | Results view on labelled fake data | AC-04, AC-06, AC-07, AC-10 (part) |
+| 5 | PostgreSQL records, reviewer identities, start lock | Cost and provenance fields in results | AC-05, AC-11, AC-22 (part) |
+| 6 | Retries, opted-in recovery, reconciliation | Failed, partial and recovered states | AC-09, AC-18, AC-23, AC-24 |
+| 7 | Sessions, trial API, worker, history | Sign-in, start, progress and history wired to the API | AC-05, AC-12, AC-17, AC-26 |
+| 8 | OpenRouter adapter, model allowlist, budget guard | Model choices and cost estimate | AC-03, AC-11, AC-17, AC-27; live smoke call only if approved |
+
+After turn 8: live trials in both modes, human verdicts, rerun, comparison, exports, publication, semantic evaluation, accessibility/E2E, CI if not already added, and release checks. Each needs its own approved turn.
+
+Scaffold the deployable app early (before all features are done); validate each slice locally and the finished application in its actual hosted environment. Split slices into smaller turns with meaningful tests and commits. Do not spend all the time on foundations before proving the workflow.
+
+## Current state — update each turn
+
+- **Baseline:** Git initialized on `main` on 24 December 2026; the baseline commit holds planning documents only. The initial planning run happened before the repository existed (see `docs/verification.md`).
+- **Approved:** the eight-turn plan with decisions DEC-01 to DEC-11 in `docs/decisions.md`.
+- **Next:** Turn 1, awaiting explicit owner approval.
+- **Open:** exact revised deadline, hosting provider, seven-model allowlist with pricing and settings, asset redistribution permission, public repository location.
+- **Last verified gate:** documentation and repository hygiene only. No application code, tests, spending, push or deployment.

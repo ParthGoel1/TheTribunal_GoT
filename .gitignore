@@ -1,0 +1,46 @@
+# Restricted course material (redistribution not confirmed; see DEC-02)
+source-materials/
+private-assets/
+*.docx
+*.pdf
+*.pptx
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+secrets/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node and frontend output
+node_modules/
+dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Local data and logs
+*.log
+*.dump
+*.sqlite3
+pgdata/
+
+# OS, editor and local agent settings
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

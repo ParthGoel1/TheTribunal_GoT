@@ -1,0 +1,30 @@
+# Decision log
+
+Decisions are recorded in our own words. All entries below were approved by Parth Goel (owner) on 24 December 2026, in response to the plan and recommendations from the initial planning run. Customer decisions D-01 to D-07 are in [spec.md](../spec.md).
+
+| ID | Choice | Alternatives considered | Reason | Affects |
+|---|---|---|---|---|
+| DEC-01 | Build in eight bounded turns, each separately approved. | Larger slices with fewer reviews | Small turns keep work reviewable and evidence specific. | All |
+| DEC-02 | Keep the course pack and extracted text out of Git until redistribution permission is confirmed. Identify assets by SHA-256; use synthetic test fixtures where appropriate. | Commit the pack; paraphrase the profiles | Git history is hard to retract, and paraphrasing would break the verbatim requirement. | FR-01, FR-18, NFR-08, AC-01 |
+| DEC-03 | The agent may make meaningful local commits within an authorized turn. No pushing, no amending published history, no starting the next turn without approval. | Owner makes every commit after review | Allows separate test and implementation commits while keeping owner control. Replaces the earlier rule that only the owner commits. | NFR-08, AC-21 |
+| DEC-04 | Persistence comes before paid inference, and minimal frontend work accompanies each backend component. | Original roadmap with live inference first; frontend after turn 8 | Attempts must be saved before dispatch, so live calls need the database. Incremental frontend work exposes integration problems early. | FR-04, FR-10, FR-11, AC-24 |
+| DEC-05 | Individual access codes tied to persistent reviewer identities, stored securely, with authenticated sessions. | One shared code; ownership by session cookie | Session ownership would lose history on expiry, and a shared code would mix reviewers' private records. | FR-19, NFR-02, NFR-07, AC-17, AC-26 |
+| DEC-06 | Owner-only publication flag for completed trials, excluding human judgments and sensitive information. | Publish everything; no public demo | The specification promised public demos without a mechanism. Adds FR-20. | FR-20, NFR-07, AC-25 |
+| DEC-07 | Separate OpenRouter keys: $1 development, $3 hosted, $1 reserved. Keep actual, estimated and reserved cost distinct; treat unknown cost conservatively. | One shared key and ledger | Separate local and hosted databases cannot each see all spending on one key. | FR-10, NFR-03, AC-11, AC-27 |
+| DEC-08 | One single-origin container for React and FastAPI, with managed PostgreSQL. Provider still open pending research into current options and prices. | Separately hosted frontend and backend | Fewer moving parts, simpler cookies and CORS. | FR-17, NFR-02, AC-20 |
+| DEC-09 | Keep official profiles verbatim. The shared prompt requires charge-sheet grounding for advocate arguments and bars later events from informing the judgment. | Edit profiles; rely on profiles alone | The pack admits television events generally but asks for charge-sheet support, and one profile mentions a later event. Assessed semantically. | FR-05, FR-06, section 12 |
+| DEC-10 | Seven distinct affordable models that support the required structured outputs. No silent substitution. Live inference needs explicit approval. | Models without structured-output support; automatic fallback | Comparable output handling and honest attribution. Specific models remain open. | FR-02, FR-03, AC-03 |
+| DEC-11 | TDD where appropriate, offline regression and database integration tests, frontend verification, and eventually GitHub Actions CI, with evidence linked to requirement IDs. | Manual checks only | Repeatable evidence without spending inference credit. | NFR-08, AC-21 |
+
+## External references
+
+The owner reviewed two external repositories for engineering inspiration:
+
+- https://github.com/Shlomi-Hazan/ase26-the-tribunal
+- https://github.com/guycn1/tribunal
+
+Lessons noted by the owner: atomic run claims, budget preflight, per-attempt cost accounting, background execution, bounded retries and genuine audit trails. Their implementation is not to be copied, and requirements that conflict with our specification are not adopted. The agent has not opened either repository as of this entry.
+
+## Still open
+
+Exact revised deadline; hosting provider; seven-model allowlist, pricing and settings; asset redistribution permission, including public display of the case text in the app; public repository location.

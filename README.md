@@ -1,0 +1,84 @@
+# Tribunal
+
+**Seven AI participants. Three independent judgments. One human decision.**
+
+Tribunal is a cognified web application developed for Plaksha University's Agentic Software Engineering course by Parth Goel. Its fixed case asks whether Jon Snow was justified in killing Daenerys Targaryen, based on the information available to him at the time.
+
+> The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
+
+**Status:** planning baseline committed; implementation, live results and deployment pending.  
+**Live application:** pending verified deployment.
+
+## How the Tribunal works
+
+1. Review the official charge sheet (TRB-JS-001).
+2. Select a model configuration and explicitly start a trial.
+3. Four independent advocates present defence and prosecution arguments.
+4. Three independent judges apply separate philosophical frameworks to the charge sheet and all four arguments.
+5. Inspect the individual verdicts, supporting reasoning, uncertainty, time and cost.
+6. Make your own judgment, optionally record it, revisit past trials and compare configurations.
+
+No majority vote, composite verdict or machine-recommended final decision is generated.
+
+## Execution modes
+
+| | Version 1 | Version 2 |
+|---|---|---|
+| Models | One | Seven distinct |
+| Role invocations in a fresh successful trial | Seven | Seven |
+| Profiles and case | Identical | Identical |
+| Workflow and output formats | Identical | Identical |
+
+Retries can add paid calls. If opted-in historical argument recovery is used, the output and source are explicitly marked; recovered runs are not treated as fully fresh trials. Replays do not call an LLM. Reruns create new records with their saved configuration and immutable prompt/case snapshot.
+
+| Advocates | Judges |
+|---|---|
+| Jon Snow — Defence | A — Duty and Right (Kant-inspired) |
+| Tyrion Lannister — Defence | B — Harm and Liberty (Mill-inspired) |
+| Daenerys Targaryen — Prosecution | C — Power and Responsibility (Arendt-inspired) |
+| Grey Worm — Prosecution | |
+
+## Architecture
+
+```text
+React + TypeScript (browser)
+          |
+    FastAPI REST API
+          |
+    Validate / authorize / budget gate
+          |
+    4 independent advocates  -> validate all arguments
+          |
+    3 independent judges     -> validate separate judgments
+          |
+    Human judgment (optional, separate)
+          |
+    PostgreSQL: snapshots, trials, results, call ledger
+
+All provider requests use the backend's shared OpenRouter adapter.
+```
+
+The planned deployment is one container serving both the built frontend and the API, with managed PostgreSQL. The server owns execution, persistence and access control. The browser never receives the OpenRouter key. The inference workflow is fixed and uses native Python orchestration.
+
+## Running the project
+
+The application is not scaffolded yet. Verified prerequisites, dependency installation, environment setup, migration, startup and test commands will be added here during implementation. Planned stack: Python, Node.js, PostgreSQL and OpenRouter.
+
+For a deployed instance, demos published by the owner will be public; live execution and private trial data will require an individual reviewer access code. An owner-funded $5 inference budget ($1 development, $3 hosted, $1 reserved) targets roughly ten live trials, subject to actual usage and model prices.
+
+The official case asset pack is not included in this repository because redistribution permission has not been confirmed. Hosting is separate.
+
+## Engineering and verification
+
+| Document | Purpose |
+|---|---|
+| [spec.md](spec.md) | Product requirements, contracts, acceptance criteria and approved decisions |
+| [CLAUDE.md](CLAUDE.md) | Agent instructions, TDD, guardrails and current state |
+| [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
+| [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |
+
+Development uses bounded agent turns with a Git commit before each run. TDD is used for deterministic behavior, fake model responses for repeatable testing, PostgreSQL integration and browser checks for full workflows, and explicit budgeted live evaluations for AI quality. No tests are claimed to pass before they are actually run.
+
+The public repository and verified deployed application form the course submission. Customer decisions and the specification-to-verification chain are recorded in the repository. The owner reports an extended deadline of approximately one week; the exact updated date is to be confirmed.
+
+Source: official updated Jon Snow asset pack, course documentation/lecture decks and professor-approved scope. Use course material only as authorized. Do not commit secrets or private correspondence.

@@ -81,3 +81,48 @@ Tests and implementation were committed together, so the RED results are recorde
 
 - **Not done:** no push, deployment, purchase, live inference or Turn 2 work.
 - **Review status:** awaiting owner review.
+
+## Turn 1, continued: design foundations (24 December 2026, started 14:45)
+
+- **Scope:** NFR-05 (part), NFR-06; groundwork for FR-11, FR-15 and AC-19.
+- **Pre-run commit:** `e784fd1`, clean tree.
+- **Task summary:** use Claude Design to set the visual direction, establish tokens and foundational components, and apply them only to the shell and health states. No screens that depend on unfinished backend work.
+- **Added versions:** `@fontsource/alegreya` and `@fontsource/alegreya-sans` 5.3.1, `axe-core` 4.14.1 (development only).
+
+### Test-first evidence
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Human-judgment message and focus after retry | 2 failed | 2 passed |
+| Token contrast and side balance | 10 failed, but see the note | 10 passed |
+| Automated accessibility in three states | Passed before and after; a regression guard, not test-first | 3 passed |
+
+**Note:** the first token RED was not valid evidence. Vitest blanks CSS by default, so those tests would have failed whatever the tokens were. After fixing the configuration, they were rerun against empty tokens (10 failed), deliberately weakened colors (4 failed) and the real tokens (10 passed).
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Frontend tests | 22 passed |
+| Backend tests | 12 passed |
+| Type check and production build | Passed |
+| Container smoke test with the new build | Passed |
+| axe-core in a real browser, including contrast | No violations: healthy state at 1280 px (container) and error state at 375 px (development server) |
+| Narrow layout | No horizontal scrolling at 320 px |
+| Keyboard | Retry button reachable with a visible outline; focus stays in the panel after retry |
+| Font loading | Fonts loaded from the application's own origin |
+
+### Result commits
+
+- `2d99d7f` design tokens, components and restyled shell
+- The commit containing this entry: design documentation and evidence
+
+### Limitations
+
+- Automated accessibility checks do not replace testing with a screen reader, which has not been done.
+- Reduced motion is implemented but was not exercised in a browser.
+- The canvas was reviewed through a local rendering of its design files, not in the canvas editor.
+- The argument and judgment layouts are design sketches only.
+
+- **Not done:** no push, deployment, purchase, live inference or Turn 2 work.
+- **Review status:** awaiting owner review.

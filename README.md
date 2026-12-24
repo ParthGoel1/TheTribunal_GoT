@@ -113,6 +113,7 @@ The official case asset pack is not included in this repository because redistri
 | [spec.md](spec.md) | Product requirements, contracts, acceptance criteria and approved decisions |
 | [CLAUDE.md](CLAUDE.md) | Agent instructions, TDD, guardrails and current state |
 | [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
+| [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
 | [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |
 

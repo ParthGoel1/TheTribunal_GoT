@@ -42,6 +42,7 @@ Target roughly eight meaningful commits per working day by using small coherent 
 - `spec.md`: product source of truth; approved changes recorded with rationale.
 - `docs/decisions.md`: date, decision ID, choice, alternatives, reason, approval/source, affected requirements.
 - `docs/verification.md`: append actual turn date/time, scope/IDs, pre-run commit hash, task prompt or faithful summary, changed paths, RED/GREEN/refactor or other verification commands and observed results, live/manual evidence, risks and review status. Link genuine result commits when available.
+- `docs/design.md`: visual rules and foundations. Follow it for all interface work, and use tokens and `frontend/src/ui` components before adding styles.
 - `README.md`: accurate current project status, actual setup/test instructions and live URL after verification. No invented facts.
 
 ## Build roadmap (approved 24 December 2026, DEC-01 and DEC-04)
@@ -65,7 +66,7 @@ Scaffold the deployable app early (before all features are done); validate each 
 
 - **Baseline:** Git initialized on `main` on 24 December 2026; the baseline commit holds planning documents only. The initial planning run happened before the repository existed (see `docs/verification.md`).
 - **Approved:** the eight-turn plan with decisions DEC-01 to DEC-11 in `docs/decisions.md`.
-- **Turn 1 complete, awaiting owner review:** `backend/` (FastAPI, `GET /api/health`, single-origin static serving), `frontend/` (React shell with loading, healthy and error states), `Dockerfile`, `scripts/smoke_container.sh`. No database or model code yet.
+- **Turn 1 complete, awaiting owner review:** `backend/` (FastAPI, `GET /api/health`, single-origin static serving), `frontend/` (design tokens, base components, and a React shell with loading, healthy and error states), `Dockerfile`, `scripts/smoke_container.sh`. No database or model code yet.
 - **Next:** Turn 2 (case assets, immutable snapshots, case briefing), awaiting explicit owner approval.
 - **Open:** hosting provider (Render recommended in `docs/hosting.md`), exact revised deadline, seven-model allowlist with pricing and settings, asset redistribution permission.
 - **Last verified gate:** Turn 1 tests and local container smoke test; see `docs/verification.md`. No spending or deployment. Only the baseline commit has been pushed.

@@ -1,0 +1,31 @@
+# Interface design
+
+The visual direction was developed on a Claude Design canvas (private to the owner), then implemented in `frontend/src`. The code is the source of truth for tokens and components.
+
+## Idea: the chamber
+
+A quiet stone chamber with three identical seats. It suggests a council hall through one architectural drawing and a letterform with calligraphic roots, not through parchment textures, crests or fantasy ornament.
+
+## Rules that carry meaning
+
+| Rule | Reason |
+|---|---|
+| Damson, the strongest color, marks the person's actions and judgment, plus the masthead. | The final judgment belongs to the person. |
+| Defence and prosecution use the same layout, size and heading level. Their label colors are matched in contrast. | Neither side is favored. |
+| All three judges use one panel style and equal widths, stacked equally on small screens. | No judge outranks another. |
+| Verdicts share one neutral style. Never use green, red or side colors for them. | Color must not suggest a correct answer. |
+| No tally, ranking or combined result appears anywhere. | Required by the specification. |
+| Every status has its own icon and wording. | Color is never the only signal. |
+
+## Foundations
+
+- **Tokens:** `frontend/src/styles/tokens.css` holds color, type, spacing, radius and target size. Components should use tokens; only the arch drawing has its own fixed shades.
+- **Type:** Alegreya for headings and Alegreya Sans for reading. Both are self-hosted under the SIL Open Font License, so pages make no third-party font request.
+- **Components:** `Panel`, `Button`, `StatusMessage` and `ChamberArches` in `frontend/src/ui`.
+- **Layout:** one column on phones and two from 52 rem, with no horizontal scrolling at 320 px.
+- **Accessibility:** WCAG AA text contrast (tested), 44 px targets, a visible 3 px focus outline, and no animation when reduced motion is requested.
+- **Theme:** light only for now.
+
+## Direction for later turns, not built
+
+The canvas also sketches facing defence and prosecution columns, three equal judgments, and a damson **Your judgment** section. It uses sample text only. Each part will be built in the turn that delivers its backend.

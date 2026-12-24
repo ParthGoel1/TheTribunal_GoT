@@ -1,0 +1,47 @@
+:root {
+  color: #211d19;
+  background: #f7f4ee;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+
+h1,
+h2 {
+  font-family: Georgia, serif;
+  line-height: 1.2;
+}
+
+section {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid #b9ad9b;
+}
+
+[role="alert"] {
+  color: #8f1d14;
+}
+
+button {
+  padding: 0.6rem 1rem;
+  border: 1px solid #211d19;
+  border-radius: 4px;
+  color: #ffffff;
+  background: #211d19;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 3px solid #a86a12;
+  outline-offset: 2px;
+}

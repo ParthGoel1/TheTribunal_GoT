@@ -65,6 +65,7 @@ Scaffold the deployable app early (before all features are done); validate each 
 
 - **Baseline:** Git initialized on `main` on 24 December 2026; the baseline commit holds planning documents only. The initial planning run happened before the repository existed (see `docs/verification.md`).
 - **Approved:** the eight-turn plan with decisions DEC-01 to DEC-11 in `docs/decisions.md`.
-- **Next:** Turn 1, awaiting explicit owner approval.
-- **Open:** exact revised deadline, hosting provider, seven-model allowlist with pricing and settings, asset redistribution permission.
-- **Last verified gate:** documentation and repository hygiene only. No application code, tests, spending, push or deployment.
+- **Turn 1 complete, awaiting owner review:** `backend/` (FastAPI, `GET /api/health`, single-origin static serving), `frontend/` (React shell with loading, healthy and error states), `Dockerfile`, `scripts/smoke_container.sh`. No database or model code yet.
+- **Next:** Turn 2 (case assets, immutable snapshots, case briefing), awaiting explicit owner approval.
+- **Open:** hosting provider (Render recommended in `docs/hosting.md`), exact revised deadline, seven-model allowlist with pricing and settings, asset redistribution permission.
+- **Last verified gate:** Turn 1 tests and local container smoke test; see `docs/verification.md`. No spending or deployment. Only the baseline commit has been pushed.

@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** planning baseline committed; implementation, live results and deployment pending.  
+**Status:** deployable skeleton only (health endpoint and app shell). Trials, live results and deployment are not implemented yet.  
 **Live application:** pending verified deployment.
 
 ## How the Tribunal works
@@ -62,7 +62,45 @@ The planned deployment is one container serving both the built frontend and the 
 
 ## Running the project
 
-The application is not scaffolded yet. Verified prerequisites, dependency installation, environment setup, migration, startup and test commands will be added here during implementation. Planned stack: Python, Node.js, PostgreSQL and OpenRouter.
+Currently available: a health endpoint and an app shell that reports service status. PostgreSQL and OpenRouter are not used yet.
+
+**Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
+
+### Development
+
+Start the API:
+
+```bash
+cd backend && uv run uvicorn app.main:app --reload --port 8000
+```
+
+In a second terminal, start the frontend and open http://localhost:5173. It forwards `/api` requests to the API.
+
+```bash
+cd frontend && npm ci && npm run dev
+```
+
+### Container
+
+```bash
+docker build -t tribunal . && docker run --rm -p 8000:8000 tribunal
+```
+
+Then open http://localhost:8000. Supported settings are listed in [.env.example](.env.example).
+
+### Checks
+
+```bash
+cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check .
+```
+
+```bash
+cd frontend && npm test && npm run build
+```
+
+```bash
+./scripts/smoke_container.sh
+```
 
 For a deployed instance, demos published by the owner will be public; live execution and private trial data will require an individual reviewer access code. An owner-funded $5 inference budget ($1 development, $3 hosted, $1 reserved) targets roughly ten live trials, subject to actual usage and model prices.
 
@@ -75,6 +113,7 @@ The official case asset pack is not included in this repository because redistri
 | [spec.md](spec.md) | Product requirements, contracts, acceptance criteria and approved decisions |
 | [CLAUDE.md](CLAUDE.md) | Agent instructions, TDD, guardrails and current state |
 | [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
+| [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |
 
 Development uses bounded agent turns with a Git commit before each run. TDD is used for deterministic behavior, fake model responses for repeatable testing, PostgreSQL integration and browser checks for full workflows, and explicit budgeted live evaluations for AI quality. No tests are claimed to pass before they are actually run.

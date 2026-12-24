@@ -18,5 +18,66 @@ Entries record only what was actually done and observed. Times are IST.
 - **Changed paths:** `.gitignore`, `spec.md`, `CLAUDE.md`, `README.md`, `docs/decisions.md`, `docs/verification.md`.
 - **Checks:** `.gitignore` was created before anything was staged; staged file names and content were checked for restricted assets and credentials before committing.
 - **Result commit:** the repository's root commit (`git rev-list --max-parents=0 HEAD`). A commit cannot contain its own hash.
-- **Not done:** no application code, tests, live inference, spending, push or deployment.
+- **Not done:** no application code, tests, live inference, spending or deployment.
+- **Afterwards:** baseline commit `01315d4` was pushed unchanged to the public repository with owner approval.
+- **Review status:** reviewed by the owner, who then approved Turn 1.
+
+## Turn 1: deployable skeleton (24 December 2026, started 14:38)
+
+- **Scope:** FR-17 (part), NFR-02 (part), NFR-05 (part), NFR-06, NFR-08. No acceptance criterion is fully met by this turn; it lays groundwork for AC-19 to AC-21.
+- **Pre-run commit:** `01315d4616c080dd36dbc70355012c636c823b5f`, clean tree.
+- **Task summary:** build a health endpoint independent of PostgreSQL and OpenRouter, a minimal React shell with loading, healthy and error states, and a multi-stage single-origin container; compare hosting without buying or deploying; refer to the course instructor by role; use a repository-local noreply identity; commit locally without pushing.
+
+### Runtime and dependency versions observed
+
+| Area | Versions |
+|---|---|
+| Python | 3.12.16 locally and in the image |
+| Node.js | 26.8.2 locally; 26.15.1 in the build image |
+| Backend | FastAPI 0.168.4, Starlette 1.11.2, Pydantic 2.14.4, Uvicorn 0.58.0 |
+| Backend tools | pytest 9.2.0, httpx2 2.18.2, Ruff 0.17.8, uv 0.13.10 |
+| Frontend | React 19.3.1, Vite 8.4.6, TypeScript 7.1.2 |
+| Frontend tests | Vitest 5.1.2, Testing Library 16.3.3, jsdom 31.3.0 |
+| Docker | Engine 29.10.2, linux/aarch64 |
+
+Exact resolved versions are locked in `backend/uv.lock` and `frontend/package-lock.json`.
+
+### Test-first evidence
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Health endpoint | 3 failed: route returned 404 | 3 passed |
+| App shell states | 7 failed: no status, alert or retry button | 7 passed |
+| Single-origin serving | 9 not passing (1 failed, 8 setup errors): `create_app` had no `static_dir` option | 12 backend tests passed in total |
+
+Tests and implementation were committed together, so the RED results are recorded here rather than as separate commits.
+
+### Other checks
+
+| Check | Result |
+|---|---|
+| `./scripts/smoke_container.sh` | Passed: health, root page, client route, unknown API route (404), built JavaScript, non-root user |
+| Image contents | Only backend code, dependencies and the built frontend; no `.docx` or `.env` files found |
+| Browser, development servers | With the API stopped, the error state appeared; after starting it, **Try again** led to the healthy state |
+| Browser, container at 375 px wide | Healthy state displayed; no console errors |
+| `npm audit` | 0 vulnerabilities reported |
+| Lint, format, type check, production build | Passed |
+
+### Result commits
+
+- `6d636f0` instructor wording, repository location and commit identity
+- `49b41ba` health endpoint
+- `5973a67` frontend shell
+- `4b0c813` single-origin container
+- The commit containing this entry: hosting research and evidence
+
+### Limitations
+
+- The container was tested on ARM only; hosts commonly use x86-64.
+- Base image tags are not pinned by digest, so rebuilds can pick up newer patch releases.
+- Health reports liveness only, not database or model readiness.
+- There is no CI or automated browser test yet. Browser checks were manual.
+- The instructor's name remains in already published commit `01315d4`.
+
+- **Not done:** no push, deployment, purchase, live inference or Turn 2 work.
 - **Review status:** awaiting owner review.

@@ -1,0 +1,12 @@
+# Allow only what the image needs; restricted material and secrets stay out.
+*
+!backend/
+!frontend/
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.env*
+**/tests

@@ -1,5 +1,6 @@
 // FR-17 (part), NFR-05: the shell reports real service health in every state.
 import { fireEvent, render, screen } from "@testing-library/react";
+import axe from "axe-core";
 import { expect, test, vi } from "vitest";
 import { App } from "./App";
 
@@ -48,4 +49,40 @@ test("recovers when the user retries", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Service is running")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test("states that the final judgment belongs to the person", () => {
+  stubFetch(() => new Promise(() => {}));
+  render(<App />);
+  expect(screen.getByRole("heading", { level: 1, name: "Tribunal" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { level: 2, name: "The final judgment is yours" }),
+  ).toBeInTheDocument();
+});
+
+test("keeps keyboard focus in the service panel after a retry", async () => {
+  stubFetch(
+    async () => json({}, 500),
+    () => new Promise(() => {}),
+  );
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "Try again" });
+  button.focus();
+  fireEvent.click(button);
+  expect(screen.getByRole("region", { name: "Service status" })).toHaveFocus();
+});
+
+test.each([
+  ["loading", () => new Promise<Response>(() => {}), "Checking service…"],
+  ["healthy", async () => healthy(), "Service is running"],
+  ["error", async () => json({}, 500), /Service is unavailable/],
+])("has no detectable accessibility violations when %s", async (_state, reply, text) => {
+  stubFetch(reply);
+  const { container } = render(<App />);
+  await screen.findByText(text);
+  // jsdom has no layout or canvas, so contrast is checked in tokens.test.ts and in a browser.
+  const { violations } = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations).toEqual([]);
 });

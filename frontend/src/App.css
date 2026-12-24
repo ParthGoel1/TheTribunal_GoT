@@ -1,0 +1,56 @@
+.masthead {
+  background: var(--color-damson);
+  color: var(--color-on-damson);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-10);
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-14) var(--space-6) var(--space-18);
+}
+
+.masthead .columns {
+  padding-bottom: 0;
+}
+
+.lead {
+  max-width: 24em;
+  margin-top: 1.25rem;
+  font-size: var(--text-lead);
+  line-height: 1.4;
+}
+
+.intro p {
+  max-width: 34em;
+  margin-top: var(--space-3);
+}
+
+.intro .note {
+  color: var(--color-ink-soft);
+}
+
+.panel .status {
+  margin-top: var(--space-4);
+}
+
+.panel .button {
+  margin-top: 1.25rem;
+}
+
+@media (min-width: 52rem) {
+  .columns {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+    column-gap: 4rem;
+  }
+
+  .masthead .columns {
+    align-items: end;
+  }
+
+  .masthead .title {
+    padding-bottom: var(--space-14);
+  }
+}

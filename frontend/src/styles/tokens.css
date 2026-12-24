@@ -1,0 +1,41 @@
+/* Design tokens. Rationale and usage rules: docs/design.md */
+:root {
+  /* Surfaces and text */
+  --color-ground: #e8e9e6;
+  --color-sheet: #fbfbfa;
+  --color-ink: #211a1e;
+  --color-ink-soft: #5b5258;
+  --color-rule: #c3c1bf;
+
+  /* Damson: the person's actions and judgment, plus the masthead */
+  --color-damson: #451a2b;
+  --color-damson-deep: #260c17;
+  --color-on-damson: #fbf7f8;
+
+  /* Side labels only; matched in weight. Never use these for verdicts. */
+  --color-defence: #2b5078;
+  --color-prosecution: #6e4a0c;
+
+  /* Failures; always paired with an icon and text */
+  --color-danger: #8e1616;
+
+  --font-display: "Alegreya", Georgia, serif;
+  --font-body: "Alegreya Sans", system-ui, sans-serif;
+  --text-display: clamp(3rem, 7vw, 5rem);
+  --text-heading: 2rem;
+  --text-subheading: 1.5rem;
+  --text-lead: 1.375rem;
+  --text-body: 1.125rem;
+
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-10: 2.5rem;
+  --space-14: 3.5rem;
+  --space-18: 4.5rem;
+
+  --radius: 4px;
+  --page-width: 72.5rem;
+  --target-size: 2.75rem;
+}

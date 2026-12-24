@@ -5,9 +5,12 @@ from fastapi import FastAPI, Response
 from pydantic import BaseModel
 
 from app.case_api import case_router
+from app.model_api import model_router
+from app.model_config import load_allowlist
 from app.static import FrontendFiles
 
 CASE_MANIFEST = Path(__file__).parent / "case_manifest.json"
+MODEL_ALLOWLIST = Path(__file__).parent / "models.json"
 
 
 class Health(BaseModel):
@@ -29,6 +32,7 @@ def create_app(
         return Health(status="ok", service="tribunal")
 
     app.include_router(case_router(asset_dir, manifest_path))
+    app.include_router(model_router(load_allowlist(MODEL_ALLOWLIST)))
 
     if static_dir is not None:
         app.mount("/", FrontendFiles(static_dir), name="frontend")

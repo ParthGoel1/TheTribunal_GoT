@@ -1,0 +1,38 @@
+{
+  "version": "synthetic-1",
+  "synthetic": true,
+  "models": [
+    {
+      "id": "synthetic/model-1",
+      "label": "Synthetic model 1"
+    },
+    {
+      "id": "synthetic/model-2",
+      "label": "Synthetic model 2"
+    },
+    {
+      "id": "synthetic/model-3",
+      "label": "Synthetic model 3"
+    },
+    {
+      "id": "synthetic/model-4",
+      "label": "Synthetic model 4"
+    },
+    {
+      "id": "synthetic/model-5",
+      "label": "Synthetic model 5"
+    },
+    {
+      "id": "synthetic/model-6",
+      "label": "Synthetic model 6"
+    },
+    {
+      "id": "synthetic/model-7",
+      "label": "Synthetic model 7"
+    },
+    {
+      "id": "synthetic/model-8",
+      "label": "Synthetic model 8"
+    }
+  ]
+}

@@ -19,7 +19,7 @@ Entries record only what was actually done and observed. Times are IST.
 - **Checks:** `.gitignore` was created before anything was staged; staged file names and content were checked for restricted assets and credentials before committing.
 - **Result commit:** the repository's root commit (`git rev-list --max-parents=0 HEAD`). A commit cannot contain its own hash.
 - **Not done:** no application code, tests, live inference, spending or deployment.
-- **Afterwards:** baseline commit `01315d4` was pushed unchanged to the public repository with owner approval.
+- **Afterwards:** baseline commit `01315d4` was pushed unchanged to the public repository with owner approval. Every later commit was still local when this was rechecked during Turn 3.
 - **Review status:** reviewed by the owner, who then approved Turn 1.
 
 ## Turn 1: deployable skeleton (24 December 2026, started 14:38)
@@ -195,4 +195,70 @@ A collection error shows only that the module was absent, not that each test fai
 - **Pending:** screen-reader and reduced-motion verification.
 
 - **Not done:** no push, deployment, purchase, live inference or Turn 3 work.
+- **Review status:** accepted by the owner, who then approved Turn 3.
+
+## Turn 3: output contracts, model rules and trial setup (24 December 2026, started 15:11)
+
+- **Scope:** FR-02, FR-03, FR-07 (structural part), NFR-05 (part); AC-02, AC-03 and AC-08 at the level of validation, before any trial exists.
+- **Pre-run commit:** `b9dfff594db488519678a32a1b94de956d4b519d`, clean tree.
+- **Task summary:** strict Pydantic contracts for advocates and judges, a defined word count tested at 119, 120 and 121 words, structured errors for later retries, structural checks kept separate from semantic evaluation, seven-role model rules, and a setup form that validates in the browser and on the server. Synthetic models only; trials disabled. No OpenRouter, database or orchestration.
+
+### What has been published
+
+The owner asked for wording that calls the baseline published to be corrected, on the understanding that nothing had been pushed. The remote was checked read-only at the start of this turn:
+
+- `git ls-remote origin` returned `01315d4616c080dd36dbc70355012c636c823b5f` for `main`.
+- GitHub reported the repository as public, containing that one commit.
+- The local reflog records `update by push`.
+
+The baseline is therefore published, and the record was kept. Run 0B now also states that all later commits are local.
+
+### Test-first evidence
+
+Permissive placeholders were written first, so tests failed on behavior rather than on a missing module.
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Output contracts and word count | 194 failed, 2 passed | 198 passed |
+| Model rules, model list and check endpoint | 52 failed, 5 passed | 57 passed |
+| Browser configuration rules and setup form | 31 failed, 3 passed | 34 passed |
+
+- Tests that passed at RED expected a result the placeholder also gave, such as "no problems" for a valid setup.
+- The 14 form tests all failed at the same first step, because the placeholder showed nothing. That is weaker evidence than a separate failure for each behavior.
+- The first contract implementation left 42 tests failing. Pydantic counts only the list items that passed, so one blank argument out of three was also reported as a wrong count. That would have misled a retry. Counts now come from the response itself, and two tests were added for it. They were written with the fix, not before it.
+- The control-border contrast test and the smoke-test line for `/api/models` were also written with the code.
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Backend tests | 311 passed |
+| Frontend tests | 72 passed |
+| Shared configuration cases | The same 20 cases pass in the Python and TypeScript validators |
+| Lint, format, type check and build | Passed |
+| Container smoke test | Passed, including `/api/models` labeled synthetic |
+| Browser, Version 1 | Server confirmed the setup; **Start trial** disabled |
+| Browser, Version 2 with a repeated model | Both roles marked, focus on the first, and no request sent |
+| axe-core in the browser, including contrast | No violations at 1280 px with errors showing |
+| Narrow layout | No horizontal scrolling at 320 px; setup controls at least 44 px high |
+| Restricted text in tracked files | The first draft of `contracts.md`, in the local contracts commit, shared one seven-word run of generic labels with the pack across two table cells. It was reworded. Only the known phrase in `spec.md` remains. |
+
+### Result commits
+
+- `45c33ba` feat(contracts): validate advocate and judge output strictly
+- `3c3f3a3` feat(models): validate one-model and seven-model configurations
+- `a9a053d` feat(setup): choose and check a trial configuration
+- The commit containing this entry: documentation and evidence
+
+### Limitations
+
+- Passing a contract shows shape only, not accuracy, fairness or sound reasoning. See [contracts.md](contracts.md).
+- No model has produced output against these contracts. Structured-output compatibility is unknown until Turn 8.
+- The rules exist in Python and TypeScript. Shared cases reduce the risk of drift but cannot rule it out; the server decides.
+- Two real IDs for the same underlying model would not be detected. The approved list must be reviewed for this in Turn 8.
+- Snapshots do not include the output contracts yet; that belongs with the prompts in Turn 4.
+- The setup form was not scanned with axe at phone width in a browser.
+- **Pending:** screen-reader and reduced-motion verification.
+
+- **Not done:** no push, deployment, purchase, live inference, database or Turn 4 work.
 - **Review status:** awaiting owner review.

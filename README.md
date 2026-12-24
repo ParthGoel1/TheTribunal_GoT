@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** app shell and case briefing. Trials, live results and deployment are not implemented yet.  
+**Status:** app shell, case briefing and trial setup with placeholder models. Trials, live results and deployment are not implemented yet.  
 **Live application:** pending verified deployment.
 
 ## How the Tribunal works
@@ -62,7 +62,7 @@ The planned deployment is one container serving both the built frontend and the 
 
 ## Running the project
 
-Currently available: service status and the case briefing. PostgreSQL and OpenRouter are not used yet.
+Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. PostgreSQL and OpenRouter are not used yet.
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 
@@ -129,6 +129,7 @@ The official case asset pack is not included in this repository because redistri
 | [spec.md](spec.md) | Product requirements, contracts, acceptance criteria and approved decisions |
 | [CLAUDE.md](CLAUDE.md) | Agent instructions, TDD, guardrails and current state |
 | [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
+| [docs/contracts.md](docs/contracts.md) | What is checked in model output, and what needs human review |
 | [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
 | [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |

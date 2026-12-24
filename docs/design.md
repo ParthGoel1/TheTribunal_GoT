@@ -22,6 +22,7 @@ A quiet stone chamber with three identical seats. It suggests a council hall thr
 - **Tokens:** `frontend/src/styles/tokens.css` holds color, type, spacing, radius and target size. Components should use tokens; only the arch drawing has its own fixed shades.
 - **Type:** Alegreya for headings and Alegreya Sans for reading. Both are self-hosted under the SIL Open Font License, so pages make no third-party font request. The license texts ship with the app at `/licenses/third-party.txt` and are linked in the footer. Neither font declares a Reserved Font Name.
 - **Components:** `Panel`, `Button`, `StatusMessage` and `ChamberArches` in `frontend/src/ui`.
+- **Forms:** each field has a visible label. A problem gets a thicker border and wording beside the field, and checking the form moves focus to the first one. Unavailable buttons have a dashed outline and a stated reason.
 - **Layout:** one column on phones and two from 52 rem, with no horizontal scrolling at 320 px.
 - **Accessibility:** WCAG AA text contrast (tested), 44 px targets, a visible 3 px focus outline, and no animation when reduced motion is requested.
 - **Pending accessibility checks:** screen-reader testing and reduced-motion behavior in a browser have not been verified. Full accessibility compliance is not claimed.

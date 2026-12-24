@@ -9,8 +9,8 @@ Implemented in `backend/app/contracts.py` (FR-07, AC-08). Validation is strict: 
 | Requirement | Automatic structural check | Human semantic check |
 |---|---|---|
 | Position | Present and contains text | Is one sentence; matches the assigned side; says why |
-| Three arguments | Exactly three, each with a point and evidence | Evidence really comes from the charge sheet |
-| Strongest point against | Statement and response present | Stated fairly and actually answered |
+| Three arguments | Exactly three, each with a point and evidence | Evidence can be found in the charge sheet |
+| Counterargument | Statement and response present | Stated fairly and actually answered |
 | Closing | Present, 120 words or fewer | Argues the side without claiming the verdict |
 | Verdict | Exactly `JUSTIFIED` or `NOT JUSTIFIED` | Follows from the reasoning |
 | Main principle | Present | Belongs to the assigned judge's profile |

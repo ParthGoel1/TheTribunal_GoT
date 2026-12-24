@@ -29,10 +29,14 @@ expect /api/health 200 '"status":"ok"'
 expect / 200 '<title>Tribunal</title>'
 expect /trials/example 200 '<title>Tribunal</title>'
 expect /api/unknown 404 'Not Found'
+expect /api/case 503 'case_assets_missing'
 expect /licenses/third-party.txt 200 'SIL OPEN FONT LICENSE'
 asset=$(curl -fsS "$base/" | grep -oE '/assets/[^"]+\.js' | head -1)
 expect "$asset" 200 'Service is running'
 
+private=$(docker exec "$container" sh -c 'find /srv -name charge_sheet.json -o -name "*.docx"')
+[[ -z "$private" ]] || { echo "FAIL image contains private assets: $private" >&2; exit 1; }
+echo "ok   image contains no private case assets"
 user=$(docker exec "$container" id -un)
 [[ "$user" == tribunal ]] || { echo "FAIL container runs as $user" >&2; exit 1; }
 echo "ok   runs as non-root user $user"

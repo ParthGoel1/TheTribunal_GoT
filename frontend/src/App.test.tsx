@@ -3,14 +3,20 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { expect, test, vi } from "vitest";
 import { App } from "./App";
+import { caseFixture } from "./case/fixture";
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const healthy = () => json({ status: "ok", service: "tribunal" });
 
 function stubFetch(...replies: Array<() => Promise<Response>>) {
   const fetchMock = vi.fn<typeof fetch>();
-  replies.forEach((reply) => fetchMock.mockImplementationOnce(reply));
+  const queue = [...replies];
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/case") return json(caseFixture);
+    const reply = queue.shift();
+    if (!reply) throw new Error("Unexpected request");
+    return reply();
+  });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
@@ -48,7 +54,8 @@ test("recovers when the user retries", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Service is running")).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const healthCalls = fetchMock.mock.calls.filter(([url]) => url === "/api/health");
+  expect(healthCalls).toHaveLength(2);
 });
 
 test("states that the final judgment belongs to the person", () => {
@@ -96,4 +103,16 @@ test("credits the bundled fonts and links to their licenses", () => {
     "href",
     "/licenses/third-party.txt",
   );
+});
+
+test("shows the case only after the service is healthy", async () => {
+  const fetchMock = stubFetch(
+    async () => json({}, 500),
+    async () => healthy(),
+  );
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "Try again" });
+  expect(fetchMock.mock.calls.some(([url]) => url === "/api/case")).toBe(false);
+  fireEvent.click(button);
+  expect(await screen.findByRole("heading", { name: "The missing kettle" })).toBeInTheDocument();
 });

@@ -8,10 +8,7 @@ export function ChamberArches() {
         <g key={x} transform={`translate(${x} 0)`}>
           <path d="M-112 330V152C-112 72-52 30 0 8C52 30 112 72 112 152V330Z" fill="#6b3348" />
           <path d="M-94 330V156C-94 86-43 49 0 31C43 49 94 86 94 156V330Z" fill="#260c17" />
-          <path
-            d="M0 8C52 30 112 72 112 152V330H94V156C94 86 43 49 0 31Z"
-            fill="#92566c"
-          />
+          <path d="M0 8C52 30 112 72 112 152V330H94V156C94 86 43 49 0 31Z" fill="#92566c" />
           <path d="M-36 330V176Q-34 162 0 148Q34 162 36 176V330Z" fill="#7a3e54" />
           <path d="M0 148Q34 162 36 176V330H0Z" fill="#5a2539" />
           <path d="M-50 256H50V270H-50Z" fill="#a9748a" />

@@ -6,7 +6,7 @@
   background: var(--color-sheet);
 }
 
-.panel h2 {
+.panel > :is(h2, h3) {
   font-size: var(--text-subheading);
 }
 

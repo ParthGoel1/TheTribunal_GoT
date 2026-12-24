@@ -127,3 +127,72 @@ Tests and implementation were committed together, so the RED results are recorde
 - **Not done:** no push, deployment, purchase, live inference or Turn 2 work.
 - **Pending:** screen-reader and reduced-motion verification. Complete accessibility compliance is not claimed.
 - **Review status:** visual direction and foundations accepted by the owner on 24 December 2026. The owner asked to keep the note above about the invalid token RED, as an example of finding and correcting inadequate verification.
+
+## Turn 2: case assets, snapshots and briefing (24 December 2026, started 14:51)
+
+- **Scope:** FR-01, FR-18 (part), NFR-02 (part), NFR-05 (part); AC-01, AC-22 (part).
+- **Pre-run commit:** `8a95b10f1d94bf600abe2c650e32d707f3ef382e`, clean tree.
+- **Task summary:** confirm font licensing; extract and verify the complete pack privately with wording preserved; validate the charge sheet and seven profiles; build content-addressed snapshots, `GET /api/case` and the briefing page with explicit missing and error states; use synthetic fixtures. No database, inference or deployment.
+
+### Font licensing
+
+Alegreya and Alegreya Sans use the SIL Open Font License 1.1, and neither declares a Reserved Font Name. Their licenses had not been shipped with the app, and the production build also dropped React's MIT notice. All three texts are now served at `/licenses/third-party.txt` and linked in the footer.
+
+### Test-first evidence
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Font credit and license link | 1 failed | Passed |
+| Asset loading and validation | Collection error: module did not exist | 18 passed |
+| Extraction from a synthetic document | Collection error: module did not exist | 5 passed |
+| Snapshots | Collection error: module did not exist | 11 passed |
+| Case API | 9 failed: no such configuration or endpoint | 9 passed |
+| Briefing page | 13 failed against an empty component | 13 passed |
+
+A collection error shows only that the module was absent, not that each test fails for its own reason. One further app test (the case loads only after a healthy check) was written with the implementation, not before it.
+
+### Real asset verification
+
+| Check | Result |
+|---|---|
+| Source SHA-256 | `d3e4d486…bb3d916`, as recorded in run 0A |
+| Extracted assets | Pack guide, charge sheet, seven profiles and sources |
+| Completeness | An independent reading by macOS `textutil` and the extracted assets matched on all 18,813 non-whitespace characters, in order. The only omission was the repeated "continued" page header. |
+| Repeat extraction | Same hashes |
+| Case snapshot | `8202a75bb75ee2bb9e1d1d1b55aa6f66eaa2181cd293fb88ce863b94509fa8bf` |
+| Displayed text | All 212 strings from the charge sheet and profiles were present on the page |
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Backend tests | 56 passed, including one that runs only where the private assets are installed |
+| Frontend tests | 37 passed |
+| Lint, format, type check and build | Passed |
+| Container smoke test | Passed; without assets the case returns 503, and the image holds no private files |
+| Browser, assets mounted read-only | Briefing shown; judges equal at 355 px each and sides equal at 544 px each (1280 px window) |
+| Browser, no assets | Clear "aren't installed" message with **Try again** |
+| axe-core in the browser, including contrast | No violations at 1280 px with all profiles open, or at 375 px |
+| Narrow layout | No horizontal scrolling at 320 px with all profiles open |
+| Restricted text in tracked files | No Turn 2 file shares a run of seven or more words with the pack. One seven-word phrase in the output contract of `spec.md` does, and has been public since the baseline. |
+
+### Result commits
+
+- `33d6fc3` docs(web): ship third-party licenses and credit the fonts
+- `3ab8ad8` feat(case): validate private case assets against recorded hashes
+- `fb395e4` feat(case): extract the private course pack into verified assets
+- `5446b14` feat(case): add immutable content-addressed snapshots
+- `0fe13d7` feat(case): serve and display the case briefing
+- The commit containing this entry: documentation and evidence
+
+### Limitations
+
+- The completeness comparison ignores whitespace, so spacing differences would not be detected.
+- `GET /api/case` has no sign-in. A server holding the real assets must stay private until access control or redistribution permission exists.
+- Files are re-read and hashed on every request; acceptable at this size.
+- The altered-file state was tested automatically but not viewed in a browser.
+- Snapshots are not stored yet and do not include templates, schemas or settings.
+- **Pending:** screen-reader and reduced-motion verification.
+
+- **Not done:** no push, deployment, purchase, live inference or Turn 3 work.
+- **Review status:** awaiting owner review.

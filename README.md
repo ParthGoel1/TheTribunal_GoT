@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** deployable skeleton only (health endpoint and app shell). Trials, live results and deployment are not implemented yet.  
+**Status:** app shell and case briefing. Trials, live results and deployment are not implemented yet.  
 **Live application:** pending verified deployment.
 
 ## How the Tribunal works
@@ -62,7 +62,7 @@ The planned deployment is one container serving both the built frontend and the 
 
 ## Running the project
 
-Currently available: a health endpoint and an app shell that reports service status. PostgreSQL and OpenRouter are not used yet.
+Currently available: service status and the case briefing. PostgreSQL and OpenRouter are not used yet.
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 
@@ -79,6 +79,22 @@ In a second terminal, start the frontend and open http://localhost:5173. It forw
 ```bash
 cd frontend && npm ci && npm run dev
 ```
+
+### Case assets
+
+The official case text is not in this repository. Without it the app runs, but the briefing reports that the case files aren't installed. With an authorized copy of the course pack, extract and verify it from `backend/`:
+
+```bash
+uv run python -m tools.extract_case PATH_TO_PACK.docx ../private-assets/trb-js-001
+```
+
+Then set `TRIBUNAL_ASSET_DIR` when starting the API:
+
+```bash
+TRIBUNAL_ASSET_DIR=../private-assets/trb-js-001 uv run uvicorn app.main:app --reload --port 8000
+```
+
+The files must match the hashes in `backend/app/case_manifest.json`. Do not make a server with these files publicly reachable until redistribution is permitted: `GET /api/case` has no sign-in yet.
 
 ### Container
 

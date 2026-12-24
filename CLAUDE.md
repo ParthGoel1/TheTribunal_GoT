@@ -66,7 +66,9 @@ Scaffold the deployable app early (before all features are done); validate each 
 
 - **Baseline:** Git initialized on `main` on 24 December 2026; the baseline commit holds planning documents only. The initial planning run happened before the repository existed (see `docs/verification.md`).
 - **Approved:** the eight-turn plan with decisions DEC-01 to DEC-11 in `docs/decisions.md`.
-- **Turn 1 complete, awaiting owner review:** `backend/` (FastAPI, `GET /api/health`, single-origin static serving), `frontend/` (design tokens, base components, and a React shell with loading, healthy and error states), `Dockerfile`, `scripts/smoke_container.sh`. No database or model code yet.
-- **Next:** Turn 2 (case assets, immutable snapshots, case briefing), awaiting explicit owner approval.
-- **Open:** hosting provider (Render recommended in `docs/hosting.md`), exact revised deadline, seven-model allowlist with pricing and settings, asset redistribution permission.
-- **Last verified gate:** Turn 1 tests and local container smoke test; see `docs/verification.md`. No spending or deployment. Only the baseline commit has been pushed.
+- **Turn 1 accepted:** `backend/` (FastAPI, `GET /api/health`, single-origin static serving), `frontend/` (design tokens, base components, and a React shell with loading, healthy and error states), `Dockerfile`, `scripts/smoke_container.sh`.
+- **Turn 2 complete, awaiting owner review:** `backend/app/case_assets.py` (verified loading), `snapshots.py`, `case_api.py` (`GET /api/case`), `roles.py`, `backend/tools/extract_case.py`, and the briefing in `frontend/src/case`. Real assets live in the ignored `private-assets/trb-js-001`; tests use `backend/tests/synthetic_case.py`. No database or model code yet.
+- **Next:** Turn 3 (output contracts, model rules, trial setup form), awaiting explicit owner approval.
+- **Open:** hosting provider (Render recommended in `docs/hosting.md`), exact revised deadline, seven-model allowlist with pricing and settings, asset redistribution permission. `GET /api/case` is unauthenticated, so do not expose a server holding the real assets.
+- **Pending checks:** screen reader and reduced motion.
+- **Last verified gate:** Turn 2 tests, container smoke test and browser checks; see `docs/verification.md`. No spending or deployment. Only the baseline commit has been pushed.

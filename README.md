@@ -81,4 +81,4 @@ Development uses bounded agent turns with a Git commit before each run. TDD is u
 
 The public repository and verified deployed application form the course submission. Customer decisions and the specification-to-verification chain are recorded in the repository. The owner reports an extended deadline of approximately one week; the exact updated date is to be confirmed.
 
-Source: official updated Jon Snow asset pack, course documentation/lecture decks and professor-approved scope. Use course material only as authorized. Do not commit secrets or private correspondence.
+Source: official updated Jon Snow asset pack, course documentation/lecture decks and customer-approved scope. Use course material only as authorized. Do not commit secrets or private correspondence.

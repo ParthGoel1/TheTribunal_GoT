@@ -15,6 +15,7 @@ Decisions are recorded in our own words. All entries below were approved by Part
 | DEC-09 | Keep official profiles verbatim. The shared prompt requires charge-sheet grounding for advocate arguments and bars later events from informing the judgment. | Edit profiles; rely on profiles alone | The pack admits television events generally but asks for charge-sheet support, and one profile mentions a later event. Assessed semantically. | FR-05, FR-06, section 12 |
 | DEC-10 | Seven distinct affordable models that support the required structured outputs. No silent substitution. Live inference needs explicit approval. | Models without structured-output support; automatic fallback | Comparable output handling and honest attribution. Specific models remain open. | FR-02, FR-03, AC-03 |
 | DEC-11 | TDD where appropriate, offline regression and database integration tests, frontend verification, and eventually GitHub Actions CI, with evidence linked to requirement IDs. | Manual checks only | Repeatable evidence without spending inference credit. | NFR-08, AC-21 |
+| DEC-12 | The public repository is https://github.com/ParthGoel1/TheTribunal_GoT. Public documents refer to the course instructor/customer by role only. Commits use a repository-local GitHub noreply address. | Keep naming the instructor | Avoids publishing personal details unnecessarily. The already published baseline `01315d4` still contains the name; published history is not rewritten. Approved with Turn 1. | NFR-07, NFR-08 |
 
 ## External references
 
@@ -27,4 +28,4 @@ Lessons noted by the owner: atomic run claims, budget preflight, per-attempt cos
 
 ## Still open
 
-Exact revised deadline; hosting provider; seven-model allowlist, pricing and settings; asset redistribution permission, including public display of the case text in the app; public repository location.
+Exact revised deadline; hosting provider; seven-model allowlist, pricing and settings; asset redistribution permission, including public display of the case text in the app.

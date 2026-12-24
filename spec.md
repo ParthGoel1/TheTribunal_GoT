@@ -17,7 +17,7 @@ The application also enables comparison of one-model and seven-model arrangement
 ## 2. Sources and customer decisions
 
 Authoritative product materials, in descending order for conflicts:
-1. Professor Gorsky's written clarification approving both modes, the stack, and stored runs; his subsequent permission to use Claude Code is reported by the project owner.
+1. The course instructor/customer's written clarification approving both modes, the stack, and stored runs; his subsequent permission to use Claude Code is reported by the project owner.
 2. Updated **The Tribunal: the Jon Snow case asset pack** (received 24 December 2026), including its explicit two-version requirement.
 3. Session 4 slides, especially slides 3–8, 19 and 21; course portal project rules; Session 3 on cognified systems and model economics.
 4. This specification, which makes the remaining engineering decisions explicit.

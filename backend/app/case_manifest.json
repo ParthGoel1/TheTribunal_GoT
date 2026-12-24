@@ -1,0 +1,16 @@
+{
+  "case_id": "TRB-JS-001",
+  "source_sha256": "d3e4d486cb9e06a751cda38d5153975ec6bbb15522809c1d8783901e3bb3d916",
+  "assets": {
+    "guide": "eede7d92c0dbed53cfb3f388888c3914a4e6115501065dfafb586a9641f7be5c",
+    "charge_sheet": "8694de66d0c36a9fbde99782d07509500c9dfb1cdb2351a9affbffc5b7ff174e",
+    "jon_snow": "67681be9816ee68882c42f6b53d7a77b0973bc091b7e8e6dce7999f00ca8bf0b",
+    "tyrion_lannister": "2b9e49ada14c234163c965d7b7bb06dd3f8ced50e7c088ffd448dcf355d19625",
+    "daenerys_targaryen": "3eb179dbbec02d3b2cb484d8a4be63a52b0fee8b70a251ccd7acdea37c472d96",
+    "grey_worm": "be81e46d3e34af7aea3501b63a26b7e5895b9bde6a9cc1a1aee730d8df375204",
+    "judge_a": "42ef79bb98068a1426b41ab5f683272e6309a622955a2ea49a557c226baf01a8",
+    "judge_b": "744c22cd84392da6f8aa351d8924a301864d83ce85fe5143754431b8b4f2cc95",
+    "judge_c": "f3cfdd29a4ce23df956f80721c4d67f0fd5366ed6c28fd2ff3dbc0cfba67f209",
+    "sources": "505a5a4a7868a42d9c97c24f5fd92c228d0b0f55931a56a36e2297f2b7ac09f2"
+  }
+}

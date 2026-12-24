@@ -86,3 +86,14 @@ test.each([
   });
   expect(violations).toEqual([]);
 });
+
+test("credits the bundled fonts and links to their licenses", () => {
+  stubFetch(() => new Promise(() => {}));
+  render(<App />);
+  const footer = screen.getByRole("contentinfo");
+  expect(footer).toHaveTextContent("Alegreya and Alegreya Sans");
+  expect(screen.getByRole("link", { name: "Third-party licenses" })).toHaveAttribute(
+    "href",
+    "/licenses/third-party.txt",
+  );
+});

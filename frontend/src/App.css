@@ -40,6 +40,19 @@
   margin-top: 1.25rem;
 }
 
+footer p {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-6);
+  border-top: 1px solid var(--color-rule);
+  color: var(--color-ink-soft);
+  font-size: 1rem;
+}
+
+footer a {
+  color: inherit;
+}
+
 @media (min-width: 52rem) {
   .columns {
     grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);

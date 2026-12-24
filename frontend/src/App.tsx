@@ -71,6 +71,12 @@ export function App() {
           )}
         </Panel>
       </main>
+      <footer>
+        <p>
+          Set in Alegreya and Alegreya Sans.{" "}
+          <a href="/licenses/third-party.txt">Third-party licenses</a>
+        </p>
+      </footer>
     </>
   );
 }

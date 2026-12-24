@@ -29,6 +29,7 @@ expect /api/health 200 '"status":"ok"'
 expect / 200 '<title>Tribunal</title>'
 expect /trials/example 200 '<title>Tribunal</title>'
 expect /api/unknown 404 'Not Found'
+expect /licenses/third-party.txt 200 'SIL OPEN FONT LICENSE'
 asset=$(curl -fsS "$base/" | grep -oE '/assets/[^"]+\.js' | head -1)
 expect "$asset" 200 'Service is running'
 

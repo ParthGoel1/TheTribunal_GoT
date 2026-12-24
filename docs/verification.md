@@ -80,7 +80,7 @@ Tests and implementation were committed together, so the RED results are recorde
 - The instructor's name remains in already published commit `01315d4`.
 
 - **Not done:** no push, deployment, purchase, live inference or Turn 2 work.
-- **Review status:** awaiting owner review.
+- **Review status:** followed by the design foundations below.
 
 ## Turn 1, continued: design foundations (24 December 2026, started 14:45)
 
@@ -125,4 +125,5 @@ Tests and implementation were committed together, so the RED results are recorde
 - The argument and judgment layouts are design sketches only.
 
 - **Not done:** no push, deployment, purchase, live inference or Turn 2 work.
-- **Review status:** awaiting owner review.
+- **Pending:** screen-reader and reduced-motion verification. Complete accessibility compliance is not claimed.
+- **Review status:** visual direction and foundations accepted by the owner on 24 December 2026. The owner asked to keep the note above about the invalid token RED, as an example of finding and correcting inadequate verification.

@@ -265,12 +265,12 @@ def test_lasting_storage_failure_after_a_reply_stops_before_the_judges(
 ) -> None:
     trial, client = begin(), RecordingClient()
     with pytest.raises(StorageUnavailable):
-        run(trial, client, using=FlakyStore(database, "record_reply", times=4))
+        run(trial, client, using=FlakyStore(database, "record_reply", times=13))
     assert sorted(client.called()) == sorted(ADVOCATES)
     assert store.reconcile_trial(trial) == "failed"
     record = store.get_trial(trial, reviewer)
     kinds = list(statuses(record).values())
-    # Whichever advocate ran out of tries lost its reply; the others kept theirs.
+    # Four advocates with four tries each: 13 failures always exhaust at least one of them.
     assert "uncertain" in kinds[:4]
     assert set(kinds[:4]) <= {"uncertain", "succeeded"}
     assert kinds[4:] == ["pending"] * 3

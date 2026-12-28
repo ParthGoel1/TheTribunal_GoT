@@ -1,6 +1,6 @@
 # Trial records in PostgreSQL
 
-Schema: `backend/app/migrations/versions`. Application access: `backend/app/store.py`. Sign-in: `access.py`. Running and settling trials: `worker.py`, `execution.py` and `reconciliation.py`. The API is described in [api.md](api.md). Covers FR-04, FR-08 to FR-10, FR-18, FR-19, AC-18, AC-23 and AC-24.
+Schema: `backend/app/migrations/versions`. Application access: `backend/app/store.py`. Sign-in: `access.py`. Running and settling trials: `worker.py`, `execution.py` and `reconciliation.py`. The API is described in [api.md](api.md). Covers FR-04, FR-08 to FR-10, FR-18, FR-19, AC-11, AC-18, AC-23 and AC-24.
 
 ## Entities
 
@@ -13,6 +13,7 @@ erDiagram
     TRIALS ||--|{ ROLE_EXECUTIONS : "has seven"
     ROLE_EXECUTIONS ||--o{ MODEL_CALLS : "is attempted by"
     MODEL_CALLS |o--o| ROLE_EXECUTIONS : "is accepted by"
+    MODEL_CALLS ||--o{ CALL_ADDENDA : "may be followed by"
     TRIALS ||--o| HUMAN_JUDGMENTS : "may have"
 ```
 
@@ -25,6 +26,7 @@ erDiagram
 | `trials` | Owner, snapshot, version, model configuration, status, timestamps, publication time, and whether the models were synthetic. |
 | `role_executions` | One row for each of the seven roles: assigned model, status, accepted output, and the source attempt if an argument was reused. |
 | `model_calls` | One row per attempt: requested and returned model, original reply, validation issues, tokens, latency, and actual, estimated and reserved cost. |
+| `call_addenda` | What became known about a call after its outcome was recorded: a late reply, or later usage and cost. Rows are only added. |
 | `human_judgments` | The reviewer's own optional verdict, apart from every AI result. No feature uses it yet. |
 
 Sample results are never stored here.
@@ -33,7 +35,7 @@ Sample results are never stored here.
 
 - **Trial:** `queued` → `running_advocates` → `running_judges` → `completed` or `completed_recovered`. Any unfinished state can become `failed`. A finished trial never restarts.
 - **Role:** `pending` → `running` → `succeeded`, `failed` or `uncertain`. `failed` can run once more. An advocate that is `failed` or `uncertain` can become `recovered`.
-- **Attempt:** `pending` → `received` → `succeeded` or `failed`. A call without a reply goes from `pending` to `failed` (certainly no result) or `uncertain` (unknown). An `uncertain` attempt can still receive its reply while its trial runs.
+- **Attempt:** `pending` → `received` → `succeeded` or `failed`. A call without a reply goes from `pending` to `failed` (certainly no result) or `uncertain` (unknown). An `uncertain` attempt can still receive its reply while its trial runs. After that, nothing about an attempt changes.
 
 ## What PostgreSQL enforces by itself
 
@@ -45,7 +47,8 @@ Constraints and triggers apply these rules, so a bug in the application can't br
 - A trial with a reused argument can end only as `completed_recovered`, never `completed`.
 - A reused argument must be an exact copy from the same reviewer, role, model and snapshot, in a trial that completed without reusing anything, and only if the reviewer allowed it. Judgments can't be reused.
 - A trial can't be marked failed while a role is still running.
-- Snapshots, trial setup, accepted outputs, saved replies and finished attempts can't be changed. Trials, roles, attempts and snapshots can't be deleted.
+- Snapshots, trial setup, accepted outputs, saved replies and finished attempts can't be changed. No attempt of a finished trial can change at all. Trials, roles, attempts, snapshots and addenda can't be deleted.
+- Addenda can't be changed. A late reply is accepted only for an `uncertain` attempt of a finished trial, and only once.
 - Every role and attempt uses the model assigned at the start.
 - A human judgment belongs to the owner of its trial. Only completed trials can be published.
 
@@ -58,7 +61,9 @@ The database's owner account can still disable triggers. A hosted database shoul
 3. `record_reply` commits the reply exactly as it arrived, before it is checked.
 4. `record_success` or `record_failure` saves the outcome of the check with the role. A call without a reply uses `record_failure` or `record_uncertain` instead.
 
-If a save fails, only the save is repeated, for about 30 seconds, with the same attempt ID. An identical save changes nothing, and a contradictory one is refused.
+If a save fails for a temporary reason, only the save is repeated, for at most 40 seconds, with the same attempt ID. An identical save changes nothing, and a contradictory one is refused. A permanent refusal, such as a broken constraint or a missing table, is not repeated. If it concerns a reply, the text is saved once more without its details.
+
+**Provider details** (model name, request ID, tokens, time and cost) are cleaned before saving. A negative, oversized, non-finite or wrongly typed value becomes unknown, never zero, and only its name is logged. Costs are rounded up to eight decimal places.
 
 | Result of the call | Meaning | Next step |
 |---|---|---|
@@ -71,7 +76,17 @@ If an advocate still has no argument and the reviewer allowed it, the latest com
 
 ## Interrupted trials
 
-A runner holds a PostgreSQL advisory lock on its trial, which PostgreSQL releases if the process dies. The app looks for unfinished trials without a runner when it starts and every 30 seconds after that, so an outage at startup or during a trial is covered too. A trial that another live process is running is left alone. New queued trials get one minute to be picked up. A stopping server gives its trials 20 seconds to finish.
+A runner holds a PostgreSQL advisory lock on its trial, which PostgreSQL releases if the process dies. The app looks for unfinished trials without a runner when it starts and every 30 seconds after that, so an outage at startup or during a trial is covered too. A stopping server gives its trials 20 seconds to finish.
+
+**A free lock doesn't prove that a runner is gone.** A healthy runner loses its lock with its connection, and a provider may still answer after a runner has died. So the app also waits, by PostgreSQL's clock:
+
+| Last saved step | Settled after |
+|---|---|
+| A call without a result | The trial's own call timeout (90 seconds by default) plus one minute |
+| Anything else, or a new queued trial | One minute |
+| The runner gave up in this same process, after all its calls returned | At once |
+
+One minute covers the longest a healthy runner may need to save a step. Until then the trial stays active, so no other paid trial can start. After a crash or restart, a reviewer therefore waits up to about three minutes: the call timeout, the minute, and up to 30 seconds until the next check.
 
 | Found | Becomes |
 |---|---|
@@ -82,7 +97,7 @@ A runner holds a PostgreSQL advisory lock on its trial, which PostgreSQL release
 | All seven results saved | The trial is completed |
 | Anything else | The trial fails as `interrupted`, and the reviewer can start another |
 
-Reconciliation never calls a model and never resumes a trial.
+Reconciliation never calls a model and never resumes a trial. An unexpected error is logged by type, and the next check still runs.
 
 ## What can't be known
 
@@ -92,7 +107,33 @@ Reconciliation never calls a model and never resumes a trial.
 - The call timed out or the connection dropped. The provider may have finished and charged for it.
 - Storage stayed unavailable for longer than the repeated saves lasted, so a reply held only in memory was lost.
 
-The provider's own usage records are the only way to settle such a cost. An attempt can't be changed after its trial ends, so any correction belongs in a separate record.
+The provider's own usage records are the only way to settle such a cost.
+
+**What the paid limit can guarantee:** no second paid trial starts while an unfinished trial may have a call within its timeout. After a timeout the app stops waiting, but only the provider decides whether it also stops working and charging. Such a call stays `uncertain` with an unknown cost. If storage fails for most of a minute while a runner has also lost its lock, the trial can still be settled early. No call is repeated then, and late replies are kept as described below.
+
+## Later information
+
+An attempt keeps its original outcome. Anything learned later is a new row in `call_addenda`:
+
+- **Late reply:** the reply arrived after the trial had been settled. `record_reply` keeps it there and raises `TrialEnded`, so the runner stops. It never becomes a result.
+- **Provider record:** usage or cost found later, added with `record_correction`. The caller chooses the ID, so a repeat adds nothing. No feature uses it yet; Turn 8 is planned to.
+
+A corrected cost is the **whole** cost of the call. The latest one replaces earlier ones. To total costs, add up `latest_cost_usd` from the `call_costs` view, never the addenda themselves. `TrialRecord.known_cost_usd` stays as recorded during the trial, and `latest_known_cost_usd` includes corrections.
+
+## Time limits
+
+| Limit | Value | Reason |
+|---|---|---|
+| Connecting | 3 seconds | A reachable server answers in milliseconds |
+| Waiting for a free connection | 5 seconds | The app has 15, so a longer wait means something is wrong |
+| One statement | 5 seconds | Every query here is small; normal ones take milliseconds |
+| Waiting for a lock | 3 seconds | Locks are held for one short transaction |
+| Idle inside a transaction | 15 seconds | Frees the locks of an app that stopped halfway |
+| No answer at all | 8 seconds, in the client | A frozen server can't apply its own limits. The connection is then closed |
+| Keepalive | After 30 idle seconds, then 3 tries 10 seconds apart | Both sides notice a vanished partner in about a minute, so its lock is released |
+| Repeating a save | 40 seconds | With the last try it stays within the one-minute margin above |
+
+PostgreSQL applies the limits per connection (`database.py`). Migrations have no statement limit, but wait at most 10 seconds for a lock. On systems other than Linux, unanswered network data is noticed by the 8-second limit instead of `tcp_user_timeout`.
 
 ## Replies PostgreSQL can't store as text
 

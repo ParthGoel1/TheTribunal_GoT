@@ -1,6 +1,31 @@
 # Decision log
 
-Decisions are recorded in our own words. All entries below were approved by Parth Goel (owner) on 24 December 2026, in response to the plan and recommendations from the initial planning run. Customer decisions D-01 to D-07 are in [spec.md](../spec.md).
+Decisions are recorded in our own words. Customer decisions D-01 to D-07 are in [spec.md](../spec.md).
+
+## Approval status
+
+This table is the current status. Until 28 December 2026 this file wrongly said that every decision was approved on 24 December. The entries further down keep their original wording, so "for owner review" there describes the moment of writing.
+
+| Decisions | Status | Date | Evidence in [verification.md](verification.md) |
+|---|---|---|---|
+| DEC-01 to DEC-11 | Approved | 24 December 2026 | Run 0A, by number. The roadmap in DEC-01 was revised by DEC-47 |
+| DEC-12 | Approved | 24 December 2026 | Only the entry itself says so: "Approved with Turn 1" |
+| DEC-13 | Approved | 24 December 2026 | Turn 1, continued: visual direction accepted |
+| DEC-14 | Accepted with its turn | 24 December 2026 | Turn 1, continued: "foundations accepted". This decision is not named |
+| DEC-15, DEC-16 | Accepted with their turn | 24 December 2026, from the start of Turn 3 | Turn 2 accepted. These decisions are not named |
+| DEC-17 to DEC-19 | **Uncertain** | Between 24 and 28 December 2026 | The owner approved Turn 4 when asked to accept Turn 3. No separate answer on these decisions is recorded |
+| DEC-20 | Approved in part | 24 to 28 December 2026 | Early preview: the push was approved and the owner created the service. The final hosting plan is open |
+| DEC-21 to DEC-23 | Approved | 28 December 2026 | Turn 4, by number |
+| DEC-24 to DEC-29 | Approved with clarifications | 28 December 2026 | Turn 5, by number. DEC-30 answers the question in DEC-24, and the global limit has been enforced since Turn 6 |
+| DEC-30 | Decided by the owner | 28 December 2026 | Turn 5 |
+| DEC-31 to DEC-37 | Approved | 28 December 2026 | Turn 6, by number. DEC-48 changes when DEC-33 applies |
+| DEC-38 to DEC-46 | Approved | 28 December 2026 | Turn 7, by number. DEC-41 must be revisited before hosted sign-in (A7-08) |
+| DEC-47 | Decided by the owner | 28 December 2026 | Audit acceptance and Turn 7.5 request |
+| DEC-48 to DEC-52 | **Proposed** | Not reviewed yet | Turn 7.5 |
+
+**About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
+
+## Decisions
 
 | ID | Choice | Alternatives considered | Reason | Affects |
 |---|---|---|---|---|
@@ -50,6 +75,12 @@ Decisions are recorded in our own words. All entries below were approved by Part
 | DEC-44 | Trials run as tasks in the server process, claimed through the PostgreSQL lock from DEC-33. A stopping server waits 20 seconds. | A separate worker process; a job queue | Enough for one process and one trial per reviewer, and the lock also holds with two processes. The cost is that a deployment can interrupt a longer trial. Agent's choice in Turn 7, for owner review. | NFR-01, NFR-06, AC-18 |
 | DEC-45 | A simulated trial uses the installed case and profiles but writes only placeholder text. The trial and all its cards are labeled **Simulated**, and no cost is shown. The chosen fake behavior isn't stored. | Store trials only on an invented case; invent example costs | Tests the real path, including the real snapshot, without anything that could pass for a judgment of the case. Narrows DEC-23, which still applies to public samples. Agent's choice in Turn 7, for owner review. | FR-04, FR-11, NFR-01 |
 | DEC-46 | A few lines of our own handle the three page addresses, and the trial page asks for updates regularly. | A routing library; server-sent events or WebSockets | No new dependencies, and a reload or a lost connection needs no special handling. Agent's choice in Turn 7, for owner review. | FR-11, FR-12, NFR-06 |
+| DEC-47 | Accept the Turn 7 audit, keep the architecture, and follow its revised roadmap: Turn 7.5 for reliability, then Turn 8 split into 8A (offline) and 8B (live, separately approved). | Start Turn 8 as planned | The audit found defects that would lose or misreport paid replies. Decided by the owner. | All |
+| DEC-48 | A free lock alone no longer ends a trial. It is settled only one minute after its last saved step, and while a call has no result also only after that call's full timeout. A trial whose runner failed in the same process, after all its calls returned, is settled at once. | Heartbeat rows; taking the lock again after losing it; the old immediate settling | A healthy runner loses its lock with its connection, and a second paid trial could then start. Uses PostgreSQL's clock and existing records only. The cost: after a crash or restart the reviewer waits up to about three minutes. Changes DEC-33. | NFR-01, NFR-03, AC-18 |
+| DEC-49 | Limit every database wait: 5 seconds for a statement, 3 for a lock, 15 for an idle transaction, 3 to connect, 5 for a free connection, and 8 in the client if PostgreSQL doesn't answer. Repeat a save for at most 40 seconds. Migrations have only a 10-second lock limit. | Server limits alone; an asynchronous driver; a watchdog thread | A frozen server can't enforce its own limits, so the client needs one too. The driver supports this directly. | NFR-01, AC-24 |
+| DEC-50 | An attempt can't change after its trial ends. Late replies and later usage or cost go into the append-only `call_addenda` table. The latest cost replaces earlier ones, and the `call_costs` view is the one place that decides it. | Update the attempt; store differences to add up; discard late replies | The original outcome stays visible, and a total can't count one call twice. | FR-09, FR-10, NFR-03, AC-11, AC-27 |
+| DEC-51 | Clean a provider's details when a reply is created: anything unusable becomes unknown, and costs are rounded up. Repeat only temporary storage failures. If PostgreSQL still refuses a reply's details, save its text alone. | Refuse the reply; clean in each adapter | Optional details must never cost a paid reply. | FR-10, NFR-01, AC-24 |
+| DEC-52 | GitHub Actions run the backend tests with real PostgreSQL, the frontend tests and build, and the container smoke test. Actions are pinned to exact commits, with read-only rights and no secrets. | A service container for PostgreSQL; version tags | The tests already start their own databases, so local and CI runs are the same. Implements DEC-11. | NFR-06, NFR-08, AC-21 |
 
 ## External references
 

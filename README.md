@@ -148,6 +148,8 @@ cd frontend && npm test && npm run build
 ./scripts/smoke_container.sh
 ```
 
+GitHub Actions is set up to run the same checks and the container smoke test for every push to `main` and every pull request ([ci.yml](.github/workflows/ci.yml)). It uses invented fixtures, needs no secrets and calls no model. It has not run yet, because these commits are not pushed.
+
 In the finished application, demos published by the owner will be public; the case, live execution and private trial data require an individual reviewer access code. An owner-funded $5 inference budget ($1 development, $3 hosted, $1 reserved) targets roughly ten live trials, subject to actual usage and model prices.
 
 The official case asset pack is not included in this repository because redistribution permission has not been confirmed. Hosting is separate.
@@ -164,6 +166,8 @@ The official case asset pack is not included in this repository because redistri
 | [docs/database.md](docs/database.md) | Trial records, retries, interrupted trials, migrations, backup and recovery |
 | [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
 | [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |
+| [docs/audit-turn-7.md](docs/audit-turn-7.md) | Audit of the project after Turn 7 |
+| [docs/remediation-turn-7-5.md](docs/remediation-turn-7-5.md) | What was done about each audit finding |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |
 
 Development uses bounded agent turns with a Git commit before each run. TDD is used for deterministic behavior, fake model responses for repeatable testing, PostgreSQL integration and browser checks for full workflows, and explicit budgeted live evaluations for AI quality. No tests are claimed to pass before they are actually run.

@@ -656,3 +656,64 @@ The first scan found one problem on every signed-in page (the reviewer's name la
 - **Pre-run commit:** the commit containing this heading, made on a clean tree at `2dba167` before any code changed.
 - **Task (summary of the owner's request):** fix A7-01, 02, 03, 13 and 15, add CI (A7-14), correct the decision log (A7-19), and leave A7-18 to the owner. Reproduce each defect as a failing test first, use real PostgreSQL and fake models, and keep a remediation table. No live calls, spending, push or Turn 8A work.
 - **Scope:** NFR-01, NFR-06, NFR-08; FR-08, FR-10; AC-11, AC-18, AC-24 (hardening). See [remediation-turn-7-5.md](remediation-turn-7-5.md).
+
+### Failing first, then passing
+
+| Finding | Before the fix | After |
+|---|---|---|
+| A7-01 | 43 failed, 1 passed (the control: temporary failures are repeated) | 45 passed, with one case added |
+| A7-03 | 3 tests hung and were stopped after 45 seconds; 3 failed; 1 passed (a short freeze already worked) | 7 passed |
+| A7-02 | 11 failed, 2 passed | 13 passed |
+| A7-13 | 8 failed | 8 passed |
+| A7-15 | 23 failed, 2 passed | All passed |
+| A7-14, proxy | Fails when the old setting is put back in a copy | 2 passed |
+
+- For A7-02, A7-03 and A7-15, names that did not exist yet were supplied by a temporary plugin outside the repository, so that behavior failed and not the import.
+- In the A7-15 run, three tests failed because their own SQL was invalid. They were corrected together with the fix, so they are not evidence of the defect. The late-reply test is.
+- One A7-15 test was removed as a duplicate of another.
+- **Existing tests changed on purpose:** settling by hand now states that the calls are over (`calls_are_over=True`). Two crash tests and one API test expected settling right after a restart; they now check that the trial is left alone first. The smoke test does the same. The expected migration is `0004`.
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Backend tests | 774 passed, run as eight parallel groups |
+| Frontend tests | 185 passed |
+| Lint, format, type check, build, lock file | Passed |
+| `npm audit`, `pip-audit` | No known vulnerabilities |
+| Container smoke test | Passed, including samples without a database |
+| Timing-sensitive tests, 12 times each | 192 of 192 passed |
+| Every CI command, in a fresh clone without private files | Passed: 772 backend tests, 2 skipped (the real case); frontend; container |
+
+### Requirement coverage
+
+No requirement changes its status to complete, but the evidence is stronger:
+
+| Requirement | Change |
+|---|---|
+| AC-24 | From insufficiently verified to verified locally: unusual details, permanent refusals and a frozen database are now covered |
+| AC-18, NFR-01 | Lost locks, cut-off runners and loop errors are covered. NFR-01 stays partial: backoff and a run deadline are missing (A7-04) |
+| AC-11, FR-10 | Later costs can be recorded without double counting. Still partial until real calls (A7-07) |
+| FR-09 | Finished attempts can no longer change |
+| NFR-08, AC-21 | CI is prepared but has not run on GitHub; human review evidence is open (A7-18) |
+
+### Result commits
+
+- `4fd0638` docs: accept the Turn 7 audit and record the Turn 7.5 scope (pre-run commit)
+- `953c3a1` fix(execution): keep a reply whatever its details say and stop repeating refusals
+- `0db67a1` fix(db): limit every database operation, also when PostgreSQL never answers
+- `aa32f34` fix(reconciliation): never end a trial whose calls may still be active
+- `cfff3ab` fix(reconciliation): keep the background loop alive after unexpected errors
+- `fcd70ee` feat(db): keep finished attempts unchanged and add late replies and corrections beside them
+- `a61685e` ci: run tests, PostgreSQL checks, build and container smoke test on GitHub
+- The commit containing this entry: decision log, documentation and evidence
+
+### Limitations
+
+- Anyone with a database must apply migration `0004`; until then the app reports `needs_migration`.
+- After a crash or restart, a reviewer waits up to about three minutes before starting another trial.
+- No browser check was made, because the interface did not change.
+- The other limitations are listed for each finding in [remediation-turn-7-5.md](remediation-turn-7-5.md).
+
+- **Not done:** no live inference, purchase, push, deployment or Turn 8A work.
+- **Review status:** awaiting the owner's review, including DEC-48 to DEC-52.

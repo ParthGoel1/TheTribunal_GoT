@@ -109,6 +109,6 @@ GET /api/trials/{id} ◄──────── every step is saved in PostgreS
 
 - The trial is a task in the server process, separate from the request. Closing the page doesn't stop it.
 - The page asks for the state again until the trial ends. The answers come from PostgreSQL, so a reload continues where the trial is.
-- The lock and the saved status stop a trial from running twice, even with two processes. Reconciliation leaves a trial alone while its lock is held.
-- When the server stops, running trials get 20 seconds to finish. Any other trial is later settled as `interrupted` and is never resumed (see [database.md](database.md)).
+- The lock and the saved status stop a trial from running twice, even with two processes. Reconciliation leaves a trial alone while its lock is held or its calls may still be answered.
+- When the server stops, running trials get 20 seconds to finish. Any other trial stays active until its calls must have ended, usually within three minutes. It is then settled as `interrupted` and is never resumed (see [database.md](database.md)).
 - There is no queue: one trial per reviewer runs at a time, in one process.

@@ -41,11 +41,12 @@ Target roughly eight meaningful commits per working day by using small coherent 
 
 - `spec.md`: product source of truth; approved changes recorded with rationale.
 - `docs/decisions.md`: date, decision ID, choice, alternatives, reason, approval/source, affected requirements.
+- `docs/remediation-turn-7-5.md`: status, evidence and limits of each audit finding.
 - `docs/verification.md`: append actual turn date/time, scope/IDs, pre-run commit hash, task prompt or faithful summary, changed paths, RED/GREEN/refactor or other verification commands and observed results, live/manual evidence, risks and review status. Link genuine result commits when available.
 - `docs/design.md`: visual rules and foundations. Follow it for all interface work, and use tokens and `frontend/src/ui` components before adding styles.
 - `README.md`: accurate current project status, actual setup/test instructions and live URL after verification. No invented facts.
 
-## Build roadmap (approved 24 December 2026, DEC-01 and DEC-04)
+## Build roadmap (approved 24 December 2026, DEC-01 and DEC-04; revised 28 December 2026, DEC-47)
 
 | Turn | Scope | Frontend increment | Gate |
 |---|---|---|---|
@@ -56,16 +57,22 @@ Target roughly eight meaningful commits per working day by using small coherent 
 | 5 | PostgreSQL records, reviewer identities, start lock | Cost and provenance fields in results | AC-05, AC-11, AC-22 (part) |
 | 6 | Retries, opted-in recovery, reconciliation | Failed, partial and recovered states | AC-09, AC-18, AC-23, AC-24 |
 | 7 | Sessions, trial API, worker, history | Sign-in, start, progress and history wired to the API | AC-05, AC-12, AC-17, AC-26 |
-| 8 | OpenRouter adapter, model allowlist, budget guard | Model choices and cost estimate | AC-03, AC-11, AC-17, AC-27; live smoke call only if approved |
+| 7.5 | Reliability hardening after the audit, CI | None | Audit failures are regression tests |
+| 8A | OpenRouter adapter, call records, budget guard and retry policy, offline only | Model choices and cost estimate | AC-27; no key needed |
+| 8B | Model probes with the $1 key | None | Owner approves models, settings and spending first |
+| 9 | Human judgment, trial page improvements | Your judgment | AC-15 |
+| 10 | Hosting, database accounts, backups, sign-in limit, shutdown | None | AC-20 (storage part) |
+| 11 | Comparison, exports, rerun, publication | The same | AC-13, AC-14, AC-16, AC-25 |
+| 12 | Ten live trials, owner's evaluation, final checks | None | AC-19, AC-20, AC-21 |
 
-After turn 8: live trials in both modes, human verdicts, rerun, comparison, exports, publication, semantic evaluation, accessibility/E2E, CI if not already added, and release checks. Each needs its own approved turn.
+Each turn needs its own approval. Details: section 15 of `docs/audit-turn-7.md`.
 
 Scaffold the deployable app early (before all features are done); validate each slice locally and the finished application in its actual hosted environment. Split slices into smaller turns with meaningful tests and commits. Do not spend all the time on foundations before proving the workflow.
 
 ## Current state — update each turn
 
 - **Baseline:** Git initialized on `main` on 24 December 2026; the baseline commit holds planning documents only. The initial planning run happened before the repository existed (see `docs/verification.md`).
-- **Approved:** the eight-turn plan with decisions DEC-01 to DEC-11 in `docs/decisions.md`.
+- **Decisions:** `docs/decisions.md` lists the approval status of each one. Record new ones as proposed until the owner approves them.
 - **Turn 1 accepted:** `backend/` (FastAPI, `GET /api/health`, single-origin static serving), `frontend/` (design tokens, base components, and a React shell with loading, healthy and error states), `Dockerfile`, `scripts/smoke_container.sh`.
 - **Turn 2 accepted:** `backend/app/case_assets.py` (verified loading), `snapshots.py`, `case_api.py` (`GET /api/case`), `roles.py`, `backend/tools/extract_case.py`, and the briefing in `frontend/src/case`. Real assets live in the ignored `private-assets/trb-js-001`; tests use `backend/tests/synthetic_case.py`.
 - **Turn 3 accepted:** `backend/app/contracts.py` (output contracts; see `docs/contracts.md`), `issues.py`, `model_config.py`, `models.json` (synthetic list), `model_api.py` (`GET /api/models`, `POST /api/configuration-checks`), and the setup form in `frontend/src/setup`. Both validators run `frontend/src/setup/configuration-cases.json`; change the rules in both.
@@ -73,8 +80,11 @@ Scaffold the deployable app early (before all features are done); validate each 
 - **Turn 5 accepted:** `backend/app/migrations` (schema, constraints, triggers), `database.py` (`connect`, `upgrade`, `storage_status`), `store.py` (`TrialStore`), `storage_api.py` (`GET /api/storage`), `frontend/src/StorageStatus.tsx`. See `docs/database.md`. Backend tests need Docker.
 - **Turn 6 accepted:** `backend/app/journal.py` (result types, `Journal`, `MemoryJournal`), `pipeline.py` (`conduct_trial`, one retry, unknown outcomes never repeated), `execution.py` (`run_stored_trial`, `StoreJournal`), `reconciliation.py` (at startup and every 30 seconds), migration `0002`, `store.py` additions (`record_reply`, `recover_argument`, `claim`, `reconcile_trial`, `comparable_trials`), sample scenarios, and `TrialView.tsx` and `wording.ts` in `frontend/src/results`. Code that runs trials must use `app.state.store`, because it knows which trials this process runs.
 - **Turn 7 accepted (not pushed):** `backend/app/access.py`, `session_api.py`, `trial_api.py`, `http_rules.py`, `worker.py` (`TrialRunner`), `manage_reviewers.py`, migration `0003`, and `api.ts`, `router.tsx`, `session/` and `trials/` in `frontend/src`. See `docs/api.md`. New private endpoints must use the `reviewer_gate`; public ones must be added to the list in `test_session_api.py`. All trials use the fake model.
-- **Next:** Turn 8 (OpenRouter adapter, model list, budget guard). Not approved; do not start it.
+- **Audit accepted:** `docs/audit-turn-7.md` is a historical record; don't edit it. Track findings in `docs/remediation-turn-7-5.md`.
+- **Turn 7.5 done, awaiting review (not pushed):** cleaned call details (`CallDetails` in `journal.py`), time limits (`database.py`), waiting before settling (`reconcile_trial`), a loop that survives errors, migration `0004` with `call_addenda` and `call_costs`, and `.github/workflows/ci.yml`. To total costs, use `latest_cost_usd` from `call_costs`. Keep `SAVE_SECONDS` below `SETTLE_MARGIN`.
+- **Next:** Turn 8A (offline adapter, call records, budget guard). Not approved; do not start it.
+- **Owner only:** `docs/owner-review.md` holds the owner's own review notes. Never create, write or edit it, and never describe agent checks as human review.
 - **Open:** hosting plan for the finished application (preview is on Render; see DEC-20), exact revised deadline, seven-model allowlist with pricing and settings, asset redistribution permission. The case needs sign-in, but do not expose a server holding the real assets until publication and access arrangements are confirmed.
 - **Pending checks:** a real screen reader; Safari and Firefox; the sign-in limit behind the hosting proxy.
-- **Last verified gate:** Turn 7 tests, container smoke test and browser checks; see `docs/verification.md`. No inference spending.
+- **Last verified gate:** Turn 7.5 tests, container smoke test and CI commands in a clean clone (not yet on GitHub); see `docs/verification.md`. No inference spending.
 - **Live preview:** https://tribunal-6rzy.onrender.com, verified 28 December 2026 at `b3882aa`, without case files. Render may redeploy when `main` is pushed, so treat every push as a possible deployment.

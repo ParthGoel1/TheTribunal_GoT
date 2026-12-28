@@ -440,3 +440,10 @@ The first attempt at the crash check failed because of a mistake in the check sc
 - **Pre-run commit:** the commit that adds this entry, made on top of `8945ab7` before any Turn 6 code.
 - **Task summary:** run the seven-role pipeline against PostgreSQL; save every attempt before its call; retry a failed role at most once with the same model and safe feedback; never repeat a call with an unknown outcome; save a received reply again rather than ask again; reuse earlier arguments only when the reviewer opted in, with full provenance; reconcile interrupted trials at startup; enforce one active paid trial across all reviewers; keep incompatible reply text reversibly; and show progress, failures and recovery on labeled sample data.
 - **Excluded by the owner:** live OpenRouter calls, paid hosting or databases, deploying private course material, pushing Turn 6 implementation commits, and Turn 7.
+
+### Turn 5 push and live check
+
+- Before the push, every file version in `cc2c419..8945ab7` was compared with the private case text (seven-word phrases) and searched for keys, passwords and email addresses. The only shared phrase was the known one in `spec.md`; the only matches for passwords were local placeholders and test values.
+- `main` moved from `cc2c419` to `8945ab7`. The Turn 6 checkpoint `d0c5748` was not pushed.
+- The preview served the new version within about 45 seconds. Checked there: health 200; case 503, as intended; storage `not_configured`; one-model sample completed with seven roles; and in a browser, the message that trials can't be saved without a database.
+- Baseline before Turn 6 code: 463 backend tests, 102 frontend tests and the container smoke test passed.

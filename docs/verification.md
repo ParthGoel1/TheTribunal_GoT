@@ -362,3 +362,74 @@ Permissive placeholders were used again, so failures came from missing behavior.
 - **Pre-run commit:** the commit that adds this entry, made on top of `cc2c419` before any Turn 5 code.
 - **Task summary:** store trials, role executions and individual model call attempts in PostgreSQL; add persistent reviewer identities independent of sessions; keep immutable snapshots; block overlapping trials per reviewer in the database; use Alembic migrations; test against a real isolated PostgreSQL; keep samples and the live preview working without a database.
 - **Excluded by the owner:** live OpenRouter calls, paid hosting or databases, deploying private course material, pushing implementation commits before review, and Turn 6 (retry policy, reconciliation, crash recovery). Full sign-in stays in Turn 7.
+
+### Test-first evidence
+
+Tests ran against real PostgreSQL 17.12 in a disposable container, with a new database for each test.
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Database rules, using plain SQL on bare tables without constraints | 46 failed, 5 passed | 51 passed |
+| Trial store, against an empty placeholder | 26 failed, 1 passed | 27 passed |
+| Null characters in replies | 13 failed | 13 passed, plus one store test |
+| Storage status endpoint | 4 failed, 3 passed | 7 passed |
+| Storage message in the interface | 6 failed | 6 passed |
+
+- The tests that passed at RED describe things already true, such as primary keys, or that samples work without a database.
+- Two expectations in the database-rule tests changed during GREEN. PostgreSQL still refused the change, but a trigger did so before the expected constraint.
+- The store test for null characters and the smoke-test additions were written with the code. The six interface tests all failed on a placeholder that made no request.
+
+### Requirement coverage
+
+| Requested test | Where |
+|---|---|
+| Migrations and constraints | `test_schema.py` |
+| Unique identifiers, reviewer ownership, isolation between reviewers | `test_schema.py`, `test_store.py` |
+| Valid and invalid state changes | `test_schema.py`, `test_store.py` |
+| Simultaneous and duplicate starts | Eight simultaneous starts gave one trial and seven refusals naming it |
+| Snapshot and model configuration immutability | `test_schema.py`, `test_store.py` |
+| Completed outputs preserved, several attempts per role | `test_schema.py`, `test_store.py` |
+| Rollback | Failures injected midway through a start and a save |
+| Restart | New connections in tests, and the crash check below |
+| No duplicate execution records | Six simultaneous attempts for one role recorded one |
+| Samples without a database | `test_storage_api.py`, smoke test |
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Backend tests | 463 passed |
+| Frontend tests | 102 passed |
+| Lint, format, type check, build, `npm audit` | Passed; 0 vulnerabilities |
+| Container smoke test | Passed: no database, not migrated, migrated with the shipped image, and database stopped |
+| Crash check | With the private case, a trial had one accepted result and one pending call when PostgreSQL was killed. After its own recovery, a new process read the trial and result, and a repeat of the pending call was refused. |
+| README database steps | Followed as written |
+| Browser | "Trial storage is ready" with a database; a clear error and working samples with it stopped |
+| axe-core in the browser | No violations at 1280 px (ready) or 375 px (unavailable) |
+| Password in logs | Not found in the app container's log |
+| Restricted text in tracked files | Only the known phrase in `spec.md` |
+
+The first attempt at the crash check failed because of a mistake in the check script, not the app; it was corrected and repeated. The local database, which held a copy of the private case, was deleted afterwards.
+
+### Result commits
+
+- `033c7f8` docs: record the Turn 4 deployment and start Turn 5
+- `86e84d5` feat(db): add trial records with rules PostgreSQL enforces
+- `6eda8fc` fix(contracts): reject null characters PostgreSQL cannot store
+- `2cb9c78` feat(store): save trials, attempts and results as whole transactions
+- `a962712` feat(storage): report database status and keep working without one
+- The commit containing this entry: documentation and evidence (finished 09:41)
+
+### Limitations
+
+- The pipeline and the store are not connected yet. AC-05, AC-11 and AC-24 are met only for storage.
+- The global limit of one paid trial is not enforced (DEC-24).
+- Unrecovered failure cases are listed in [database.md](database.md).
+- Whether a recovered argument truly matches its source trial is not checked by the database yet; that comes with recovery in Turn 6.
+- The roadmap's cost and provenance fields in the results view were not built. The owner's Turn 5 scope limits user-facing features, and samples have no cost. They fit Turn 7, when stored trials reach the interface.
+- The application would use the database owner's account; a more limited account is a hosting task.
+- Tested on PostgreSQL 17 only.
+- **Pending:** screen-reader and reduced-motion verification.
+
+- **Not done:** no push, deployment, purchase, live inference or Turn 6 work.
+- **Review status:** awaiting owner review.

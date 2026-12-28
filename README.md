@@ -62,7 +62,7 @@ The app deploys as one container serving both the built frontend and the API, wi
 
 ## Running the project
 
-Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. **Show sample results** runs the seven-role pipeline with a fake model on an invented case; its text and verdicts mean nothing about the real case. PostgreSQL and OpenRouter are not used yet.
+Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. **Show sample results** runs the seven-role pipeline with a fake model on an invented case; its text and verdicts mean nothing about the real case. Trial records can be stored in PostgreSQL, but no feature creates them yet. OpenRouter is not used yet.
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 
@@ -96,6 +96,22 @@ TRIBUNAL_ASSET_DIR=../private-assets/trb-js-001 uv run uvicorn app.main:app --re
 
 The files must match the hashes in `backend/app/case_manifest.json`. Do not make a server with these files publicly reachable until redistribution is permitted: `GET /api/case` has no sign-in yet.
 
+### Database
+
+The app runs without PostgreSQL; it then reports that trials can't be saved. To use a local database, start one:
+
+```bash
+docker run --detach --name tribunal-db --publish 127.0.0.1:55432:5432 --env POSTGRES_USER=tribunal --env POSTGRES_PASSWORD=local-only --volume tribunal-db:/var/lib/postgresql/data postgres:17-alpine
+```
+
+Create or update its tables, and repeat this whenever a migration is added:
+
+```bash
+cd backend && TRIBUNAL_DATABASE_URL=postgresql://tribunal:local-only@127.0.0.1:55432/tribunal uv run alembic upgrade head
+```
+
+Set the same `TRIBUNAL_DATABASE_URL` when starting the API. **Service status** then shows "Trial storage is ready". The password above is only for a database on your own computer. Structure, rules and failure handling are described in [docs/database.md](docs/database.md).
+
 ### Container
 
 ```bash
@@ -105,6 +121,8 @@ docker build -t tribunal . && docker run --rm -p 8000:8000 tribunal
 Then open http://localhost:8000. Supported settings are listed in [.env.example](.env.example).
 
 ### Checks
+
+Backend tests need Docker running: they start a disposable PostgreSQL and remove it afterwards. To use another server, set `TRIBUNAL_TEST_DATABASE_URL`; the tests create and drop only their own databases there.
 
 ```bash
 cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check .
@@ -130,6 +148,7 @@ The official case asset pack is not included in this repository because redistri
 | [CLAUDE.md](CLAUDE.md) | Agent instructions, TDD, guardrails and current state |
 | [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
 | [docs/contracts.md](docs/contracts.md) | What is checked in model output, and what needs human review |
+| [docs/database.md](docs/database.md) | Trial records, database rules, migrations and failure handling |
 | [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
 | [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |

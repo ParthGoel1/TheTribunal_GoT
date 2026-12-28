@@ -27,6 +27,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [dependency-groups]
 dev = [
+    "certifi>=2026.11.20",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]

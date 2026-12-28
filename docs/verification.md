@@ -980,3 +980,8 @@ Render deployed the merge by itself: the model list changed from `synthetic-1` t
 | Whole trials of both versions with a stand-in provider, on a temporary database since removed | Ran to their end |
 
 - **Live state:** the database `tribunal-live-dev` is at `0007`, without a budget. OpenRouter accepted the key for a free request about its own limits: $0 used, but **a limit of $5 instead of $1**. Paid calls wait for the owner, because the approval names a $1 key.
+
+### Live calls (28 December 2026, started 18:53)
+
+- **Pre-run commit:** the commit containing this heading.
+- **Owner's decision:** use the key with its $5 limit. The $0.80 ceiling stays, without a $1 limit at the provider behind it. This applies to these tests with invented material.

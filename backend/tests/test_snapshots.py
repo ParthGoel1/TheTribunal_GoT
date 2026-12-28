@@ -7,7 +7,10 @@ from pathlib import Path
 import pytest
 
 from app.case_assets import Case, load_case
-from app.snapshots import Snapshot, SnapshotCorrupted, snapshot_case
+from app.pipeline import OUTPUT_SCHEMAS, Settings
+from app.prompts import system_prompt
+from app.roles import ROLES
+from app.snapshots import Snapshot, SnapshotCorrupted, snapshot_case, snapshot_trial
 from tests.synthetic_case import synthetic_assets, write_case
 
 
@@ -66,3 +69,23 @@ def test_restoring_verifies_the_content(case: Case) -> None:
 def test_a_mismatched_snapshot_cannot_be_constructed(case: Case) -> None:
     with pytest.raises(SnapshotCorrupted):
         Snapshot(content_hash="0" * 64, content=snapshot_case(case).content)
+
+
+def test_trial_snapshot_holds_everything_needed_to_rebuild_the_requests(case: Case) -> None:
+    settings = Settings(temperature=0.2)
+    content = json.loads(snapshot_trial(case, settings).content)
+    assert content["case"] == json.loads(snapshot_case(case).content)
+    assert content["system_prompts"] == {role.id: system_prompt(case, role.id) for role in ROLES}
+    assert "<advocate_arguments>" in content["user_templates"]["advocate_arguments"]
+    assert content["output_schemas"] == OUTPUT_SCHEMAS
+    assert content["settings"] == settings.model_dump()
+
+
+def test_trial_snapshot_changes_with_settings_and_prompt_wording(
+    case: Case, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = snapshot_trial(case, Settings())
+    assert snapshot_trial(case, Settings()) == original
+    assert snapshot_trial(case, Settings(max_output_tokens=9)) != original
+    monkeypatch.setattr("app.prompts.JUDGE_RULES", "Changed")
+    assert snapshot_trial(case, Settings()) != original

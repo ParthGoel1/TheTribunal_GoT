@@ -3,9 +3,11 @@
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Self
+from typing import Any, Self
 
+from app import prompts
 from app.case_assets import Case
+from app.pipeline import OUTPUT_SCHEMAS, Settings
 from app.roles import ROLES
 
 
@@ -29,7 +31,35 @@ class Snapshot:
 
 
 def snapshot_case(case: Case) -> Snapshot:
-    payload = {
+    return _snapshot(_case_payload(case))
+
+
+def snapshot_trial(case: Case, settings: Settings) -> Snapshot:
+    """Capture everything needed to rebuild a trial's requests, apart from its models."""
+    return _snapshot(
+        {
+            "format": 1,
+            "case": _case_payload(case),
+            "system_prompts": {role.id: prompts.system_prompt(case, role.id) for role in ROLES},
+            "user_templates": {
+                "charge_sheet": prompts.CHARGE_SHEET_TEMPLATE,
+                "advocate_arguments": prompts.ARGUMENTS_TEMPLATE,
+            },
+            "output_schemas": OUTPUT_SCHEMAS,
+            "settings": settings.model_dump(mode="json"),
+        }
+    )
+
+
+def _snapshot(payload: dict[str, Any]) -> Snapshot:
+    # Canonical form: sorted keys, no optional whitespace, original characters.
+    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    content = text.encode()
+    return Snapshot(content_hash=hashlib.sha256(content).hexdigest(), content=content)
+
+
+def _case_payload(case: Case) -> dict[str, Any]:
+    return {
         "format": 1,
         "case_id": case.case_id,
         "source_sha256": case.source_sha256,
@@ -46,7 +76,3 @@ def snapshot_case(case: Case) -> Snapshot:
         ],
         "sources": case.sources.model_dump(mode="json"),
     }
-    # Canonical form: sorted keys, no optional whitespace, original characters.
-    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    content = text.encode()
-    return Snapshot(content_hash=hashlib.sha256(content).hexdigest(), content=content)

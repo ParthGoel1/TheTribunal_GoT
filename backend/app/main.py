@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.case_api import case_router
 from app.model_api import model_router
 from app.model_config import load_allowlist
+from app.sample_api import sample_router
 from app.static import FrontendFiles
 
 CASE_MANIFEST = Path(__file__).parent / "case_manifest.json"
@@ -32,7 +33,9 @@ def create_app(
         return Health(status="ok", service="tribunal")
 
     app.include_router(case_router(asset_dir, manifest_path))
-    app.include_router(model_router(load_allowlist(MODEL_ALLOWLIST)))
+    allowlist = load_allowlist(MODEL_ALLOWLIST)
+    app.include_router(model_router(allowlist))
+    app.include_router(sample_router(allowlist))
 
     if static_dir is not None:
         app.mount("/", FrontendFiles(static_dir), name="frontend")

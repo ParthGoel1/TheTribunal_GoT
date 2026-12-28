@@ -67,6 +67,9 @@ JUDGE_SHAPE = json.dumps(
     indent=2,
 )
 
+CHARGE_SHEET_TEMPLATE = "<charge_sheet>\n{}\n</charge_sheet>"
+ARGUMENTS_TEMPLATE = "<advocate_arguments>\n{}\n</advocate_arguments>"
+
 ADVOCATES = tuple(role for role in ROLES if role.kind == "advocate")
 JUDGES = tuple(role for role in ROLES if role.kind == "judge")
 
@@ -129,14 +132,14 @@ def _guide_section(case: Case, heading: str) -> str:
 
 
 def _charge_sheet(case: Case) -> str:
-    return f"<charge_sheet>\n{render_asset(case.charge_sheet)}\n</charge_sheet>"
+    return CHARGE_SHEET_TEMPLATE.format(render_asset(case.charge_sheet))
 
 
 def _delimited_arguments(arguments: Mapping[str, AdvocateResult]) -> str:
     entries = [_argument_entry(role, arguments[role.id]) for role in ADVOCATES]
     # Escaping "<" keeps the text from closing its own block or imitating another one.
     data = json.dumps(entries, ensure_ascii=False, indent=2).replace("<", "\\u003c")
-    return f"<advocate_arguments>\n{data}\n</advocate_arguments>"
+    return ARGUMENTS_TEMPLATE.format(data)
 
 
 def _argument_entry(role: Role, argument: AdvocateResult) -> dict[str, object]:

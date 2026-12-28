@@ -24,6 +24,8 @@ class ConfigurationCheck(BaseModel):
 class ListedModel(BaseModel):
     id: str
     label: str
+    # The same for every name of one model. None if nobody has checked it.
+    underlying_model: str | None
     # Why it can't be chosen, or None if it can.
     problem: Problem | None
 
@@ -43,7 +45,12 @@ def model_router(allowlist: Allowlist) -> APIRouter:
             version=allowlist.version,
             synthetic=allowlist.synthetic,
             models=tuple(
-                ListedModel(id=model.id, label=model.label, problem=model.problem)
+                ListedModel(
+                    id=model.id,
+                    label=model.label,
+                    underlying_model=model.underlying_model,
+                    problem=model.problem,
+                )
                 for model in allowlist.models
             ),
         )
@@ -51,7 +58,7 @@ def model_router(allowlist: Allowlist) -> APIRouter:
     @router.post("/api/configuration-checks")
     def check_configuration(request: ConfigurationRequest) -> ConfigurationCheck:
         """Check a configuration without storing it or starting anything."""
-        issues = configuration_issues(request.mode, request.assignments, allowlist.ids)
+        issues = configuration_issues(request.mode, request.assignments, allowlist.approved)
         return ConfigurationCheck(valid=not issues, issues=issues)
 
     return router

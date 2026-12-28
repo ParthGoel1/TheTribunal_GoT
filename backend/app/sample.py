@@ -6,7 +6,7 @@ Nothing here is official case text or model output. Every sentence begins with "
 import asyncio
 import json
 from collections import Counter
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import Literal
@@ -107,7 +107,7 @@ class SampleModel:
 
 
 async def run_sample(
-    mode: Mode, assignments: Mapping[str, str], approved: Collection[str], scenario: Scenario
+    mode: Mode, assignments: Mapping[str, str], approved: Mapping[str, str], scenario: Scenario
 ) -> TrialResult:
     """Run the real pipeline on the invented case. Nothing is stored."""
     if issues := configuration_issues(mode, assignments, approved):

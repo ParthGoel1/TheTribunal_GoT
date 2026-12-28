@@ -1,7 +1,7 @@
 """Which approved models may play the seven roles in each version."""
 
 from collections import Counter
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -34,7 +34,9 @@ DEFAULT_OUTPUT_TOKENS = 2000
 # Every request sets these. A provider that ignored one could break the format or the cost limit.
 NEEDED_PARAMETERS = {"max_tokens", "response_format", "structured_outputs"}
 
-Problem = Literal["not_approved", "unavailable", "unpriced", "no_provider", "incompatible"]
+Problem = Literal[
+    "not_approved", "unavailable", "unidentified", "unpriced", "no_provider", "incompatible"
+]
 Price = Annotated[Decimal, Field(ge=0, le=10_000, allow_inf_nan=False, decimal_places=6)]
 Tokens = Annotated[int, Field(gt=0)]
 
@@ -84,8 +86,14 @@ class RegisteredModel(_Entry):
     id: Annotated[str, StringConstraints(pattern=r"^\S+$")]
     label: NonBlank
     status: Literal["proposed", "approved", "unavailable"] = "proposed"
-    # Another name that replies may give this same model, such as a dated version.
+    # Which model this really is, as a person has checked it: the same for every name, version
+    # date, variant and provider of one model. Version 2 counts these and not identifiers.
+    underlying_model: (
+        Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._/-]*$")] | None
+    ) = None
+    # Other names that replies may give this same model, such as a dated version.
     canonical_slug: NonBlank | None = None
+    aliases: tuple[NonBlank, ...] = ()
     provider: Provider | None = None
     pricing: Pricing | None = None
     context_tokens: Tokens | None = None
@@ -106,10 +114,17 @@ class RegisteredModel(_Entry):
         return self
 
     @property
+    def names(self) -> frozenset[str]:
+        """Every name that may stand for this model in a reply."""
+        return frozenset({self.id, *self.aliases} | {self.canonical_slug} - {None})
+
+    @property
     def problem(self) -> Problem | None:
         """Why this model can't be used, or None if it can."""
         if self.status != "approved":
             return "unavailable" if self.status == "unavailable" else "not_approved"
+        if self.underlying_model is None:
+            return "unidentified"
         if self.provider is None:
             return "no_provider"
         if self.pricing is None:
@@ -148,12 +163,34 @@ class Allowlist(BaseModel):
             raise ValueError("Model identifiers must be unique")
         if any(model_id.startswith(SYNTHETIC_PREFIX) != self.synthetic for model_id in ids):
             raise ValueError("Synthetic and real models must not be mixed or mislabeled")
+        self._check_identities()
         return self
+
+    def _check_identities(self) -> None:
+        """Refuse a list in which one name stands for two models. Then one of the declared
+        identities is wrong. Letter case and variants such as ":free" don't make a new name."""
+        owners: dict[str, str] = {}
+        for model in self.models:
+            if model.underlying_model is None:
+                continue  # It can't be used.
+            for name in model.names | {model.underlying_model}:
+                plain = name.casefold().partition(":")[0]
+                if owners.setdefault(plain, model.underlying_model) != model.underlying_model:
+                    raise ValueError("Two different models are listed with the same name")
 
     @property
     def ids(self) -> tuple[str, ...]:
         """The models a trial may use."""
-        return tuple(model.id for model in self.models if model.problem is None)
+        return tuple(self.approved)
+
+    @property
+    def approved(self) -> dict[str, str]:
+        """The models a trial may use, and which underlying model each of them is."""
+        return {
+            model.id: model.underlying_model
+            for model in self.models
+            if model.problem is None and model.underlying_model is not None
+        }
 
 
 def load_allowlist(path: Path) -> Allowlist:
@@ -164,11 +201,12 @@ def load_allowlist(path: Path) -> Allowlist:
 
 
 def configuration_issues(
-    mode: Mode, assignments: Mapping[str, str], approved: Collection[str]
+    mode: Mode, assignments: Mapping[str, str], approved: Mapping[str, str]
 ) -> tuple[Issue, ...]:
     """Return every problem with a configuration; an empty result means it is valid.
 
-    Identifiers must match the approved list exactly. Aliases are not resolved.
+    `approved` gives the underlying model of each approved identifier. Identifiers must match
+    exactly. Version 1 needs one identifier, and Version 2 seven different underlying models.
     Keep in step with frontend/src/setup/configuration.ts.
     """
     issues = []
@@ -176,8 +214,8 @@ def configuration_issues(
     if len(known) != len(assignments):
         issues.append(Issue("assignments", "unknown_role", "Only the seven known roles are used"))
 
-    uses = Counter(known.values())
-    if mode == "single_model" and len(uses) > 1:
+    uses = Counter(approved[model] for model in known.values() if model in approved)
+    if mode == "single_model" and len(set(known.values())) > 1:
         issues.append(Issue("assignments", "mixed_models", "All seven roles must use one model"))
 
     for role in ROLES:
@@ -186,6 +224,6 @@ def configuration_issues(
             issues.append(Issue(path, "missing_role", "This role needs a model"))
         elif known[role.id] not in approved:
             issues.append(Issue(path, "unapproved_model", "Choose a model from the approved list"))
-        elif mode == "seven_models" and uses[known[role.id]] > 1:
+        elif mode == "seven_models" and uses[approved[known[role.id]]] > 1:
             issues.append(Issue(path, "duplicate_model", "Each role needs a different model"))
     return tuple(issues)

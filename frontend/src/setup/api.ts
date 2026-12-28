@@ -4,8 +4,16 @@ import type { Assignments, Issue, Mode } from "./configuration";
 export type ModelList = {
   version: string;
   synthetic: boolean;
-  /** `problem` says why a model can't be used. It is null for a usable one. */
-  models: Array<{ id: string; label: string; problem: string | null }>;
+  /**
+   * `underlying_model` is the same for every name of one model.
+   * `problem` says why a model can't be used. It is null for a usable one.
+   */
+  models: Array<{
+    id: string;
+    label: string;
+    underlying_model: string | null;
+    problem: string | null;
+  }>;
 };
 
 export type Estimate = {

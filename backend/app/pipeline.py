@@ -8,7 +8,7 @@ call with an unknown or interrupted outcome is never repeated, because it may ha
 import asyncio
 import logging
 import random
-from collections.abc import Callable, Collection, Coroutine, Iterable, Mapping
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from time import monotonic
 from typing import Annotated, Any, Protocol
@@ -162,7 +162,7 @@ async def run_trial(
     case: Case,
     mode: Mode,
     assignments: Mapping[str, str],
-    approved: Collection[str],
+    approved: Mapping[str, str],
     client: ModelClient,
     settings: Settings | None = None,
 ) -> TrialResult:

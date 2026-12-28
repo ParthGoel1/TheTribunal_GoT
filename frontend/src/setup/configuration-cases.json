@@ -1,14 +1,16 @@
 {
-  "approved_models": [
-    "synthetic/model-1",
-    "synthetic/model-2",
-    "synthetic/model-3",
-    "synthetic/model-4",
-    "synthetic/model-5",
-    "synthetic/model-6",
-    "synthetic/model-7",
-    "synthetic/model-8"
-  ],
+  "approved_models": {
+    "synthetic/model-1": "synthetic/model-1",
+    "synthetic/model-2": "synthetic/model-2",
+    "synthetic/model-3": "synthetic/model-3",
+    "synthetic/model-4": "synthetic/model-4",
+    "synthetic/model-5": "synthetic/model-5",
+    "synthetic/model-6": "synthetic/model-6",
+    "synthetic/model-7": "synthetic/model-7",
+    "synthetic/model-8": "synthetic/model-8",
+    "synthetic/model-1-dated": "synthetic/model-1",
+    "synthetic/model-2:other-provider": "synthetic/model-2"
+  },
   "cases": [
     {
       "name": "one model for all seven roles",
@@ -313,6 +315,84 @@
       "issues": [
         ["assignments.judge_a", "unapproved_model"],
         ["assignments.judge_b", "unapproved_model"]
+      ]
+    },
+    {
+      "name": "two names of one underlying model",
+      "mode": "seven_models",
+      "assignments": {
+        "jon_snow": "synthetic/model-1",
+        "tyrion_lannister": "synthetic/model-2",
+        "daenerys_targaryen": "synthetic/model-3",
+        "grey_worm": "synthetic/model-4",
+        "judge_a": "synthetic/model-5",
+        "judge_b": "synthetic/model-6",
+        "judge_c": "synthetic/model-1-dated"
+      },
+      "issues": [
+        ["assignments.jon_snow", "duplicate_model"],
+        ["assignments.judge_c", "duplicate_model"]
+      ]
+    },
+    {
+      "name": "one underlying model from two providers",
+      "mode": "seven_models",
+      "assignments": {
+        "jon_snow": "synthetic/model-1",
+        "tyrion_lannister": "synthetic/model-2",
+        "daenerys_targaryen": "synthetic/model-3",
+        "grey_worm": "synthetic/model-4",
+        "judge_a": "synthetic/model-5",
+        "judge_b": "synthetic/model-6",
+        "judge_c": "synthetic/model-2:other-provider"
+      },
+      "issues": [
+        ["assignments.tyrion_lannister", "duplicate_model"],
+        ["assignments.judge_c", "duplicate_model"]
+      ]
+    },
+    {
+      "name": "another name counts as a different model if its twin is unused",
+      "mode": "seven_models",
+      "assignments": {
+        "jon_snow": "synthetic/model-1-dated",
+        "tyrion_lannister": "synthetic/model-2",
+        "daenerys_targaryen": "synthetic/model-3",
+        "grey_worm": "synthetic/model-4",
+        "judge_a": "synthetic/model-5",
+        "judge_b": "synthetic/model-6",
+        "judge_c": "synthetic/model-7"
+      },
+      "issues": []
+    },
+    {
+      "name": "version 1 with another name of a model",
+      "mode": "single_model",
+      "assignments": {
+        "jon_snow": "synthetic/model-1-dated",
+        "tyrion_lannister": "synthetic/model-1-dated",
+        "daenerys_targaryen": "synthetic/model-1-dated",
+        "grey_worm": "synthetic/model-1-dated",
+        "judge_a": "synthetic/model-1-dated",
+        "judge_b": "synthetic/model-1-dated",
+        "judge_c": "synthetic/model-1-dated"
+      },
+      "issues": []
+    },
+    {
+      "name": "version 1 mixing two names of one model",
+      "mode": "single_model",
+      "assignments": {
+        "jon_snow": "synthetic/model-1",
+        "tyrion_lannister": "synthetic/model-1",
+        "daenerys_targaryen": "synthetic/model-1",
+        "grey_worm": "synthetic/model-1",
+        "judge_a": "synthetic/model-1",
+        "judge_b": "synthetic/model-1",
+        "judge_c": "synthetic/model-1-dated"
+      },
+      "issues": [
+        ["assignments", "mixed_models"]
       ]
     }
   ]

@@ -53,10 +53,6 @@ def waits(clock: Clock) -> list[float]:
     return clock.waits
 
 
-def approved(*models: Any) -> list[str]:
-    return [model.id for model in models]
-
-
 def failing(category: str, retryable: bool = True, retry_after: float | None = None) -> Any:
     async def fail_so() -> str:
         raise ModelError("secret", retryable=retryable, category=category, retry_after=retry_after)
@@ -157,7 +153,10 @@ def test_an_error_after_the_provider_accepted_is_asked_only_once(case, waits, co
 
     provider = Provider(respond)
     models = PAID_SETUP["allowlist"].models
-    options = {"assignments": PAID_SETUP["assignments"], "approved": approved(*models)}
+    options = {
+        "assignments": PAID_SETUP["assignments"],
+        "approved": PAID_SETUP["allowlist"].approved,
+    }
     result = run(case, provider.client(*models), settings=DEFAULTS, **options)
     asked = [body["model"] for body in provider.bodies]
     assert asked.count("paid/jon_snow") == 1

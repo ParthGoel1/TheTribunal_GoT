@@ -87,7 +87,7 @@ def run(case: Case, client: RecordingClient, **options: Any) -> TrialResult:
     defaults = {
         "mode": "seven_models",
         "assignments": DISTINCT,
-        "approved": MODELS,
+        "approved": {model: model for model in MODELS},
         "settings": QUICK,
     }
     return asyncio.run(run_trial(case, client=client, **(defaults | options)))

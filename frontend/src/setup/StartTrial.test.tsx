@@ -10,6 +10,7 @@ const models = {
   synthetic: true,
   models: Array.from({ length: 8 }, (_, index) => ({
     id: `synthetic/model-${index + 1}`,
+    underlying_model: `synthetic/model-${index + 1}`,
     label: `Synthetic model ${index + 1}`,
     problem: null as string | null,
   })),

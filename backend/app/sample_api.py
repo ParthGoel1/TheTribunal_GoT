@@ -30,7 +30,7 @@ def sample_router(allowlist: Allowlist) -> APIRouter:
         """Run the real pipeline on an invented case with a fake model. Nothing is stored."""
         try:
             trial = await run_sample(
-                request.mode, request.assignments, allowlist.ids, request.scenario
+                request.mode, request.assignments, allowlist.approved, request.scenario
             )
         except ConfigurationInvalid as error:
             issues = [

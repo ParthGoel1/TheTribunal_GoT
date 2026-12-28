@@ -213,7 +213,9 @@ def trial_router(
     def estimate_trial(request: ConfigurationRequest, reviewer: SignedIn) -> Estimate:
         """Calculate the cost of a trial without storing or sending anything."""
         try:
-            if issues := configuration_issues(request.mode, request.assignments, allowlist.ids):
+            if issues := configuration_issues(
+                request.mode, request.assignments, allowlist.approved
+            ):
                 raise ConfigurationInvalid(issues)
             cost = trial_cost(
                 get_approved_case(), request.assignments, allowlist.models, Settings()

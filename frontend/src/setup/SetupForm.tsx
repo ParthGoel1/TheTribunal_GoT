@@ -33,12 +33,19 @@ type SetupFormProps = {
 };
 
 export function SetupForm({ list, access, onSample }: SetupFormProps) {
-  const usable = list.models.filter((model) => model.problem === null).map((model) => model.id);
-  const [mode, setMode] = useState<Mode>("single_model");
-  const [sharedModel, setSharedModel] = useState(usable[0] ?? "");
-  const [ownModels, setOwnModels] = useState<Assignments>(() =>
-    Object.fromEntries(roleIds.map((role, index) => [role, usable[index] ?? ""])),
+  const usable = list.models.filter((model) => model.problem === null);
+  const approved = Object.fromEntries(
+    usable.map((model) => [model.id, model.underlying_model ?? model.id]),
   );
+  const [mode, setMode] = useState<Mode>("single_model");
+  const [sharedModel, setSharedModel] = useState(usable[0]?.id ?? "");
+  const [ownModels, setOwnModels] = useState<Assignments>(() => {
+    const names = Object.keys(approved);
+    const distinct = names.filter(
+      (id, index) => names.findIndex((other) => approved[other] === approved[id]) === index,
+    );
+    return Object.fromEntries(roleIds.map((role, index) => [role, distinct[index] ?? ""]));
+  });
   const [scenario, setScenario] = useState<Scenario>("completed");
   const [reuse, setReuse] = useState(false);
   const [behavior, setBehavior] = useState<Behavior>("completed");
@@ -54,7 +61,7 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
     mode === "single_model"
       ? Object.fromEntries(roleIds.map((role) => [role, sharedModel]))
       : ownModels;
-  const issues = configurationIssues(mode, assignments, usable);
+  const issues = configurationIssues(mode, assignments, approved);
   const problemFor = (role: string) =>
     issues.find((issue) => issue.path === `assignments.${role}`)?.message;
 

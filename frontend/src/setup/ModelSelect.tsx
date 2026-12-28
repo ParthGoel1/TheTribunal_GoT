@@ -45,6 +45,8 @@ function problemText(problem: string): string {
       return "not approved yet";
     case "unavailable":
       return "unavailable";
+    case "unidentified":
+      return "not identified yet";
     case "unpriced":
       return "price unknown";
     case "no_provider":

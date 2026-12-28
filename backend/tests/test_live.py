@@ -23,7 +23,7 @@ from app.live import LiveInference, LiveInferenceMisconfigured, load_live
 from app.main import create_app
 from app.pipeline import Settings
 from tests.clients import browser, sign_in, url
-from tests.models import paid_list
+from tests.models import paid_list, paid_model
 from tests.openrouter_replies import KEY, Provider, answer, completion, failure
 from tests.synthetic_case import write_case
 from tests.test_pipeline import ALL, DISTINCT, valid_reply
@@ -251,6 +251,40 @@ def test_synthetic_and_unknown_models_are_refused(client, site, store) -> None:
     set_budget(store.engine, D("3"), 5, "Test")
     assert error(ask(client, assignments=DISTINCT)) == (422, "configuration_invalid")
     assert (count(store, "trials"), site.provider.requests) == (0, [])
+
+
+ALIASES = {
+    "another name": {"underlying_model": "paid/jon_snow"},
+    "another provider": {
+        "underlying_model": "paid/jon_snow",
+        "provider": {"slug": "second", "name": "Second Provider"},
+    },
+    "a dated version": {"underlying_model": "paid/jon_snow", "canonical_slug": "paid/jon_snow-1"},
+    "no reviewed identity": {"underlying_model": None},
+}
+
+
+@pytest.mark.parametrize("changes", ALIASES.values(), ids=ALIASES)
+@pytest.mark.parametrize("path", ["/api/trials", "/api/trial-estimates"])
+def test_version_2_needs_seven_underlying_models_whatever_the_browser_says(
+    site, store, reviewer, path, changes
+) -> None:
+    """R8A-03, AC-03. The same names are still fine for Version 1, unless one has no identity."""
+    set_budget(store.engine, D("3"), 5, "Test")
+    models = (*PAID.models[:6], paid_model("paid/judge_c", **changes))
+    registered = PAID.model_copy(update={"models": models})
+    with site.running(live=LiveInference(registered, site.provider.client(*models))) as client:
+        sign_in(client, store, reviewer)
+        setup = body() if path == "/api/trials" else {"mode": "seven_models", "assignments": OWN}
+        response = client.post(path, json=setup)
+        assert error(response) == (422, "configuration_invalid")
+        assert "assignments.judge_c" in {i["path"] for i in response.json()["detail"]["issues"]}
+        assert (count(store, "trials"), site.provider.requests) == (0, [])
+        for model in ("paid/jon_snow", "paid/judge_c"):
+            one = {"mode": "single_model", "assignments": dict.fromkeys(ALL, model)}
+            usable = model == "paid/jon_snow" or changes["underlying_model"]
+            status = client.post("/api/trial-estimates", json=one).status_code
+            assert status == (200 if usable else 422)
 
 
 def test_simulated_samples_never_stand_beside_real_models(client, site) -> None:

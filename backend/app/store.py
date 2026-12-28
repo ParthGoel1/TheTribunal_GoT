@@ -328,7 +328,7 @@ class TrialStore:
         Raises ActiveTrialExists, PaidTrialActive if another reviewer's paid trial is running, or
         BudgetRefused if the budget doesn't cover the most that a paid trial can cost.
         """
-        if issues := configuration_issues(mode, assignments, allowlist.ids):
+        if issues := configuration_issues(mode, assignments, allowlist.approved):
             raise ConfigurationInvalid(issues)
         settings = settings or Settings()
         cost = None

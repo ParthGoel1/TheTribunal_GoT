@@ -21,7 +21,8 @@ REAL = {
 
 
 def paid_model(name: str = "test/model", **changes: Any) -> RegisteredModel:
-    return RegisteredModel.model_validate({"id": name, "label": name} | REAL | changes)
+    own = {"id": name, "label": name, "underlying_model": name}
+    return RegisteredModel.model_validate(own | REAL | changes)
 
 
 def paid_list(**changes: Any) -> Allowlist:

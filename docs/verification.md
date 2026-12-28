@@ -805,3 +805,24 @@ No requirement becomes complete, because nothing has run against a real provider
 
 - **Not done:** no key, live call, purchase, hosted database or private case deployment, no push of these commits, and no Turn 8B work.
 - **Review status:** waiting for the owner's review.
+
+## Turn 8A.1: focused offline remediation (28 December 2026, started 13:33)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `0a1a809` on branch `review/turn-8a-offline-inference`, before any code changed. The seven Turn 8A commits on top of `6b142ca` are unchanged.
+- **Why:** the published review of Turn 8A found eight limitations, and the owner's independent inspection found a possible ninth. Turn 8A and DEC-53 to DEC-61 are **not accepted**; they wait for this remediation and a final review.
+- **Published review:** [pull request 1](https://github.com/ParthGoel1/TheTribunal_GoT/pull/1) at `0a1a809`. All three jobs of [run 52241665894](https://github.com/ParthGoel1/TheTribunal_GoT/actions/runs/52241665894) passed.
+- **Task (summary of the owner's request):** fix the findings below on the review branch, offline, each behavioural change with a failing test first, then update the same pull request.
+
+| ID | Finding | Scope |
+|---|---|---|
+| R8A-01 | An error inside an HTTP 200 answer could be retried after billable generation | FR-08, AC-09, AC-18 |
+| R8A-02 | Answers without a model or provider name counted as clean experiments | FR-10, FR-14 |
+| R8A-03 | Different names of one model passed as seven different models | FR-03, AC-03 |
+| R8A-04 | A slow save could push a call past the deadline | FR-08, NFR-01 |
+| R8A-05 | Budget checks relied on PostgreSQL's default isolation level | NFR-03, AC-27 |
+| R8A-06 | A cautious reservation was called a maximum | NFR-03, AC-27 |
+| R8A-07 | No permanent test covers older paid records in the migration | FR-10, AC-27 |
+| R8A-08 | A temporary 402 without `Retry-After` was retried after an invented wait | FR-08, AC-09 |
+| R8A-09 | To check: a cut-off reply that still parses may be accepted | FR-07, AC-08 |
+
+- **Excluded:** keys, live calls, purchases, hosted databases, private material, merging, Turn 8B, `docs/owner-review.md`, and unrelated changes.

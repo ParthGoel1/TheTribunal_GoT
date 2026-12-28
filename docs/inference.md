@@ -2,7 +2,7 @@
 
 How the app will call real models through OpenRouter, what may be spent, and what happens when a call fails. Code: `openrouter.py`, `live.py`, `model_config.py`, `costs.py`, `budget.py`, `pipeline.py` and `execution.py` in `backend/app`. Covers FR-02, FR-08, FR-10, NFR-01 to NFR-03, AC-03, AC-09, AC-11, AC-18 and AC-27.
 
-**Status: built and tested offline only.** No request has been sent to OpenRouter. The answers in the tests were written from its documentation, read on 28 December 2026. No real model is approved.
+**Status: accepted on 28 December 2026 for offline behavior only.** Behavior with a real provider is **unverified**: no request has been sent to OpenRouter. The answers in the tests were written from its documentation, read on 28 December 2026. No real model is approved.
 
 ## The path of one call
 

@@ -88,7 +88,7 @@ Only the owner can resolve this, in `docs/owner-review.md`. The agent has not cr
 
 ## Turn 8A.1
 
-Findings of the review of Turn 8A. "Fixed offline" means tested with invented answers and real PostgreSQL. The owner hasn't accepted them yet. Evidence: [verification.md](verification.md), section "Turn 8A.1".
+Findings of the review of Turn 8A. "Fixed offline" means tested with invented answers and real PostgreSQL. The owner accepted Turn 8A and Turn 8A.1 on 28 December 2026, for offline implementation and verification. Behavior with a real provider is unverified. Evidence: [verification.md](verification.md), section "Turn 8A.1".
 
 | Finding | Status | Commit | Main tests |
 |---|---|---|---|

@@ -22,7 +22,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-38 to DEC-46 | Approved | 28 December 2026 | Turn 7, by number. DEC-41 must be revisited before hosted sign-in (A7-08) |
 | DEC-47 | Decided by the owner | 28 December 2026 | Audit acceptance and Turn 7.5 request |
 | DEC-48 to DEC-52 | Approved | 28 December 2026 | Turn 7.5, by number, unless the checkpoint found a material discrepancy. It found none |
-| DEC-53 to DEC-61 | **Proposed** | 28 December 2026 | Turn 8A. Not accepted. DEC-54 to DEC-56 and DEC-58 to DEC-61 were revised in Turn 8A.1 (see [below](#revisions-in-turn-8a1)). Waiting for the owner's review |
+| DEC-53 to DEC-61 | Approved as revised, for offline behavior | 28 December 2026 | Acceptance of Turn 8A and Turn 8A.1, by number. The revised text of DEC-54 to DEC-56 and DEC-58 to DEC-61 is [below](#revisions-in-turn-8a1). Behavior with a real provider is unverified |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -94,7 +94,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 
 ## Revisions in Turn 8A.1
 
-**Proposed, not accepted.** Written on 28 December 2026 after the review of Turn 8A. The rows above keep their original wording; where they differ, the text here applies. DEC-53 and DEC-57 are unchanged. None of this has been seen with a real provider.
+**Accepted by the owner on 28 December 2026, for offline implementation and verification.** Written as proposals earlier that day, after the review of Turn 8A. The rows above keep their original wording; where they differ, the text here applies. DEC-53 and DEC-57 are unchanged. None of this has been seen with a real provider.
 
 | ID | Revised choice | What was wrong before | Finding |
 |---|---|---|---|

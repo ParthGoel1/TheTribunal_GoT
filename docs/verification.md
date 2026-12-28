@@ -897,3 +897,35 @@ No requirement becomes complete, because nothing has run against a real provider
 
 - **Not done:** no key, live call, purchase, hosted database, private material, merge or Turn 8B work. `docs/owner-review.md` was not created.
 - **Review status:** waiting for the owner's review. Turn 8A and DEC-53 to DEC-61 are not accepted.
+
+## Acceptance and merge of Turn 8A and Turn 8A.1 (28 December 2026, 18:30)
+
+- **Owner's decision (summary):** the owner accepts Turn 8A and Turn 8A.1, including DEC-53 to DEC-61 as revised. This covers offline implementation and verification. Behavior with a real provider remains unverified. The owner authorized the merge into `main`. Excluded: Turn 8B, live inference, paid calls, infrastructure, production databases and another audit.
+- **Before the merge:** the head of [the pull request](https://github.com/ParthGoel1/TheTribunal_GoT/pull/1) was still `f67c337`, with 17 commits, no comments and all three jobs passed ([run](https://github.com/ParthGoel1/TheTribunal_GoT/actions/runs/52257010294)). `main` was still at `6b142ca`.
+- **Merge:** merge commit `d797b52`. All 17 commits keep their hashes, and the files are identical to `f67c337`.
+- **This entry's commit** changes documentation only. The entries above keep their original wording, so "waiting for the owner's review" there describes the moment of writing.
+
+### What is verified, and how
+
+| Verified offline | Unverified until a real call is made |
+|---|---|
+| Requests, retries, refusals and unknown outcomes, with answers invented from OpenRouter's documentation | How OpenRouter and its providers really answer, fail and rate-limit |
+| Reservations, limits and corrections in real PostgreSQL | Real prices, token counts and bills, and whether a reservation covers them |
+| Sorting answers into confirmed and unconfirmed identity | Whether answers name their model and provider |
+| Time limits, with simulated delays | Real response times, and so the 90 and 540 seconds |
+| Checks of the output format | Whether real models follow the format, and the quality of what they write |
+
+### Render preview at `d797b52` (18:32)
+
+Render deployed the merge by itself: the model list changed from `synthetic-1` to `synthetic-3`.
+
+| Check | Observed |
+|---|---|
+| Health | 200, `ok` |
+| Public page | Loads in the browser, without console errors |
+| Samples | All seven, for both versions, answered 200 and were labelled as samples. One was also run on the page |
+| Private data | The case, trials, starting and estimates answer 401 without sign-in. Guessed file paths return the app's page or an error, never a file |
+| Course text | 33 responses, including the page's script, were compared with the private files. One match of six words: our own placeholder text next to a field name |
+| Live inference | Off: only synthetic models are listed, and there is no database, without which live mode can't start. Render's own settings were not opened |
+
+- **Not checked:** sign-in and saved trials on the preview, because it has no database.

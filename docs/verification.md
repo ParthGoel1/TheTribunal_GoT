@@ -1131,3 +1131,49 @@ These are normal limits of the models. Prompts and models weren't changed becaus
 | Checking a claim means leaving the trial | The trial's own case record in a drawer, read from its snapshot |
 | Costs and setup at the end, progress first | Identity, time and cost in the page header. Progress and attempts go into the execution details once a trial has ended |
 | Nowhere to decide | **Your judgment**, the only damson section on the page |
+
+### What was built
+
+- **Storage and API** (`ab2a75b`, `8bd270c`): saving, replacing and reading a judgment, migration `0008`, a trial's own case and title from its snapshot, and default assignments in the registry.
+- **Interface** (`b86d2da`, `b3b05be`): navigation, briefing, setup, running and completed trials, reader, case drawer, **Your judgment** and history.
+- **Not changed:** prompts, profiles, case files, model assignments, orchestration and existing trial records.
+
+### RED and GREEN
+
+| Part | RED | GREEN |
+|---|---|---|
+| Judgment storage and API, registry defaults, schema | 36 failed for the missing behavior, 62 passed | All pass |
+| **Your judgment** in the browser | 13 of 13 failed against an empty component | 13 passed |
+| Rest of the interface | Written after the code, or existing tests adapted to the new structure. **No failing run came first**, except that 64 old tests described the old structure | 280 frontend tests pass in total |
+
+Existing tests kept what they guarantee: seven complete texts, no tally, equal verdicts, provenance and failures.
+
+### Regression, run locally by the agent
+
+| Check | Result |
+|---|---|
+| Backend tests with real PostgreSQL, in six parallel parts | 1,352 passed |
+| Ruff lint and format | Passed |
+| Frontend tests | 280 passed |
+| Type check and production build | Passed |
+| Container smoke test | Passed |
+
+### Browser checks by the agent, not a human review
+
+Chrome at 1440, 1024 and 390 px, against a disposable copy of the database and with live inference off:
+
+- **Pages:** case, setup, history, both live trials, a running trial, completed, retried, recovered and three failed simulated trials, landing page and samples.
+- **Automated in the browser:** axe including contrast, no horizontal overflow, target sizes, line length, equal and aligned verdicts, back, forward and refresh. No open findings.
+- **Drawer:** the focus stays inside, Escape closes it, the focus returns, the page doesn't move and the reading position is kept.
+- **Reading asks for nothing:** opening a stored trial and changing between all texts sent only `GET` requests, and none while switching.
+- **Judgment:** as a test reviewer only. Saving without a choice, a lost connection with the input kept, saving, reloading, editing, and the note in the history.
+- **Defects found and fixed this way:** a jump inside the drawer scrolled its title and **Close** out of view on phones; the version pictures stuck out of their cards at 1024 px; one heading skipped a level.
+- **Database still at `0007`:** both live trials open with their case. A new judgment is refused, with the reason at the top of the page.
+
+### Data and limits
+
+- **Original database:** only read. Trials, calls and results have the same checksums as before the turn, it is still at `0007`, and it holds no human judgment. The owner decides when to back it up and apply `0008`.
+- **Paid calls:** none. The key wasn't read.
+- **Not checked:** a real screen reader, Safari and Firefox, physical phones, and hosted use.
+- **Known limits:** a judgment saved in a second tab replaces the first without a warning. Unsaved input survives moving between pages but not closing the tab, which asks first. The API returns single judgments to the trial's owner while the last ones are still missing; only the interface holds them back.
+- **For the owner:** the visual result, DEC-63 to DEC-68, and an own judgment of the trials.

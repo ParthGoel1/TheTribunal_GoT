@@ -8,7 +8,7 @@ Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, 
 |---|---|---|
 | `GET /api/health` | No | The process is alive. It doesn't check the database. |
 | `GET /api/storage` | No | Whether trials can be saved. |
-| `GET /api/models`, `POST /api/configuration-checks` | No | The model list, and a check of a setup. `underlying_model` is the same for every name of one model. |
+| `GET /api/models`, `POST /api/configuration-checks` | No | The model list, and a check of a setup. `default_assignments` holds the approved model of each role in both versions, or `null`. `underlying_model` is the same for every name of one model. |
 | `POST /api/sample-trials` | No | Sample results on an invented case. Nothing is saved. |
 | `GET /api/session` | No | Whether the caller is `signed_in` or `signed_out`, or sign-in is `unavailable`. |
 | `POST /api/session` | No | Sign in with `{"code": "…"}`. |
@@ -17,9 +17,11 @@ Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, 
 | `POST /api/trial-estimates` | **Yes** | The estimated and reserved cost of a setup, and whether it would be refused now. Starts and saves nothing. |
 | `POST /api/trials` | **Yes** | Save a trial and start it. Answers 202 with `trial_id` before the trial finishes. |
 | `GET /api/trials?limit=20&before=ID` | **Yes** | The reviewer's own trials, newest first. `next` is the `before` value of the next page. |
-| `GET /api/trials/{id}` | **Yes** | Status, progress, results, attempts, model IDs, time and cost. Never calls a model. |
+| `GET /api/trials/{id}` | **Yes** | Status, progress, results, attempts, model IDs, time and cost, the title and question of its case, and the reviewer's judgment. Never calls a model. |
+| `GET /api/trials/{id}/case` | **Yes** | The case and profiles exactly as this trial used them, read from its snapshot. |
+| `PUT /api/trials/{id}/human-judgment` | **Yes** | Save the reviewer's own judgment of a completed trial, or replace it. |
 
-A test checks that every `/api` endpoint outside the public list refuses visitors, so a new endpoint can't be left open by accident. Prompts and snapshot contents have no endpoint.
+A test checks that every `/api` endpoint outside the public list refuses visitors, so a new endpoint can't be left open by accident. Prompts have no endpoint. Of a snapshot, only the case and profiles can be read, and only by the owner of a trial that used it.
 
 ### Starting a trial
 
@@ -37,6 +39,18 @@ A test checks that every `/api` endpoint outside the public list refuses visitor
 - `behavior` chooses what the fake model does. It isn't stored with the trial. With real models, a request that contains it is refused.
 - The server checks the sign-in, the models, the case files and the database itself, whatever the form checked before.
 
+### Saving a human judgment
+
+```json
+{"verdict": "UNDECIDED", "reasoning": "optional, up to 5,000 characters"}
+```
+
+- `verdict` is `JUSTIFIED`, `NOT JUSTIFIED` or `UNDECIDED`. Skipping sends nothing, so it can't be confused with `UNDECIDED`.
+- The answer has `verdict`, `reasoning`, `created_at` and `updated_at`. Empty reasoning is saved as `null`.
+- Each trial has at most one judgment. Saving again replaces it and keeps `created_at`; earlier versions aren't kept. Repeating the same request changes nothing, so a retry after a lost answer is safe.
+- Only the owner of the trial can save or read it, not even the project owner. It isn't logged and never reaches a prompt.
+- A trial that is still running or has failed answers 409 `trial_not_completed`.
+
 ### Errors
 
 Errors have the form `{"detail": {"code": "…", "message": "…"}}`. The interface acts on the code. No error repeats the caller's input, a model's text or a database message.
@@ -46,7 +60,7 @@ Errors have the form `{"detail": {"code": "…", "message": "…"}}`. The interf
 | 401 | `sign_in_required`, `session_ended`, `code_rejected` |
 | 403 | `cross_site_request` |
 | 404 | `trial_not_found`: missing, malformed and other people's trials look the same |
-| 409 | `active_trial` (with the reviewer's own `trial_id`), `tribunal_busy` (no ID), `try_again`, `budget_refused` |
+| 409 | `trial_not_completed`, `active_trial` (with the reviewer's own `trial_id`), `tribunal_busy` (no ID), `try_again`, `budget_refused` |
 | 422 | `request_invalid`, `configuration_invalid` (both with `issues`), `simulation_only` |
 | 429 | `too_many_attempts` (with `Retry-After`), `trial_limit_reached` |
 | 503 | `storage_unavailable`, `case_assets_…`, `live_models_unavailable` |

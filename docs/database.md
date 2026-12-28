@@ -28,7 +28,7 @@ erDiagram
 | `model_calls` | One row per attempt: requested and returned model, original reply, validation issues, provider, finish reason, requested settings, tokens, latency, HTTP status, requested wait, and actual, estimated and reserved cost. |
 | `inference_budgets` | Limits for paid calls. Rows are only added, and the latest one applies. |
 | `call_addenda` | What became known about a call after its outcome was recorded: a late reply, or later usage and cost. Rows are only added. |
-| `human_judgments` | The reviewer's own optional verdict, apart from every AI result. No feature uses it yet. |
+| `human_judgments` | The reviewer's own optional verdict and reasoning, apart from every AI result. One row per trial, with the dates of the first and latest save. |
 
 Sample results are never stored here.
 
@@ -54,7 +54,7 @@ Constraints and triggers apply these rules, so a bug in the application can't br
 - No paid trial or attempt is saved unless the budget covers its reservation (see [inference.md](inference.md)). A simulated trial can't have a cost.
 - Paid trials and attempts can only be saved by a `READ COMMITTED` transaction. Others are refused with `unsafe_isolation`.
 - Only a `pending` attempt can become `not_sent`, only with a cost of zero, and only if nothing from a provider is on record for it.
-- A human judgment belongs to the owner of its trial. Only completed trials can be published.
+- A human judgment belongs to the owner of its trial, and needs a completed or recovered one. Its trial, owner and first date can't change, and reasoning can't be blank. Only completed trials can be published.
 
 The rules hold for every account that can only read and write rows. The database's owner account can still disable triggers. A hosted database should give the application a more limited account; that is not set up yet.
 
@@ -165,9 +165,11 @@ Budget decisions wait for a lock and then read what others have committed. That 
 | `0005` | Budget, reservations and fuller call records |
 | `0006` | `not_sent` attempts |
 | `0007` | The isolation rule, and the lock for new limits and corrected costs |
+| `0008` | Rules for human judgments. The table itself exists since `0001` |
 
 No migration changes an existing row. Older paid calls therefore have no reservation: see [older paid records](inference.md#older-paid-records).
 
+**With `0007`, the app of Turn 9 still shows every stored trial.** It refuses new trials and judgments and says that the setup isn't finished, until `0008` is applied.
 
 - Apply them with `alembic upgrade head`. The app never migrates by itself; it reports `needs_migration`.
 - Change the schema only by adding a migration. Never edit one that has been applied to a shared database.
@@ -193,7 +195,7 @@ docker exec tribunal-db createdb --username tribunal tribunal_restored
 docker exec --interactive tribunal-db pg_restore --username tribunal --dbname tribunal_restored --exit-on-error --single-transaction < ~/tribunal.dump
 ```
 
-Then point `TRIBUNAL_DATABASE_URL` at `tribunal_restored`, start the app version that matches the backup, and check that **Service status** shows "Trial storage is ready".
+Then point `TRIBUNAL_DATABASE_URL` at `tribunal_restored`, start the app version that matches the backup, and check that the foot of the page shows "Trial storage is ready".
 
 - A backup holds private trials and the case text. Store it as carefully as the database; `*.dump` is ignored by Git.
 - Trials that were running when the backup was taken are settled as `interrupted`.

@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. By default a fake model writes placeholder text. Seven real models are approved and were tested in one private live trial of each version, but the public preview doesn't use them. Human verdicts, comparison and exports are not built yet.  
+**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. By default a fake model writes placeholder text. Seven real models are approved and were tested in one private live trial of each version, but the public preview doesn't use them. After reading a completed trial, a reviewer can record a private judgment of their own. Comparison and exports are not built yet.  
 **Live application:** https://tribunal-6rzy.onrender.com (early preview, without the case text or trials; the first visit after a quiet period can be slow).
 
 ## How the Tribunal works
@@ -64,7 +64,7 @@ The app deploys as one container serving both the built frontend and the API, wi
 
 **Without signing in**, visitors can check a trial setup and use **Show sample results**, which runs the seven-role pipeline with a fake model on an invented case. **Sample to show** also offers retries, a trial in progress, a reused argument and three kinds of failure. This needs no database.
 
-**After signing in** with an access code, a reviewer can read the case and start simulated trials. A trial keeps running if the page is closed, and **Your trials** replays earlier ones without calling a model. This needs PostgreSQL, and the case files for the briefing and trials.
+**After signing in** with an access code, a reviewer has three pages: **Case briefing**, **New trial** and **Your trials**. A trial keeps running if its page is closed. Opening an earlier one never calls a model, and live trials can be read in simulation mode too. Below the results, **Your judgment** saves one optional, private verdict per trial. This needs PostgreSQL, and the case files for the briefing and trials.
 
 **Real models** are prepared but off by default. Seven approved models have each answered in live tests with an invented case; and one live trial of each version with the official case was completed on 28 December 2026. Their records are private and stay on the owner's computer. See [docs/inference.md](docs/inference.md).
 
@@ -114,7 +114,7 @@ Create or update its tables, and repeat this whenever a migration is added:
 cd backend && TRIBUNAL_DATABASE_URL=postgresql://tribunal:local-only@127.0.0.1:55432/tribunal uv run alembic upgrade head
 ```
 
-Set the same `TRIBUNAL_DATABASE_URL` when starting the API. **Service status** then shows "Trial storage is ready". The password above is only for a database on your own computer. Back up a database that matters before migrating it. Structure, rules, failure handling and backups are described in [docs/database.md](docs/database.md).
+Set the same `TRIBUNAL_DATABASE_URL` when starting the API. The foot of the page then shows "Trial storage is ready". The password above is only for a database on your own computer. Back up a database that matters before migrating it. Structure, rules, failure handling and backups are described in [docs/database.md](docs/database.md).
 
 ### Reviewers
 

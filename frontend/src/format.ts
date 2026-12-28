@@ -17,12 +17,22 @@ export function formatDuration(ms: number): string {
   return rest ? `${minutes} ${count(rest, "second")}` : minutes;
 }
 
+/** The exact amount, without needless zeros. */
+export function formatUsd(amount: string): string {
+  const [whole, fraction = ""] = Number(amount).toFixed(8).split(".");
+  return `$${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
+}
+
+/** For amounts calculated beforehand, where more digits would promise too much. */
+export const formatRoughly = (amount: string) => formatUsd(Number(amount).toFixed(4));
+export const formatAtMost = (amount: string) =>
+  formatUsd(String(Math.ceil(Number((Number(amount) * 10_000).toFixed(4))) / 10_000));
+
 type Cost = { known_usd: string; complete: boolean } | null;
 
 /** Never shows an unknown cost as zero, or a simulated trial as if it had been paid for. */
 export function formatCost(cost: Cost): string {
   if (!cost) return "Nothing was spent";
-  const [whole, fraction = ""] = Number(cost.known_usd).toFixed(8).split(".");
-  const amount = `$${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
+  const amount = formatUsd(cost.known_usd);
   return cost.complete ? amount : `At least ${amount}`;
 }

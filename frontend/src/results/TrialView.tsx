@@ -5,6 +5,7 @@ import "../ui/layout.css";
 import { StatusIcon, StatusMessage } from "../ui/StatusMessage";
 import "./results.css";
 import type { AdvocateRole, JudgeRole, RecoverySource, RoleResult, Trial } from "./trial";
+import { CallDetails } from "./CallDetails";
 import { attemptProblem, missingResult, roleState, trialState } from "./wording";
 
 /** What every card needs to know. The tag marks each card, for example as a sample. */
@@ -164,6 +165,7 @@ function ResultCard({ role, level, trial, tag, children }: ResultCardProps) {
         </ul>
       )}
       {children ?? <p className="missing">{missingResult(role, trial)}</p>}
+      <CallDetails attempts={role.attempts} />
     </article>
   );
 }
@@ -175,11 +177,8 @@ function Provenance({ source }: { source: RecoverySource }) {
         <strong>Reused argument</strong>
       </p>
       <p>
-        Written on{" "}
-        <time dateTime={source.completed_at}>
-          {formatDate(source.completed_at)}
-        </time>{" "}
-        for trial {source.trial_id}, not for this one. Original model:{" "}
+        Written on <time dateTime={source.completed_at}>{formatDate(source.completed_at)}</time> for
+        trial {source.trial_id}, not for this one. Original model:{" "}
         {source.returned_model ?? source.model}.
       </p>
     </div>

@@ -14,7 +14,13 @@ type Facts = {
   /** The time so far while the trial runs. Null if it is unknown. */
   duration_ms: number | null;
   /** Null for a simulated trial, because nothing was bought. */
-  cost: { known_usd: string; complete: boolean } | null;
+  cost: {
+    known_usd: string;
+    complete: boolean;
+    /** Calculated before the start. Null for older trials. */
+    estimated_usd: string | null;
+    maximum_usd: string | null;
+  } | null;
 };
 
 export type TrialEntry = Facts & { reused_arguments: number };

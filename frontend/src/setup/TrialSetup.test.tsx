@@ -11,6 +11,7 @@ const models = {
   models: Array.from({ length: 8 }, (_, index) => ({
     id: `synthetic/model-${index + 1}`,
     label: `Synthetic model ${index + 1}`,
+    problem: null as string | null,
   })),
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -280,4 +281,24 @@ test("offers no sample beside real models", async () => {
   expect(screen.queryByRole("button", { name: "Show sample results" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Sample to show")).not.toBeInTheDocument();
   expect(screen.queryByText(/placeholder models/)).not.toBeInTheDocument();
+});
+
+// FR-02; AC-03: models that can't be used.
+test.each([
+  ["not_approved", /not approved yet/],
+  ["unavailable", /unavailable/],
+  ["unpriced", /price unknown/],
+  ["no_provider", /no approved provider/],
+  ["incompatible", /doesn’t support what a trial needs/],
+  ["something_new", /can’t be used/],
+])("explains a model that is %s and doesn’t offer it", async (problem, reason) => {
+  const [first, ...rest] = models.models;
+  const list = { ...models, models: [{ ...first!, problem }, ...rest] };
+  await renderSetup({ list: async () => json(list) });
+  const option = screen.getByRole<HTMLOptionElement>("option", { name: /Synthetic model 1/ });
+  expect(option).toBeDisabled();
+  expect(option).toHaveTextContent(reason);
+  expect(screen.getByLabelText("Model for all seven roles")).toHaveValue("synthetic/model-2");
+  chooseVersion2();
+  expect(modelSelects().map((select) => select.value)).not.toContain("synthetic/model-1");
 });

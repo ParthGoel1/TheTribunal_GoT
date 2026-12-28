@@ -24,6 +24,29 @@ export type Attempt = {
   status: "pending" | "received" | "succeeded" | "failed" | "uncertain";
   error: { category: string; issues: Issue[] } | null;
   returned_model?: string | null;
+  /** The rest is only known for stored trials. Null means that the provider didn't say. */
+  requested_settings?: {
+    max_output_tokens: number;
+    temperature: number | null;
+    reasoning: { effort?: string; max_tokens?: number } | null;
+  } | null;
+  provider_name?: string | null;
+  provider_request_id?: string | null;
+  finish_reason?: string | null;
+  latency_ms?: number | null;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  /** Already part of the output tokens. */
+  reasoning_tokens?: number | null;
+  /** Null for a simulated call, because nothing was bought. */
+  cost?: CallCost | null;
+};
+
+export type CallCost = {
+  usd: string | null;
+  status: "reported" | "corrected" | "unknown";
+  estimated_usd: string | null;
+  maximum_usd: string | null;
 };
 
 /** Where a reused argument was first produced. */

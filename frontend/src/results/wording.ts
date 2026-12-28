@@ -38,8 +38,15 @@ function failureReason(trial: Trial): string {
   if (trial.error_category === "interrupted") {
     return "The app stopped before it finished. Results saved before that are kept below.";
   }
-  if (trial.error_category === "case_changed") {
-    return "The case files changed before it started, so nobody was asked.";
+  switch (trial.error_category) {
+    case "case_changed":
+      return "The case files changed before it started, so nobody was asked.";
+    case "storage_failed":
+      return "A result couldn’t be saved, so the trial was stopped. Results saved before that are kept below.";
+    case "deadline_passed":
+      return "It took too long, so nobody else was asked. The results so far are kept below.";
+    case "budget_refused":
+      return "The budget didn’t cover the next call, so nobody else was asked. The results so far are kept below.";
   }
   if (trial.roles.some((role) => role.kind === "advocate" && !role.output)) {
     return "An argument is missing, so the judges weren’t asked. The other results are kept below.";
@@ -93,12 +100,36 @@ export function attemptProblem(attempt: Attempt): string | null {
       "It may still have been charged, so it wasn’t repeated."
     );
   }
-  const reason =
-    category === "invalid_output"
-      ? "The reply wasn’t in the required format" +
-        ` (${issues.length === 1 ? "1 problem" : `${issues.length} problems`}).`
-      : "The model service refused the request or reported an error.";
-  return `Attempt ${attempt.number} failed. ${reason}`;
+  return `Attempt ${attempt.number} failed. ${failedReason(category, issues.length)}`;
+}
+
+function failedReason(category: string, problems: number): string {
+  switch (category) {
+    case "invalid_output":
+      return `The reply wasn’t in the required format (${problems === 1 ? "1 problem" : `${problems} problems`}).`;
+    case "invalid_json":
+      return "The reply wasn’t readable as data.";
+    case "truncated":
+      return "The reply reached its length limit before it was complete.";
+    case "rate_limited":
+      return "The model service had too many requests.";
+    case "provider_unavailable":
+      return "The model service wasn’t available.";
+    case "authentication_failed":
+      return "The model service didn’t accept this app’s access.";
+    case "insufficient_credits":
+      return "The account at the model service has no credit left.";
+    case "request_rejected":
+      return "The model service didn’t accept the request.";
+    case "content_refused":
+      return "The model or its provider declined to answer.";
+    case "wrong_model":
+      return "A different model answered, so its reply wasn’t used.";
+    case "wrong_provider":
+      return "A different provider answered, so its reply wasn’t used.";
+    default:
+      return "The model service refused the request or reported an error.";
+  }
 }
 
 function unknownReason(category: string): string {

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { ApiError, isSignedOut } from "../api";
 import { formatCost, formatDate, formatDuration } from "../format";
+import { foreseen } from "../results/CallDetails";
 import { TrialView } from "../results/TrialView";
 import { Link } from "../router";
 import { SessionEnd } from "../session/session";
@@ -113,10 +114,11 @@ function TrialFacts({ trial }: { trial: StoredTrial }) {
         <Fact name={isActive(trial) ? "Time so far" : "Time taken"}>
           {trial.duration_ms === null ? "Unknown" : formatDuration(trial.duration_ms)}
         </Fact>
-        <Fact name="Cost">
+        <Fact name={trial.cost ? "Actual cost" : "Cost"}>
           {formatCost(trial.cost)}
           {unknownCosts && ". Some costs are unknown."}
         </Fact>
+        {trial.cost && <Fact name="Estimated before the start">{foreseen(trial.cost)}</Fact>}
         <Fact name="Reusing earlier arguments">
           {trial.recovery_allowed ? "Allowed for this trial" : "Not allowed for this trial"}
         </Fact>

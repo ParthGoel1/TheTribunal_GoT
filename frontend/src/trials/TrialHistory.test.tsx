@@ -23,6 +23,8 @@ function open(...replies: Array<() => Promise<Response>>) {
   return { ...view, fetchMock, onEnd };
 }
 
+const foreseen = { estimated_usd: "0.02", maximum_usd: "0.15" };
+
 test("lists each trial with its state, version, time, cost and origin", async () => {
   open(async () =>
     page([
@@ -37,7 +39,12 @@ test("lists each trial with its state, version, time, cost and origin", async ()
         duration_ms: null,
       },
       { ...entry, id: "d", status: "running_judges", finished_at: null },
-      { ...entry, id: "e", simulated: false, cost: { known_usd: "0.02", complete: false } },
+      {
+        ...entry,
+        id: "e",
+        simulated: false,
+        cost: { ...foreseen, known_usd: "0.02", complete: false },
+      },
     ]),
   );
   const items = await screen.findAllByRole("listitem");

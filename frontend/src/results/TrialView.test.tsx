@@ -12,8 +12,9 @@ import {
   trialFixture,
   unknownOutcomeTrial,
 } from "./fixture";
-import type { Trial } from "./trial";
+import type { Attempt, Trial } from "./trial";
 import { TrialView } from "./TrialView";
+import { attemptProblem, trialState } from "./wording";
 
 const card = (name: string) => screen.getByRole("article", { name });
 const progress = () => screen.getByRole("region", { name: "Progress by role" });
@@ -58,7 +59,9 @@ test("shows that a role succeeded on its second attempt, and why the first faile
 
 test("labels a recovered trial and shows where the argument came from", () => {
   render(<TrialView trial={recoveredTrial} />);
-  expect(screen.getByRole("status")).toHaveTextContent(/Recovered trial.*1 argument.*earlier trial/);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    /Recovered trial.*1 argument.*earlier trial/,
+  );
   expect(document.body).not.toHaveTextContent("Trial complete");
   expect(roleProgress("Grey Worm")).toHaveTextContent("Reused from an earlier trial");
   const reused = card("Grey Worm");
@@ -135,4 +138,31 @@ test.each<[string, Trial]>([
     rules: { "color-contrast": { enabled: false } },
   });
   expect(violations.map((violation) => violation.id)).toEqual([]);
+});
+
+// FR-08; AC-18: every kind of failure is told apart.
+test.each([
+  ["invalid_json", /wasn’t readable/],
+  ["truncated", /reached its length limit/],
+  ["rate_limited", /too many requests/],
+  ["provider_unavailable", /wasn’t available/],
+  ["authentication_failed", /didn’t accept this app’s access/],
+  ["insufficient_credits", /no credit left/],
+  ["request_rejected", /didn’t accept the request/],
+  ["content_refused", /declined to answer/],
+  ["wrong_model", /different model/],
+  ["wrong_provider", /different provider/],
+  ["model_error", /reported an error/],
+])("explains the failure %s", (category, reason) => {
+  const attempt: Attempt = { number: 1, status: "failed", error: { category, issues: [] } };
+  expect(attemptProblem(attempt)).toMatch(reason);
+});
+
+test.each([
+  ["deadline_passed", /took too long/],
+  ["budget_refused", /budget/],
+  ["storage_failed", /couldn’t be saved/],
+])("explains a trial that ended with %s", (error_category, reason) => {
+  const trial = { ...judgeFailedTrial, error_category };
+  expect(trialState(trial).text).toMatch(reason);
 });

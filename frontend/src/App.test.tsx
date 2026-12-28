@@ -10,7 +10,11 @@ import { entry, storedTrial, trialId } from "./trials/fixture";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const healthy = () => json({ status: "ok", service: "tribunal" });
 
-const models = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `synthetic/${n}`, label: `Model ${n}` }));
+const models = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+  id: `synthetic/${n}`,
+  label: `Model ${n}`,
+  problem: null,
+}));
 
 const signedOut = { status: "signed_out", reviewer: null, expires_at: null };
 const signedIn = {

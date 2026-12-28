@@ -20,3 +20,15 @@ export function ChamberArches() {
     </svg>
   );
 }
+
+/** The same three seats as a small mark for the page header. */
+export function ArchesMark() {
+  return (
+    <svg className="arches-mark" viewBox="0 0 66 26" aria-hidden="true">
+      {[11, 33, 55].map((x) => (
+        <path key={x} transform={`translate(${x} 0)`} d="M-8 24V12C-8 6-4 3 0 1C4 3 8 6 8 12V24Z" />
+      ))}
+      <path d="M0 24H66V26H0Z" />
+    </svg>
+  );
+}

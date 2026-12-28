@@ -1260,3 +1260,49 @@ It runs the image as Render would: with the limited account, and a case file tha
 
 - **Owner's approval:** DEC-72 to DEC-75 and the merge. This doesn't accept the turn as a whole, because the hosted checks above are still open.
 - **Merge:** [pull request 4](https://github.com/ParthGoel1/TheTribunal_GoT/pull/4) was merged as `855b26e`, with its commits kept. Its head was the reviewed `48fa25a`, `main` hadn't moved, and all three checks had passed.
+
+## Turn 10: checks on the hosted site (28 December 2026, 20:50 to 21:50)
+
+The owner created the database and configured Render. The agent then tested https://tribunal-6rzy.onrender.com at `179b0ab` and later `e917e9b`, with temporary reviewers, the fake model and the official case. No paid call was made. **This was not a human review.**
+
+| Check | Result |
+|---|---|
+| Setup | PostgreSQL 17.12 at migration `0008`. The strict certificate check passed. Render's administrator could create the limited account, and the site uses it |
+| Budget | $0, and no paid trial exists. The site's account can't add budgets or reviewers |
+| Case | The signed-in answer equals the approved files exactly |
+| Cookie | `Secure`, `HttpOnly`, `SameSite=strict`, 12 hours, and invisible to scripts |
+| Both versions | Completed with 7 results each. Starts were accepted in 0.3 to 0.7 seconds, and trials took 9 to 15 seconds |
+| Retry, failure, unknown outcome | As designed: 9 attempts, 3 results, and no repeated call |
+| Recovery | A reused argument gave a recovered trial, labeled as such |
+| Separation | Another reviewer gets 404 for a trial, its case and its judgment. Visitors get 401. A request from another site gets 403 |
+| Judgment | Saved, edited and still there after a reload. The AI results didn't change |
+| Chrome at 1440 and 390 px | Case, start, refresh during a trial, replay with reading requests only, judgment, history and sign-out, without errors |
+| Interrupted trial | A trial was left in the state that a killed app leaves behind. The hosted app settled it as interrupted after 177 seconds and didn't repeat its call |
+| Backup | Taken from the hosted database and restored on the owner's computer: all records identical |
+| Cold start | **Not shown.** After 17 minutes without our requests the site answered in 0.5 seconds, so it hadn't gone to sleep |
+
+### Sign-in limit: a false alarm, corrected
+
+- **First test, invalid:** ten wrong codes over IPv4 also blocked "IPv6". The agent concluded that the site couldn't tell visitors apart. In fact the test computer had no IPv6 connection, and `curl -6` silently used IPv4. Cloudflare's own page showed the same address for both. Blocking both was right.
+- **What was changed because of it:** [pull request 5](https://github.com/ParthGoel1/TheTribunal_GoT/pull/5), merged as `e917e9b` after all checks had passed. It ignores stray spaces in the setting, says at the start how sign-ins are counted, and warns if no usable header arrives. These are useful but weren't the cause of anything.
+- **Valid test:** a GitHub Actions runner was the second visitor. While the owner's computer was blocked, the runner still got its own ten attempts and was refused from the eleventh ([run](https://github.com/ParthGoel1/TheTribunal_GoT/actions/runs/52332604569)). Every attempt carried different made-up `X-Forwarded-For` and `True-Client-IP` headers, without effect. The runner sent only wrong codes, from a temporary branch that was never merged.
+- **The other direction:** passed. After a restart had cleared the counts, the runner was blocked again after ten wrong codes, and the owner's computer still signed in with a correct code.
+
+### A deployment during trials
+
+While Render replaced the app with `e917e9b`, a test reviewer started one simulated trial after the other for five and a half minutes. **All 33 completed, and no request failed.** Render lets the old app run for about a minute after the switch, which is longer than a simulated trial takes. A live trial can take longer, so one can still be interrupted by a deployment.
+
+### Still open
+
+- A real cold start. The service didn't go to sleep during the test
+- A real screen reader, Safari, Firefox and physical phones
+- Live trials on the hosted site. The owner runs one of each version
+
+### Preparing the live trials
+
+- **Budget:** the owner approved $0.50 in total for the hosted database. It was set at 21:43, twice within the same second: by the agent and with the note "Hosted live verification". Limits replace each other, so it is $0.50.
+- **Live inference:** the owner added the key at Render and switched it on. The agent didn't see the key.
+- **Free check at 21:45:** the site offers exactly the seven approved models. The estimates equal those of Turn 8B: $0.0031 for Version 1 with $0.0256 reserved, and $0.0139 for Version 2 with $0.1159 reserved. Neither is refused.
+- **Access:** the three test reviewers are revoked, and their codes are deleted.
+
+The test trials can't be deleted. They belong to the reviewers "Hosted test A", "B" and "C" and are visible to no other reviewer. The project owner created their own reviewer with the tool; the agent never saw that code.

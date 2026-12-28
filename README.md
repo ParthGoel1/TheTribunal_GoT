@@ -6,8 +6,8 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. By default a fake model writes placeholder text. Seven real models are approved and were tested in one private live trial of each version, but the public preview doesn't use them. After reading a completed trial, a reviewer can record a private judgment of their own. Comparison and exports are not built yet.  
-**Live application:** https://tribunal-6rzy.onrender.com (early preview, without the case text or trials; the first visit after a quiet period can be slow).
+**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. By default a fake model writes placeholder text. Seven real models are approved and were tested in one private live trial of each version, but the hosted site doesn't use them yet. After reading a completed trial, a reviewer can record a private judgment of their own. Comparison and exports are not built yet.  
+**Live application:** https://tribunal-6rzy.onrender.com (the case and trials need a private access code; visitors can try the setup and sample results; the first visit after a quiet period can take about a minute).
 
 ## How the Tribunal works
 

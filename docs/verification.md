@@ -644,4 +644,4 @@ The first scan found one problem on every signed-in page (the reviewer's name la
 - The flaky Turn 6 test was explained by reasoning and corrected; the failure itself was not reproduced.
 
 - **Not done:** no live inference, purchase, push, deployment or Turn 8 work.
-- **Review status:** awaiting the owner's review, including DEC-38 to DEC-46.
+- **Review status:** accepted by the owner on 28 December 2026, including DEC-38 to DEC-46. Pushing and Turn 8 were not approved.

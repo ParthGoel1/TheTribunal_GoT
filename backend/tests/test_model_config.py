@@ -68,8 +68,13 @@ def test_models_endpoint_labels_synthetic_models(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["synthetic"] is True
-    assert body["version"] == "synthetic-1"
-    assert body["models"][0] == {"id": "synthetic/model-1", "label": "Synthetic model 1"}
+    assert body["version"] == "synthetic-2"
+    # Prices and provider settings stay on the server.
+    assert body["models"][0] == {
+        "id": "synthetic/model-1",
+        "label": "Synthetic model 1",
+        "problem": None,
+    }
 
 
 @pytest.mark.parametrize("case", CASES)

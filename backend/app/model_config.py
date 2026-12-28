@@ -2,6 +2,8 @@
 
 from collections import Counter
 from collections.abc import Collection, Mapping
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -27,11 +29,109 @@ class AllowlistInvalid(Exception):
     """The approved model list cannot be trusted."""
 
 
-class ApprovedModel(BaseModel):
+# The output limit for models without one of their own.
+DEFAULT_OUTPUT_TOKENS = 2000
+# Every request sets these. A provider that ignored one could break the format or the cost limit.
+NEEDED_PARAMETERS = {"max_tokens", "response_format", "structured_outputs"}
+
+Problem = Literal["not_approved", "unavailable", "unpriced", "no_provider", "incompatible"]
+Price = Annotated[Decimal, Field(ge=0, le=10_000, allow_inf_nan=False, decimal_places=6)]
+Tokens = Annotated[int, Field(gt=0)]
+
+
+class _Entry(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class Provider(_Entry):
+    """The only provider that may serve a model. Replies can name it either way."""
+
+    slug: Annotated[str, StringConstraints(pattern=r"^\S+$")]
+    name: NonBlank
+
+
+class Pricing(_Entry):
+    """The highest rate that can apply, for example above a length threshold or at peak hours."""
+
+    input_usd_per_million: Price
+    output_usd_per_million: Price
+    # Only if the provider charges these at a rate of their own.
+    reasoning_usd_per_million: Price | None = None
+    cache_write_usd_per_million: Price | None = None
+    request_usd: Price = Decimal(0)
+    verified_on: date
+
+
+class Reasoning(_Entry):
+    effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
+    max_tokens: Tokens | None = None
+    # Whether max_tokens of the request also limits reasoning, as it does with most providers.
+    within_output_limit: bool
+
+    @model_validator(mode="after")
+    def _one_setting(self) -> Self:
+        if self.effort is not None and self.max_tokens is not None:
+            raise ValueError("Set either an effort or a number of tokens")
+        return self
+
+
+class RegisteredModel(_Entry):
+    """A model and everything that must be known before it may be paid for.
+
+    What is missing or unverified makes it unusable, never free or unlimited.
+    """
 
     id: Annotated[str, StringConstraints(pattern=r"^\S+$")]
     label: NonBlank
+    status: Literal["proposed", "approved", "unavailable"] = "proposed"
+    # Another name that replies may give this same model, such as a dated version.
+    canonical_slug: NonBlank | None = None
+    provider: Provider | None = None
+    pricing: Pricing | None = None
+    context_tokens: Tokens | None = None
+    max_output_tokens: Tokens | None = None
+    structured_output: bool = False
+    parameters: tuple[str, ...] = ()
+    # None for a model that doesn't reason.
+    reasoning: Reasoning | None = None
+    # The limit to request, if the shared one doesn't suit this model.
+    output_limit: Tokens | None = None
+
+    @model_validator(mode="after")
+    def _leave_room_for_an_answer(self) -> Self:
+        reasoning = self.reasoning
+        if reasoning and reasoning.within_output_limit and reasoning.max_tokens:
+            if reasoning.max_tokens >= (self.output_limit or DEFAULT_OUTPUT_TOKENS):
+                raise ValueError("Reasoning must leave room for an answer")
+        return self
+
+    @property
+    def problem(self) -> Problem | None:
+        """Why this model can't be used, or None if it can."""
+        if self.status != "approved":
+            return "unavailable" if self.status == "unavailable" else "not_approved"
+        if self.provider is None:
+            return "no_provider"
+        if self.pricing is None:
+            return "unpriced"
+        return None if self._is_compatible() else "incompatible"
+
+    def _is_compatible(self) -> bool:
+        needed = NEEDED_PARAMETERS | ({"reasoning"} if self.reasoning else set())
+        limit = self.output_limit or DEFAULT_OUTPUT_TOKENS
+        bounded = (
+            self.reasoning is None
+            or self.reasoning.within_output_limit
+            or self.reasoning.max_tokens is not None
+        )
+        return (
+            self.structured_output
+            and needed <= set(self.parameters)
+            and self.context_tokens is not None
+            and self.max_output_tokens is not None
+            and self.max_output_tokens >= limit
+            and bounded
+        )
 
 
 class Allowlist(BaseModel):
@@ -39,11 +139,11 @@ class Allowlist(BaseModel):
 
     version: NonBlank
     synthetic: bool
-    models: Annotated[tuple[ApprovedModel, ...], Field(min_length=len(ROLES))]
+    models: Annotated[tuple[RegisteredModel, ...], Field(min_length=len(ROLES))]
 
     @model_validator(mode="after")
     def _check_ids(self) -> Self:
-        ids = self.ids
+        ids = [model.id for model in self.models]
         if len(set(ids)) != len(ids):
             raise ValueError("Model identifiers must be unique")
         if any(model_id.startswith(SYNTHETIC_PREFIX) != self.synthetic for model_id in ids):
@@ -52,7 +152,8 @@ class Allowlist(BaseModel):
 
     @property
     def ids(self) -> tuple[str, ...]:
-        return tuple(model.id for model in self.models)
+        """The models a trial may use."""
+        return tuple(model.id for model in self.models if model.problem is None)
 
 
 def load_allowlist(path: Path) -> Allowlist:

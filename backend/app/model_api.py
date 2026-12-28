@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.issues import Issue
-from app.model_config import Allowlist, Mode, configuration_issues
+from app.model_config import Allowlist, Mode, Problem, configuration_issues
 
 Name = Annotated[str, StringConstraints(max_length=200)]
 
@@ -21,12 +21,32 @@ class ConfigurationCheck(BaseModel):
     issues: tuple[Issue, ...]
 
 
+class ListedModel(BaseModel):
+    id: str
+    label: str
+    # Why it can't be chosen, or None if it can.
+    problem: Problem | None
+
+
+class ModelList(BaseModel):
+    version: str
+    synthetic: bool
+    models: tuple[ListedModel, ...]
+
+
 def model_router(allowlist: Allowlist) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/models")
-    def get_models() -> Allowlist:
-        return allowlist
+    def get_models() -> ModelList:
+        return ModelList(
+            version=allowlist.version,
+            synthetic=allowlist.synthetic,
+            models=tuple(
+                ListedModel(id=model.id, label=model.label, problem=model.problem)
+                for model in allowlist.models
+            ),
+        )
 
     @router.post("/api/configuration-checks")
     def check_configuration(request: ConfigurationRequest) -> ConfigurationCheck:

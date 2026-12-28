@@ -93,7 +93,7 @@ def test_new_trial_is_queued_with_seven_pending_roles(store, reviewer, start) ->
     assert trial.status == "queued"
     assert trial.mode == "seven_models"
     assert trial.synthetic is True
-    assert trial.allowlist_version == "synthetic-1"
+    assert trial.allowlist_version == "synthetic-2"
     assert [role.role_id for role in trial.roles] == ALL
     assert {role.role_id: role.model for role in trial.roles} == DISTINCT
     assert {role.status for role in trial.roles} == {"pending"}
@@ -200,7 +200,7 @@ def test_history_is_unaffected_by_later_changes_to_the_case_and_models(
     assets = synthetic_assets()
     assets["jon_snow"]["title"] = "Changed profile"
     changed = load_case(tmp_path / "new", write_case(tmp_path / "new", assets))
-    data = json.loads(MODEL_ALLOWLIST.read_text()) | {"version": "synthetic-2"}
+    data = json.loads(MODEL_ALLOWLIST.read_text()) | {"version": "synthetic-3"}
     second = store.start_trial(
         reviewer, changed, "seven_models", DISTINCT, Allowlist.model_validate(data)
     )
@@ -209,7 +209,7 @@ def test_history_is_unaffected_by_later_changes_to_the_case_and_models(
     assert store.get_snapshot(original.snapshot_hash) == snapshot_trial(case, Settings())
     latest = store.get_trial(second, reviewer)
     assert latest.snapshot_hash != original.snapshot_hash
-    assert (original.allowlist_version, latest.allowlist_version) == ("synthetic-1", "synthetic-2")
+    assert (original.allowlist_version, latest.allowlist_version) == ("synthetic-2", "synthetic-3")
     assert b"Changed profile" in store.get_snapshot(latest.snapshot_hash).content
 
 

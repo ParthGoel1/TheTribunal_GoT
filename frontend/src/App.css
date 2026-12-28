@@ -28,11 +28,12 @@
   margin-top: var(--space-3);
 }
 
-.intro .note {
+.note {
   color: var(--color-ink-soft);
 }
 
-.panel .status {
+.panel .status,
+.panel .note {
   margin-top: var(--space-4);
 }
 

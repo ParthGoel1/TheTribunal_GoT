@@ -5,10 +5,12 @@ from fastapi import FastAPI, Response
 from pydantic import BaseModel
 
 from app.case_api import case_router
+from app.database import connect
 from app.model_api import model_router
 from app.model_config import load_allowlist
 from app.sample_api import sample_router
 from app.static import FrontendFiles
+from app.storage_api import storage_router
 
 CASE_MANIFEST = Path(__file__).parent / "case_manifest.json"
 MODEL_ALLOWLIST = Path(__file__).parent / "models.json"
@@ -23,6 +25,7 @@ def create_app(
     static_dir: Path | None = None,
     asset_dir: Path | None = None,
     manifest_path: Path = CASE_MANIFEST,
+    database_url: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Tribunal")
 
@@ -36,6 +39,7 @@ def create_app(
     allowlist = load_allowlist(MODEL_ALLOWLIST)
     app.include_router(model_router(allowlist))
     app.include_router(sample_router(allowlist))
+    app.include_router(storage_router(connect(database_url) if database_url else None))
 
     if static_dir is not None:
         app.mount("/", FrontendFiles(static_dir), name="frontend")
@@ -51,4 +55,5 @@ def _directory_setting(name: str) -> Path | None:
 app = create_app(
     static_dir=_directory_setting("TRIBUNAL_STATIC_DIR"),
     asset_dir=_directory_setting("TRIBUNAL_ASSET_DIR"),
+    database_url=os.environ.get("TRIBUNAL_DATABASE_URL"),
 )

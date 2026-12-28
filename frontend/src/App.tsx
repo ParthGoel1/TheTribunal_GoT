@@ -2,6 +2,7 @@ import "./App.css";
 import { CaseBriefing } from "./case/CaseBriefing";
 import { checkHealth } from "./health";
 import { TrialSetup } from "./setup/TrialSetup";
+import { StorageStatus } from "./StorageStatus";
 import { Button } from "./ui/Button";
 import { ChamberArches } from "./ui/ChamberArches";
 import { Panel } from "./ui/Panel";
@@ -39,7 +40,12 @@ export function App() {
             {health === "loading" && (
               <StatusMessage kind="loading">Checking service…</StatusMessage>
             )}
-            {health === "ready" && <StatusMessage kind="success">Service is running</StatusMessage>}
+            {health === "ready" && (
+              <>
+                <StatusMessage kind="success">Service is running</StatusMessage>
+                <StorageStatus />
+              </>
+            )}
             {health === "error" && (
               <>
                 <StatusMessage kind="error">

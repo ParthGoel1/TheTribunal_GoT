@@ -15,6 +15,7 @@ function stubFetch(...replies: Array<() => Promise<Response>>) {
   const fetchMock = vi.fn<typeof fetch>();
   const queue = [...replies];
   fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/storage") return json({ status: "not_configured" });
     if (url === "/api/case") return json(caseFixture);
     if (url === "/api/models") return json({ version: "t", synthetic: true, models });
     if (url === "/api/sample-trials") return json({ sample: true, trial: trialFixture });

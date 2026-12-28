@@ -1046,3 +1046,12 @@ Read on 28 December 2026 at 13:29 UTC from OpenRouter's [list](https://openroute
 - **Correction:** the plan said that all seven are in the zero retention list. That is true, but the list includes safety retention, which applies to three of them.
 - **Cost:** seven calls for $0.00414627, equal to OpenRouter's records. The total is now $0.01350822 of $0.80.
 - **Not done:** no official case text, account change, code change or push.
+
+## Turn 8B, official case (28 December 2026, started 19:01)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `cd057fa`, before any official text was sent.
+- **Owner's approval (summary):** the tests with the invented case are accepted. The seven models, providers and settings are approved for the official case, and its text may be sent to OpenRouter and these providers. Authorized: **one Version 1 and one Version 2 trial**, through the normal app, without argument reuse, Version 1 first. No further whole trial if one fails.
+- **Spending:** the ceiling of $0.80 stays and includes everything spent before. The approval names $0.009361943; the retention check afterwards brought it to $0.01350822, which is what counts here.
+- **Settings:** unchanged. `zdr: true` was proposed but not approved, so it isn't sent.
+- **Scope:** FR-01 to FR-11, FR-18, NFR-01 to NFR-04, NFR-07, AC-01 to AC-12, AC-20 (in part), AC-27.
+- **Excluded:** changes to the case, prompts, profiles or rules, a human verdict, an evaluation framework, merging, deployment and Turn 9. Official text, prompts, answers and trial records stay out of Git.

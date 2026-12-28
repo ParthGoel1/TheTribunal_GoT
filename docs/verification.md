@@ -645,3 +645,14 @@ The first scan found one problem on every signed-in page (the reviewer's name la
 
 - **Not done:** no live inference, purchase, push, deployment or Turn 8 work.
 - **Review status:** accepted by the owner on 28 December 2026, including DEC-38 to DEC-46. Pushing and Turn 8 were not approved.
+
+## Independent audit after Turn 7 (28 December 2026)
+
+- **Pre-run commit:** `49337ac`. **Report:** [audit-turn-7.md](audit-turn-7.md), committed as `2dba167`. No application code was changed.
+- **Review status:** the owner accepted the report, the revised roadmap and the architecture on 28 December 2026, and approved Turn 7.5 only.
+
+## Turn 7.5: reliability hardening (28 December 2026, started 11:02)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `2dba167` before any code changed.
+- **Task (summary of the owner's request):** fix A7-01, 02, 03, 13 and 15, add CI (A7-14), correct the decision log (A7-19), and leave A7-18 to the owner. Reproduce each defect as a failing test first, use real PostgreSQL and fake models, and keep a remediation table. No live calls, spending, push or Turn 8A work.
+- **Scope:** NFR-01, NFR-06, NFR-08; FR-08, FR-10; AC-11, AC-18, AC-24 (hardening). See [remediation-turn-7-5.md](remediation-turn-7-5.md).

@@ -1,6 +1,6 @@
 # Live run plan (Turn 8B)
 
-**Proposed on 28 December 2026. The owner approved the models, providers and provisional settings, and up to $0.80 on invented material only. The official case is on hold. Steps 1 and 2 are done, and a Version 2 trial with an invented case; see the [results](verification.md#live-results).** Prices and capabilities come from OpenRouter's public [model](https://openrouter.ai/api/v1/models) and endpoint lists, read on 28 December 2026 at 13:10 UTC. How paid calls work: [inference.md](inference.md).
+**Proposed on 28 December 2026. The owner approved the models, providers and provisional settings, and up to $0.80 on invented material only. The official case was approved later, for one trial of each version. All four steps are done; see the [first results](verification.md#live-results) and the [official case](verification.md#official-case-results).** Prices and capabilities come from OpenRouter's public [model](https://openrouter.ai/api/v1/models) and endpoint lists, read on 28 December 2026 at 13:10 UTC. How paid calls work: [inference.md](inference.md).
 
 ## Proposed models
 

@@ -1055,3 +1055,46 @@ Read on 28 December 2026 at 13:29 UTC from OpenRouter's [list](https://openroute
 - **Settings:** unchanged. `zdr: true` was proposed but not approved, so it isn't sent.
 - **Scope:** FR-01 to FR-11, FR-18, NFR-01 to NFR-04, NFR-07, AC-01 to AC-12, AC-20 (in part), AC-27.
 - **Excluded:** changes to the case, prompts, profiles or rules, a human verdict, an evaluation framework, merging, deployment and Turn 9. Official text, prompts, answers and trial records stay out of Git.
+
+### Official-case results
+
+Both trials ran through the normal server and HTTP API: sign-in, estimate, start, background worker, PostgreSQL and history. Argument reuse was off. Version 2 started only after every Version 1 call matched OpenRouter's record. **Verdicts, texts and record IDs are private and not repeated here.**
+
+| | Version 1 | Version 2 |
+|---|---|---|
+| Status | Completed | Completed |
+| Models | `gpt-oss-120b` for all roles | The seven of DEC-62 |
+| Valid results | 4 advocates, 3 judges | 4 advocates, 3 judges |
+| Retries | 0 | 1: Judge A got HTTP 429, and the second attempt succeeded |
+| Tokens in / out / reasoning | 19,868 / 3,316 / 378 | 21,752 / 3,855 / 145 |
+| Time | 68.7 s | 48.5 s |
+| Estimated / reserved | $0.00307819 / $0.02563232 | $0.01390257 / $0.11586368 |
+| Reported cost | $0.00126512 | $0.00781663, and one call of unknown cost |
+| Identity | Verified, 7 of 7 | Verified, 7 of 7 |
+
+- **Before the runs:** migration `0007 (head)`, seven models in `live-2026-12-28`, and the case files matched their checksums.
+- **Snapshot:** both trials point to the same snapshot, and its content matches its hash. Models matched the approved assignments.
+- **Format:** three arguments from each advocate and closings of 34 to 112 words. Each judge gave one allowed verdict. No combined verdict exists.
+- **Independence:** all three judges were called before any of them had answered. The prompt builder accepts only the case and the four advocates' results. Judge A's second attempt began after the others had answered, with the same prompt.
+- **Records:** all 15 attempts have a status, settings and time. Every answered call also has tokens and a cost.
+- **Costs:** all 14 answered calls equal OpenRouter's records in provider, tokens and cost. The key's own total rose by exactly their sum, so the 429 seems to have been free. OpenRouter gave no ID for it, so the app keeps it as unknown, counts its reservation of $0.00131811 and shows "at least".
+- **Replay:** the server was restarted without a key and with live inference off. Both trials were read twice and equalled the results first returned. History lists both. The number of calls and the key's total didn't change. Both pages open in the browser without errors.
+- **Budget:** back to $0. Total spent **$0.02258997 of $0.80**, or $0.02390808 with the unknown call.
+
+**Light content check by the agent, not a human review.** Every answer addresses the question, states an objection and names a specific doubt. Points for the owner to check:
+
+- **Hindsight:** one Version 2 advocate mentions consequences that came after the decision.
+- **Facts outside the charge sheet:** one Version 2 advocate uses an event from the series, and a judge repeats it. The rules allow the series as a source, but the text doesn't name it as one.
+- **Unsupported claims:** in both versions, single advocates state motives or attempts that the record doesn't contain.
+- **Weak reasoning:** a Version 1 advocate proposes an alternative that contradicts who commanded the forces, and a judge adopts it. One Version 2 advocate mostly repeats the charge sheet's list of alternatives.
+- **Unclear doubt:** one Version 2 judge words the doubt so that its effect on the verdict is hard to follow.
+
+These are normal limits of the models. Prompts and models weren't changed because of them.
+
+### Review before publication
+
+- **Found:** the ledger of single calls held 14 OpenRouter request IDs, which belong to the key's account, and this repository is public. They were removed from every commit on the review branch. The probe tool now shows the ID and no longer saves it (RED: 1 failed; GREEN: 17 passed).
+- **Effect:** four commits have new hashes on the review branch, and references to them here were updated. The local `main` was not changed and still has the old ones. It must not be pushed.
+- **Not found:** a key, an email address, a local path, a restricted file, or eight consecutive words from the private case files or the trial records.
+- **Checks:** backend 1,312 passed, frontend 236 passed, ruff passed.
+- **Not done:** merge, deployment, Turn 9, a human verdict, or any change to the case, prompts, profiles or models. `zdr: true` is still not sent.

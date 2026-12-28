@@ -2,7 +2,7 @@
 
 How the app will call real models through OpenRouter, what may be spent, and what happens when a call fails. Code: `openrouter.py`, `live.py`, `model_config.py`, `costs.py`, `budget.py`, `pipeline.py` and `execution.py` in `backend/app`. Covers FR-02, FR-08, FR-10, NFR-01 to NFR-03, AC-03, AC-09, AC-11, AC-18 and AC-27.
 
-**Status: accepted on 28 December 2026 for offline behavior.** On the same day, 14 live calls with an invented case succeeded, two for each approved model ([evidence](verification.md#live-results)). Real failures, retries, refusals and longer prompts have not been seen. The answers in the tests are still invented from OpenRouter's documentation. The official case has not been sent.
+**Status: accepted on 28 December 2026 for offline behavior.** On the same day, 14 live calls with an invented case succeeded, two for each approved model ([evidence](verification.md#live-results)). The owner then approved one trial of each version with the official case, and both completed ([evidence](verification.md#official-case-results)). One real failure was seen, an HTTP 429, and its retry worked. Timeouts, refusals and cut-off answers have not been seen live. The answers in the tests are still invented from OpenRouter's documentation.
 
 ## The path of one call
 

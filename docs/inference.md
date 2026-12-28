@@ -2,7 +2,7 @@
 
 How the app will call real models through OpenRouter, what may be spent, and what happens when a call fails. Code: `openrouter.py`, `live.py`, `model_config.py`, `costs.py`, `budget.py`, `pipeline.py` and `execution.py` in `backend/app`. Covers FR-02, FR-08, FR-10, NFR-01 to NFR-03, AC-03, AC-09, AC-11, AC-18 and AC-27.
 
-**Status: accepted on 28 December 2026 for offline behavior only.** Behavior with a real provider is **unverified**: no request has been sent to OpenRouter. The answers in the tests were written from its documentation, read on 28 December 2026. No real model is approved.
+**Status: accepted on 28 December 2026 for offline behavior.** On the same day, 14 live calls with an invented case succeeded, two for each approved model ([evidence](verification.md#live-results)). The owner then approved one trial of each version with the official case, and both completed ([evidence](verification.md#official-case-results)). One real failure was seen, an HTTP 429, and its retry worked. Timeouts, refusals and cut-off answers have not been seen live. The answers in the tests are still invented from OpenRouter's documentation.
 
 ## The path of one call
 
@@ -30,7 +30,7 @@ All of these are needed. A key alone does nothing.
 |---|---|
 | `TRIBUNAL_LIVE_INFERENCE=enabled` | Trials are simulated. This is the default |
 | `OPENROUTER_API_KEY` and `TRIBUNAL_DATABASE_URL` | The app refuses to start |
-| Approved models in `backend/app/live_models.json` | The app refuses to start. **The file doesn't exist yet** |
+| Approved models in `backend/app/live_models.json` | The app refuses to start. The seven of DEC-62 are listed |
 | A budget in the database | The app starts and refuses every paid trial |
 
 With real models, a request that sets `behavior` is refused, and public samples disappear.
@@ -200,6 +200,8 @@ No call is sent that could still be running at the deadline. This is checked bef
 
 ## What only a real call can show
 
+**Seen on 28 December 2026:** all chosen providers accept the schema of the role tested, answers name model and provider as documented, and reported costs equal OpenRouter's records. The points about 503, errors inside an answer and refused requests are still open.
+
 - Whether each provider accepts our JSON schemas in strict mode, for example `minItems`.
 - Whether answers name the provider and model as documented, and how the price limits must be written.
 - Real latency, token counts, and how close the estimates and reservations are.
@@ -207,6 +209,8 @@ No call is sent that could still be running at the deadline. This is checked bef
 - Whether refused requests are free. Until then they count at their reservation, so many refusals can use up the budget until they are settled.
 
 ## Proposed evaluation for Turn 8B
+
+The concrete proposal is now in [live-run-plan.md](live-run-plan.md), which replaces the steps below.
 
 **Not approved.** Every step needs the owner's go-ahead for models and spending first.
 

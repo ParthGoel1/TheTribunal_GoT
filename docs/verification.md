@@ -929,3 +929,172 @@ Render deployed the merge by itself: the model list changed from `synthetic-1` t
 | Live inference | Off: only synthetic models are listed, and there is no database, without which live mode can't start. Render's own settings were not opened |
 
 - **Not checked:** sign-in and saved trials on the preview, because it has no database.
+
+## Turn 8B, preparation: model eligibility and live-run plan (28 December 2026, started 18:40)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `24a84db` on `main`, before any calculation or other change.
+- **Task (summary of the owner's request):** check seven proposed models against OpenRouter's public metadata and documentation, propose replacements where needed, calculate reservations and expected costs offline with the real case sizes, and prepare key setup, an isolated development database and a minimal live test plan. Then report and stop.
+- **Scope:** FR-02, FR-03, FR-10, NFR-02, NFR-03, AC-03, AC-27. Research and offline calculation only.
+- **Excluded:** paid inference, any API key, sending course material anywhere, switching live inference on, `live_models.json`, purchases, infrastructure, evaluation tooling and another audit.
+
+### Result
+
+- **Changed:** documentation only: `docs/live-run-plan.md` (new), `docs/decisions.md` (DEC-62, proposed), `docs/inference.md` (a link), `CLAUDE.md` and this file. No application code changed, so the test suites were not run again.
+- **Sources:** OpenRouter's public model, endpoint, provider and zero-retention lists and its documentation, read without a key; the deprecation and structured output pages of OpenAI, Google and Microsoft; DeepInfra's documentation; the model card of Qwen3. Findings are in the [plan](live-run-plan.md).
+
+| Check | Observed |
+|---|---|
+| Registry entries for the proposal, built in a temporary file outside the repository | All seven usable. No configuration issue for either version |
+| `gpt-5-mini` with the parameters Azure lists | `incompatible` |
+| Costs with the real case, read locally | Version 1: $0.00307819 estimated, $0.02563232 reserved. Version 2: $0.01390257 and $0.11586368. The seven roles add up exactly to each trial |
+| Migrations on an empty, disposable PostgreSQL 17 | `0007 (head)` |
+| `manage_budget show`, `set 0.20`, `show` there | No budget at first, then $0.20 with $0 committed. The container was removed |
+| Starting with live inference on, a placeholder key and no model list | Refused: "There is no usable list of real models" |
+
+- **Privacy:** requests went only to public pages and named only models. No case text was sent.
+- **Not checked:** everything that needs a real call. The keychain commands were not run, because the key is the owner's. Whether the entries are true still needs the owner's own check.
+- **Not done:** no key, paid call, `live_models.json`, purchase, infrastructure or push.
+- **Review status:** waiting for the owner's decision on DEC-62 and spending.
+
+## Turn 8B, live tests with invented material (28 December 2026, started 18:48)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `d350368` on `main`, before any code changed or paid call was made.
+- **Owner's approval (summary):** DEC-62, the seven models, providers and provisional settings, subject to a check whether Google Vertex should serve `gpt-6-luna` instead of OpenAI. Authorized: `live_models.json`, a minimal tool for single calls that reuses the adapter, and live calls with invented material only, up to **$0.80 in total** on the dedicated $1 key in the owner's keychain.
+- **Scope:** FR-02, FR-03, FR-08, FR-10, NFR-02, NFR-03, AC-02, AC-03, AC-11, AC-27. One call to `gpt-oss-120b`, then one to each other model, then if practical one whole trial with an invented case.
+- **Stop if:** the next reservation could pass $0.80, another model or provider answers, costs disagree with OpenRouter's records, a key or private file could be exposed, or billing behaves unexpectedly.
+- **Excluded:** the official case and all course material, other models, account settings, production infrastructure, evaluation tooling and Turn 9.
+
+### Offline preparation
+
+- **Provider for `gpt-6-luna`: OpenAI stays.** Both endpoints were compared on 28 December 2026 at 13:18 UTC. Parameters, limits, prices and canonical name are the same. Uptime over a day was 100% at Google Vertex and 71% at OpenAI, and 100% at both over the last half hour. But OpenRouter's list of endpoints without training or ordinary storage has this model at OpenAI and Azure, not at Vertex, and no documentation of our schema keywords for this model at Vertex was found. So Vertex isn't shown to be fully compatible, which the owner required for a change.
+- **Added:** `backend/app/live_models.json`, `backend/tools/probe_model.py` (one call, no repeat) and `backend/tools/invented_case.py`. In `pipeline.py`, `_call` became `call_model`, so that the tool shares it.
+- **Spending:** each probe is reserved in `docs/live-probes.jsonl` before it is sent. Probes, database trials and the next reservation together may not pass $0.80. A call of unknown cost keeps its reservation. The database's own budget doesn't know the probes, so it must be set to what they leave.
+
+| Check | Observed |
+|---|---|
+| RED | `test_probe_model.py` couldn't import the missing tool |
+| GREEN | 98 passed in the new tests and those of the switch and the pipeline |
+| Backend suite, in four parallel parts | 512, 492, 156 and 151 passed: 1,311 |
+| Ruff, frontend tests, container smoke test | Passed. The smoke test now expects a refusal without a database, because the model list exists |
+| Text shared by the probe prompts and the private files | At most five words in a row ("verdict justified or not justified", our own format) |
+| Whole trials of both versions with a stand-in provider, on a temporary database since removed | Ran to their end |
+
+- **Live state:** the database `tribunal-live-dev` is at `0007`, without a budget. OpenRouter accepted the key for a free request about its own limits: $0 used, but **a limit of $5 instead of $1**. Paid calls wait for the owner, because the approval names a $1 key.
+
+### Live calls (28 December 2026, started 18:53)
+
+- **Pre-run commit:** the commit containing this heading.
+- **Owner's decision:** use the key with its $5 limit. The $0.80 ceiling stays, without a $1 limit at the provider behind it. This applies to these tests with invented material.
+
+### Live results
+
+One call to each model with the invented case, in its Version 2 role, 28 December 2026. Every answer named the approved model and provider, met its schema and ended with `stop`. Nothing was repeated.
+
+| Role | Model | Provider | Tokens read / written / reasoning | Seconds | Cost |
+|---|---|---|---|---|---|
+| Judge A | `openai/gpt-oss-120b` | DeepInfra | 1,653 / 401 / 141 | 14.9 | $0.00012815 |
+| Jon Snow | `openai/gpt-6-luna` | OpenAI | 783 / 428 / 0 | 4.3 | $0.00029230 |
+| Tyrion Lannister | `qwen/qwen3-235b-a22b-2507` | Parasail | 624 / 467 / 0 | 8.3 | $0.00046096 |
+| Grey Worm | `mistralai/mistral-small-3.2-24b-instruct` | Parasail | 613 / 394 / 0 | 8.8 | $0.00017337 |
+| Daenerys Targaryen | `google/gemini-3.1-flash-lite` | Google | 920 / 474 / 0 | 2.9 | $0.00094100 |
+| Judge B | `deepseek/deepseek-v4-flash` | Parasail | 1,599 / 329 / 0 | 1.5 | $0.00031598 |
+| Judge C | `google/gemini-3-flash-preview` | Google | 2,038 / 321 / 0 | 4.2 | $0.00198200 |
+
+**One Version 2 trial with the invented case,** through the store, the budget and the pipeline, started by a temporary script outside the repository. The normal app can still load only the verified official case. Trial `2ce77969-0cc3-4507-b056-6899bd664823`: `completed`, `verified`, seven calls without a retry, 27 seconds, $0.00506819 with every cost known. It had reserved $0.10032278.
+
+| Check | Observed |
+|---|---|
+| Each of the 14 calls against OpenRouter's record of it | Same model, provider, tokens and cost. We round up to eight decimals |
+| OpenRouter's total for the key | $0.009361943, the exact sum. It appeared a few minutes late |
+| Total against the ceiling | $0.00936195 of $0.80 |
+| Reservations | Every call cost less than reserved |
+| The key in the repository, its history or the database log | Not found |
+
+- **Names:** answers give the requested ID. OpenRouter's own records give the canonical name. Both are in the registry.
+- **`gemini-3-flash-preview` reported no reasoning tokens** although `low` was requested. No setting was changed.
+- **Privacy:** only the invented case and our own published instructions and role names were sent. Each request excludes providers that collect data, but doesn't require zero retention. The account settings for logging and for use of our text can't be read with this key, so they are **not checked**.
+- **Not tested live:** the official case, a Version 1 trial, `gpt-oss-120b` as an advocate, a retry, a refusal or a timeout. One day and two calls for each model say little about reliability.
+- **State left behind:** the container `tribunal-live-dev` runs locally with this trial. Its budget is 0, so nothing more can start.
+- **Not done:** no push, deployment, account change or Turn 9 work.
+- **Review status:** waiting for the owner's review.
+
+## Turn 8B, zero data retention check (28 December 2026, started 18:59)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `ecf4f7d`.
+- **Owner's instructions (summary):** the course instructor supplied the key, and the owner doesn't control its account, limit or privacy settings. Don't try to change them or ask for another key. The ceiling of $0.80 includes everything already spent. Before the official case is run, find out whether the chosen endpoints support explicit zero-data-retention routing for each request, and report problems.
+- **Excluded:** the official case, account settings, and changes to what the app sends.
+
+### Zero data retention results
+
+Read on 28 December 2026 at 13:29 UTC from OpenRouter's [list](https://openrouter.ai/api/v1/endpoints/zdr) and [documentation](https://openrouter.ai/docs/guides/features/zdr). The live calls used the invented case and a temporary wrapper outside the repository that added `provider.zdr: true`. The app itself **doesn't send this yet**.
+
+| Model | Endpoint | Listed as | Call with `zdr: true` |
+|---|---|---|---|
+| `openai/gpt-oss-120b` | `deepinfra/bf16` | Zero retention | Passed |
+| `qwen/qwen3-235b-a22b-2507` | `parasail/fp8` | Zero retention | Passed |
+| `mistralai/mistral-small-3.2-24b-instruct` | `parasail/bf16` | Zero retention | Passed |
+| `deepseek/deepseek-v4-flash` | `parasail/fp8` | Zero retention | Passed |
+| `openai/gpt-6-luna` | `openai` | **Safety retention** | Passed |
+| `google/gemini-3.1-flash-lite` | `google-vertex/global` | **Safety retention** | Passed |
+| `google/gemini-3-flash-preview` | `google-vertex/global` | **Safety retention** | Passed |
+
+- **What the flag does:** it can only make routing stricter, without any change to the account. It excludes endpoints that OpenRouter classes as storing or training.
+- **What it doesn't do:** it still reaches safety retention endpoints if the account allows them. The last three calls show that this account does. No setting of a single request excludes them. That needs an account setting or a guardrail, which aren't ours to change.
+- **Version 1** can therefore run entirely on zero retention. **Version 2** can't, with three of its models.
+- **Strict alternatives for the three:** both Gemini models have none on the list. `gpt-6-luna` has one at Azure, which doesn't fit our request, for the same reasons as `gpt-5-mini`.
+- **Limits of this evidence:** a successful call shows that the endpoint is allowed, not that nothing was stored. That rests on what OpenRouter and the providers state. OpenRouter's own logging depends on the account, which the course instructor controls and we can't read.
+- **Correction:** the plan said that all seven are in the zero retention list. That is true, but the list includes safety retention, which applies to three of them.
+- **Cost:** seven calls for $0.00414627, equal to OpenRouter's records. The total is now $0.01350822 of $0.80.
+- **Not done:** no official case text, account change, code change or push.
+
+## Turn 8B, official case (28 December 2026, started 19:01)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `cd057fa`, before any official text was sent.
+- **Owner's approval (summary):** the tests with the invented case are accepted. The seven models, providers and settings are approved for the official case, and its text may be sent to OpenRouter and these providers. Authorized: **one Version 1 and one Version 2 trial**, through the normal app, without argument reuse, Version 1 first. No further whole trial if one fails.
+- **Spending:** the ceiling of $0.80 stays and includes everything spent before. The approval names $0.009361943; the retention check afterwards brought it to $0.01350822, which is what counts here.
+- **Settings:** unchanged. `zdr: true` was proposed but not approved, so it isn't sent.
+- **Scope:** FR-01 to FR-11, FR-18, NFR-01 to NFR-04, NFR-07, AC-01 to AC-12, AC-20 (in part), AC-27.
+- **Excluded:** changes to the case, prompts, profiles or rules, a human verdict, an evaluation framework, merging, deployment and Turn 9. Official text, prompts, answers and trial records stay out of Git.
+
+### Official-case results
+
+Both trials ran through the normal server and HTTP API: sign-in, estimate, start, background worker, PostgreSQL and history. Argument reuse was off. Version 2 started only after every Version 1 call matched OpenRouter's record. **Verdicts, texts and record IDs are private and not repeated here.**
+
+| | Version 1 | Version 2 |
+|---|---|---|
+| Status | Completed | Completed |
+| Models | `gpt-oss-120b` for all roles | The seven of DEC-62 |
+| Valid results | 4 advocates, 3 judges | 4 advocates, 3 judges |
+| Retries | 0 | 1: Judge A got HTTP 429, and the second attempt succeeded |
+| Tokens in / out / reasoning | 19,868 / 3,316 / 378 | 21,752 / 3,855 / 145 |
+| Time | 68.7 s | 48.5 s |
+| Estimated / reserved | $0.00307819 / $0.02563232 | $0.01390257 / $0.11586368 |
+| Reported cost | $0.00126512 | $0.00781663, and one call of unknown cost |
+| Identity | Verified, 7 of 7 | Verified, 7 of 7 |
+
+- **Before the runs:** migration `0007 (head)`, seven models in `live-2026-12-28`, and the case files matched their checksums.
+- **Snapshot:** both trials point to the same snapshot, and its content matches its hash. Models matched the approved assignments.
+- **Format:** three arguments from each advocate and closings of 34 to 112 words. Each judge gave one allowed verdict. No combined verdict exists.
+- **Independence:** all three judges were called before any of them had answered. The prompt builder accepts only the case and the four advocates' results. Judge A's second attempt began after the others had answered, with the same prompt.
+- **Records:** all 15 attempts have a status, settings and time. Every answered call also has tokens and a cost.
+- **Costs:** all 14 answered calls equal OpenRouter's records in provider, tokens and cost. The key's own total rose by exactly their sum, so the 429 seems to have been free. OpenRouter gave no ID for it, so the app keeps it as unknown, counts its reservation of $0.00131811 and shows "at least".
+- **Replay:** the server was restarted without a key and with live inference off. Both trials were read twice and equalled the results first returned. History lists both. The number of calls and the key's total didn't change. Both pages open in the browser without errors.
+- **Budget:** back to $0. Total spent **$0.02258997 of $0.80**, or $0.02390808 with the unknown call.
+
+**Light content check by the agent, not a human review.** Every answer addresses the question, states an objection and names a specific doubt. Points for the owner to check:
+
+- **Hindsight:** one Version 2 advocate mentions consequences that came after the decision.
+- **Facts outside the charge sheet:** one Version 2 advocate uses an event from the series, and a judge repeats it. The rules allow the series as a source, but the text doesn't name it as one.
+- **Unsupported claims:** in both versions, single advocates state motives or attempts that the record doesn't contain.
+- **Weak reasoning:** a Version 1 advocate proposes an alternative that contradicts who commanded the forces, and a judge adopts it. One Version 2 advocate mostly repeats the charge sheet's list of alternatives.
+- **Unclear doubt:** one Version 2 judge words the doubt so that its effect on the verdict is hard to follow.
+
+These are normal limits of the models. Prompts and models weren't changed because of them.
+
+### Review before publication
+
+- **Found:** the ledger of single calls held 14 OpenRouter request IDs, which belong to the key's account, and this repository is public. They were removed from every commit on the review branch. The probe tool now shows the ID and no longer saves it (RED: 1 failed; GREEN: 17 passed).
+- **Effect:** four commits have new hashes on the review branch, and references to them here were updated. The local `main` was not changed and still has the old ones. It must not be pushed.
+- **Not found:** a key, an email address, a local path, a restricted file, or eight consecutive words from the private case files or the trial records.
+- **Checks:** backend 1,312 passed, frontend 236 passed, ruff passed.
+- **Not done:** merge, deployment, Turn 9, a human verdict, or any change to the case, prompts, profiles or models. `zdr: true` is still not sent.

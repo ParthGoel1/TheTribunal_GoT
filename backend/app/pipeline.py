@@ -268,7 +268,7 @@ async def _play_role[T: AdvocateResult | JudgeResult](
             if not clock.allows_call():
                 await journal.not_sent(attempt)
                 raise TrialStopped("deadline_passed")
-            reply = await _call(request, client)
+            reply = await call_model(request, client)
             if isinstance(reply, ModelError):
                 await journal.failed(attempt, reply.category, (), reply.details)
                 if not reply.retryable:
@@ -328,7 +328,9 @@ async def _pause(seconds: float) -> None:
     await asyncio.sleep(seconds)
 
 
-async def _call(request: ModelRequest, client: ModelClient) -> Reply | ModelError | OutcomeUnknown:
+async def call_model(
+    request: ModelRequest, client: ModelClient
+) -> Reply | ModelError | OutcomeUnknown:
     """Make one call. Error messages may hold provider or model text, so they are not kept."""
     try:
         async with asyncio.timeout(request.settings.timeout_seconds):

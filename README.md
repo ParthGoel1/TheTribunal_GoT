@@ -66,7 +66,7 @@ The app deploys as one container serving both the built frontend and the API, wi
 
 **After signing in** with an access code, a reviewer can read the case and start simulated trials. A trial keeps running if the page is closed, and **Your trials** replays earlier ones without calling a model. This needs PostgreSQL, and the case files for the briefing and trials.
 
-**Real models** are prepared but off. The OpenRouter client, cost estimates and budget are tested only against invented answers, and no real model is approved. See [docs/inference.md](docs/inference.md).
+**Real models** are prepared but off by default. Seven approved models have each answered in live tests with an invented case; and one live trial of each version with the official case was completed on 28 December 2026. Their records are private and stay on the owner's computer. See [docs/inference.md](docs/inference.md).
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 

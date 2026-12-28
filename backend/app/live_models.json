@@ -1,0 +1,207 @@
+{
+  "version": "live-2026-12-28",
+  "synthetic": false,
+  "models": [
+    {
+      "id": "openai/gpt-oss-120b",
+      "label": "GPT-OSS 120B",
+      "status": "approved",
+      "underlying_model": "openai/gpt-oss-120b",
+      "provider": {
+        "slug": "deepinfra/bf16",
+        "name": "DeepInfra"
+      },
+      "pricing": {
+        "input_usd_per_million": "0.037",
+        "output_usd_per_million": "0.17",
+        "verified_on": "2026-12-28"
+      },
+      "context_tokens": 131072,
+      "max_output_tokens": 117964,
+      "structured_output": true,
+      "parameters": [
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "temperature",
+        "reasoning"
+      ],
+      "reasoning": {
+        "effort": "low",
+        "within_output_limit": true
+      },
+      "output_limit": 3000
+    },
+    {
+      "id": "openai/gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "status": "approved",
+      "underlying_model": "openai/gpt-6-luna-20260922",
+      "canonical_slug": "openai/gpt-6-luna-20260922",
+      "provider": {
+        "slug": "openai",
+        "name": "OpenAI"
+      },
+      "pricing": {
+        "input_usd_per_million": "0.10",
+        "output_usd_per_million": "0.50",
+        "cache_write_usd_per_million": "0.125",
+        "verified_on": "2026-12-28"
+      },
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "structured_output": true,
+      "parameters": [
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "reasoning"
+      ],
+      "reasoning": {
+        "effort": "none",
+        "within_output_limit": true
+      }
+    },
+    {
+      "id": "qwen/qwen3-235b-a22b-2507",
+      "label": "Qwen3 235B A22B Instruct 2507",
+      "status": "approved",
+      "underlying_model": "qwen/qwen3-235b-a22b-07-25",
+      "canonical_slug": "qwen/qwen3-235b-a22b-07-25",
+      "provider": {
+        "slug": "parasail/fp8",
+        "name": "Parasail"
+      },
+      "pricing": {
+        "input_usd_per_million": "0.14",
+        "output_usd_per_million": "0.80",
+        "verified_on": "2026-12-28"
+      },
+      "context_tokens": 262144,
+      "max_output_tokens": 235929,
+      "structured_output": true,
+      "parameters": [
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "temperature"
+      ]
+    },
+    {
+      "id": "google/gemini-3.1-flash-lite",
+      "label": "Gemini 3.1 Flash Lite",
+      "status": "approved",
+      "underlying_model": "google/gemini-3.1-flash-lite-20260507",
+      "canonical_slug": "google/gemini-3.1-flash-lite-20260507",
+      "provider": {
+        "slug": "google-vertex/global",
+        "name": "Google"
+      },
+      "pricing": {
+        "input_usd_per_million": "0.25",
+        "output_usd_per_million": "1.50",
+        "verified_on": "2026-12-28"
+      },
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "structured_output": true,
+      "parameters": [
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "temperature",
+        "reasoning"
+      ],
+      "reasoning": {
+        "effort": "minimal",
+        "within_output_limit": true
+      }
+    },
+    {
+      "id": "mistralai/mistral-small-3.2-24b-instruct",
+      "label": "Mistral Small 3.2 24B",
+      "status": "approved",
+      "underlying_model": "mistralai/mistral-small-3.2-24b-instruct-2506",
+      "canonical_slug": "mistralai/mistral-small-3.2-24b-instruct-2506",
+      "provider": {
+        "slug": "parasail/bf16",
+        "name": "Parasail"
+      },
+      "pricing": {
+        "input_usd_per_million": "0.09",
+        "output_usd_per_million": "0.30",
+        "verified_on": "2026-12-28"
+      },
+      "context_tokens": 131072,
+      "max_output_tokens": 32768,
+      "structured_output": true,
+      "parameters": [
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "temperature"
+      ]
+    },
+    {
+      "id": "deepseek/deepseek-v4-flash",
+      "label": "DeepSeek V4 Flash",
+      "status": "approved",
+      "underlying_model": "deepseek/deepseek-v4-flash-20260423",
+      "canonical_slug": "deepseek/deepseek-v4-flash-20260423",
+      "provider": {
+        "slug": "parasail/fp8",
+        "name": "Parasail"
+      },
+      "pricing": {
+        "input_usd_per_million": "0.14",
+        "output_usd_per_million": "0.28",
+        "verified_on": "2026-12-28"
+      },
+      "context_tokens": 1048576,
+      "max_output_tokens": 943718,
+      "structured_output": true,
+      "parameters": [
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "temperature",
+        "reasoning"
+      ],
+      "reasoning": {
+        "effort": "none",
+        "within_output_limit": true
+      }
+    },
+    {
+      "id": "google/gemini-3-flash-preview",
+      "label": "Gemini 3 Flash Preview",
+      "status": "approved",
+      "underlying_model": "google/gemini-3-flash-preview-20251217",
+      "canonical_slug": "google/gemini-3-flash-preview-20251217",
+      "provider": {
+        "slug": "google-vertex/global",
+        "name": "Google"
+      },
+      "pricing": {
+        "input_usd_per_million": "0.50",
+        "output_usd_per_million": "3.00",
+        "verified_on": "2026-12-28"
+      },
+      "context_tokens": 1048576,
+      "max_output_tokens": 65536,
+      "structured_output": true,
+      "parameters": [
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "temperature",
+        "reasoning"
+      ],
+      "reasoning": {
+        "effort": "low",
+        "within_output_limit": true
+      },
+      "output_limit": 3000
+    }
+  ]
+}

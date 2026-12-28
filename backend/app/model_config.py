@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -181,6 +181,8 @@ class Allowlist(BaseModel):
     version: NonBlank
     synthetic: bool
     models: Annotated[tuple[RegisteredModel, ...], Field(min_length=len(ROLES))]
+    # The approved models of each role, to start a setup with. None if nobody has chosen any.
+    default_assignments: dict[Mode, dict[str, str]] | None = None
 
     @model_validator(mode="after")
     def _check_ids(self) -> Self:
@@ -190,7 +192,18 @@ class Allowlist(BaseModel):
         if any(model_id.startswith(SYNTHETIC_PREFIX) != self.synthetic for model_id in ids):
             raise ValueError("Synthetic and real models must not be mixed or mislabeled")
         self._check_identities()
+        self._check_defaults()
         return self
+
+    def _check_defaults(self) -> None:
+        defaults = self.default_assignments
+        if defaults is not None and (
+            set(defaults) != set(get_args(Mode))
+            or any(
+                configuration_issues(mode, roles, self.approved) for mode, roles in defaults.items()
+            )
+        ):
+            raise ValueError("Default assignments must be valid in both versions")
 
     def _check_identities(self) -> None:
         """Refuse a list in which one name stands for two models. Then one of the declared

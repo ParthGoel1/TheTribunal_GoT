@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.live import LIVE_MODELS
 from app.main import MODEL_ALLOWLIST, create_app
 from app.model_api import model_router
 from app.model_config import (
@@ -17,6 +18,7 @@ from app.model_config import (
     configuration_issues,
     load_allowlist,
 )
+from app.roles import ROLES
 from tests.models import paid_list, paid_model
 
 # The frontend runs the same cases, so the two validators cannot drift apart unnoticed.
@@ -126,6 +128,32 @@ def test_a_variant_of_an_identifier_is_the_same_model() -> None:
     models[-1] = paid_model("paid/jon_snow:nitro", underlying_model="paid/jon_snow")
     found = Allowlist(version="1", synthetic=False, models=tuple(models))
     assert found.approved["paid/jon_snow:nitro"] == "paid/jon_snow"
+
+
+def test_default_assignments_must_be_ones_a_trial_could_use() -> None:
+    models = paid_list().models
+    seven = {role.id: f"paid/{role.id}" for role in ROLES}
+    one = dict.fromkeys(seven, "paid/judge_a")
+    good = {"single_model": one, "seven_models": seven}
+    assert Allowlist(version="1", synthetic=False, models=models).default_assignments is None
+    listed = Allowlist(version="1", synthetic=False, models=models, default_assignments=good)
+    assert listed.default_assignments == good
+    for wrong in (
+        {"single_model": seven, "seven_models": seven},
+        {"single_model": one, "seven_models": one},
+        {"single_model": one, "seven_models": seven | {"judge_a": "paid/unknown"}},
+        {"single_model": one},
+    ):
+        with pytest.raises(ValueError, match="Default assignments"):
+            Allowlist(version="1", synthetic=False, models=models, default_assignments=wrong)
+
+
+def test_models_endpoint_passes_on_the_approved_assignments() -> None:
+    allowlist = load_allowlist(LIVE_MODELS)
+    app = FastAPI()
+    app.include_router(model_router(allowlist))
+    body = TestClient(app).get("/api/models").json()
+    assert body["default_assignments"] == allowlist.default_assignments
 
 
 def test_older_registry_entries_can_still_be_read() -> None:

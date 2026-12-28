@@ -1,6 +1,26 @@
 {
   "version": "live-2026-12-28",
   "synthetic": false,
+  "default_assignments": {
+    "single_model": {
+      "jon_snow": "openai/gpt-oss-120b",
+      "tyrion_lannister": "openai/gpt-oss-120b",
+      "daenerys_targaryen": "openai/gpt-oss-120b",
+      "grey_worm": "openai/gpt-oss-120b",
+      "judge_a": "openai/gpt-oss-120b",
+      "judge_b": "openai/gpt-oss-120b",
+      "judge_c": "openai/gpt-oss-120b"
+    },
+    "seven_models": {
+      "jon_snow": "openai/gpt-6-luna",
+      "tyrion_lannister": "qwen/qwen3-235b-a22b-2507",
+      "daenerys_targaryen": "google/gemini-3.1-flash-lite",
+      "grey_worm": "mistralai/mistral-small-3.2-24b-instruct",
+      "judge_a": "openai/gpt-oss-120b",
+      "judge_b": "deepseek/deepseek-v4-flash",
+      "judge_c": "google/gemini-3-flash-preview"
+    }
+  },
   "models": [
     {
       "id": "openai/gpt-oss-120b",

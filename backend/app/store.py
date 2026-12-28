@@ -584,6 +584,8 @@ class TrialStore:
                 ).scalar_one()
             except DBAPIError as error:
                 raise _translate(error) from error
+            except PoolTimeout as error:
+                raise StorageUnavailable("Every database connection is in use") from error
             if not claimed:
                 raise TrialAlreadyRunning("Another worker is running this trial")
             yield

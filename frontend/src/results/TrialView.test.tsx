@@ -104,6 +104,7 @@ test.each([
 ])("explains an unknown outcome after %s", (_case, trial, reason) => {
   render(<TrialView trial={trial} />);
   expect(roleProgress("Jon Snow")).toHaveTextContent("Outcome unknown");
+  expect(card("Jon Snow")).toHaveTextContent("No argument was received.");
   expect(card("Jon Snow")).toHaveTextContent(
     `Attempt 1 has an unknown outcome. ${reason} It may still have been charged, so it wasn’t repeated.`,
   );

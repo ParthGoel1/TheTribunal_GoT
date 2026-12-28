@@ -73,6 +73,7 @@ export function roleState(role: RoleResult, trial: Trial): State {
 /** Why a card has no argument or judgment to show. */
 export function missingResult(role: RoleResult, trial: Trial): string {
   const result = role.kind === "judge" ? "judgment" : "argument";
+  if (role.status === "uncertain") return `No ${result} was received.`;
   if (!isRunning(trial)) {
     return role.status === "pending"
       ? `No ${result}. The trial stopped before this participant was asked.`

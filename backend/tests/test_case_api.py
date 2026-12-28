@@ -1,6 +1,8 @@
 """FR-01, AC-01: the case endpoint serves the approved case or says why it cannot."""
 
+from collections.abc import Callable
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +10,8 @@ from fastapi.testclient import TestClient
 from app.case_assets import load_case
 from app.main import create_app
 from app.snapshots import snapshot_case
+from app.store import TrialStore
+from tests.clients import browser, sign_in, url
 from tests.synthetic_case import synthetic_assets, write_case
 
 
@@ -16,11 +20,22 @@ def directory(tmp_path: Path) -> Path:
     return tmp_path / "private-case"
 
 
-def client_for(directory: Path | None, manifest: Path) -> TestClient:
-    return TestClient(create_app(asset_dir=directory, manifest_path=manifest))
+@pytest.fixture
+def client_for(store: TrialStore, reviewer: UUID) -> Callable[..., TestClient]:
+    """A signed-in reviewer's browser. Requests without a session: test_session_api.py."""
+
+    def open_browser(directory: Path | None, manifest: Path) -> TestClient:
+        app = create_app(
+            asset_dir=directory, manifest_path=manifest, database_url=url(store.engine)
+        )
+        client = browser(app)
+        sign_in(client, store, reviewer)
+        return client
+
+    return open_browser
 
 
-def test_returns_the_case_with_seven_profiles_and_its_version(directory: Path) -> None:
+def test_returns_the_case_with_seven_profiles_and_its_version(client_for, directory: Path) -> None:
     manifest = write_case(directory)
     response = client_for(directory, manifest).get("/api/case")
 
@@ -46,7 +61,7 @@ def test_returns_the_case_with_seven_profiles_and_its_version(directory: Path) -
 
 @pytest.mark.parametrize("configured", [True, False])
 def test_missing_assets_are_reported_without_exposing_paths(
-    directory: Path, configured: bool
+    client_for, directory: Path, configured: bool
 ) -> None:
     manifest = write_case(directory)
     absent = directory.parent / "absent" if configured else None
@@ -57,7 +72,7 @@ def test_missing_assets_are_reported_without_exposing_paths(
     assert str(directory.parent) not in response.text
 
 
-def test_altered_assets_are_never_served(directory: Path) -> None:
+def test_altered_assets_are_never_served(client_for, directory: Path) -> None:
     manifest = write_case(directory)
     path = directory / "jon_snow.json"
     path.write_text(path.read_text() + "\n")
@@ -68,12 +83,12 @@ def test_altered_assets_are_never_served(directory: Path) -> None:
     assert "Synthetic" not in response.text
 
 
-def test_health_does_not_depend_on_case_assets(directory: Path) -> None:
+def test_health_does_not_depend_on_case_assets(client_for, directory: Path) -> None:
     client = client_for(None, write_case(directory))
     assert client.get("/api/health").status_code == 200
 
 
 @pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
-def test_the_case_cannot_be_edited(directory: Path, method: str) -> None:
+def test_the_case_cannot_be_edited(client_for, directory: Path, method: str) -> None:
     client = client_for(directory, write_case(directory))
     assert client.request(method, "/api/case").status_code == 405

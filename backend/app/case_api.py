@@ -1,11 +1,14 @@
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.case_assets import Asset, CaseAssetsInvalid, CaseAssetsMissing, load_case
+from app.access import Reviewer
+from app.case_assets import Asset, Case, CaseAssetsInvalid, CaseAssetsMissing, load_case
+from app.http_rules import problem
 from app.roles import ROLES
 from app.snapshots import snapshot_case
 
@@ -27,25 +30,28 @@ class CaseBriefing(BaseModel):
     profiles: list[Profile]
 
 
-def case_router(asset_dir: Path | None, manifest_path: Path) -> APIRouter:
+def approved_case(asset_dir: Path | None, manifest_path: Path) -> Case:
+    """Load and verify the case, or say why it can't be used."""
+    try:
+        if asset_dir is None:
+            raise CaseAssetsMissing("TRIBUNAL_ASSET_DIR is not set")
+        return load_case(asset_dir, manifest_path)
+    except CaseAssetsMissing as error:
+        logger.warning("Case unavailable: %s", error)
+        raise problem(503, "case_assets_missing", "Case files are not installed.") from error
+    except CaseAssetsInvalid as error:
+        logger.error("Case rejected: %s", error)
+        raise problem(
+            503, "case_assets_invalid", "Case files do not match the approved version."
+        ) from error
+
+
+def case_router(get_approved_case: Callable[[], Case], gate: Callable[..., Reviewer]) -> APIRouter:
     router = APIRouter()
 
-    @router.get("/api/case")
-    def get_case(response: Response) -> CaseBriefing:
-        try:
-            if asset_dir is None:
-                raise CaseAssetsMissing("TRIBUNAL_ASSET_DIR is not set")
-            case = load_case(asset_dir, manifest_path)
-        except CaseAssetsMissing as error:
-            logger.warning("Case unavailable: %s", error)
-            raise _unavailable("case_assets_missing", "Case files are not installed.") from error
-        except CaseAssetsInvalid as error:
-            logger.error("Case rejected: %s", error)
-            raise _unavailable(
-                "case_assets_invalid", "Case files do not match the approved version."
-            ) from error
-
-        response.headers["Cache-Control"] = "no-store"
+    @router.get("/api/case", dependencies=[Depends(gate)])
+    def get_case() -> CaseBriefing:
+        case = get_approved_case()
         return CaseBriefing(
             case_id=case.case_id,
             snapshot_hash=snapshot_case(case).content_hash,
@@ -60,11 +66,3 @@ def case_router(asset_dir: Path | None, manifest_path: Path) -> APIRouter:
         )
 
     return router
-
-
-def _unavailable(code: str, message: str) -> HTTPException:
-    return HTTPException(
-        status_code=503,
-        detail={"code": code, "message": message},
-        headers={"Cache-Control": "no-store"},
-    )

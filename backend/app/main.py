@@ -2,17 +2,21 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from functools import partial
 from pathlib import Path
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI
 from pydantic import BaseModel
 
-from app.case_api import case_router
+from app.access import ReviewerAccess, SignInLimiter
+from app.case_api import approved_case, case_router
 from app.database import connect
+from app.http_rules import ApiRules, add_error_formats
 from app.model_api import model_router
 from app.model_config import load_allowlist
 from app.reconciliation import RECONCILE_SECONDS, keep_reconciling
 from app.sample_api import sample_router
+from app.session_api import reviewer_gate, session_router
 from app.static import FrontendFiles
 from app.storage_api import storage_router
 from app.store import TrialStore
@@ -36,6 +40,8 @@ def create_app(
     engine = connect(database_url) if database_url else None
     # One store for the whole process, because it knows which trials this process is running.
     store = TrialStore(engine) if engine else None
+    access = ReviewerAccess(store) if store else None
+    gate = reviewer_gate(access)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -50,14 +56,16 @@ def create_app(
 
     app = FastAPI(title="Tribunal", lifespan=lifespan)
     app.state.store = store
+    app.add_middleware(ApiRules)
+    add_error_formats(app)
 
     @app.get("/api/health")
-    def health(response: Response) -> Health:
+    def health() -> Health:
         """Liveness only: deliberately independent of PostgreSQL and OpenRouter."""
-        response.headers["Cache-Control"] = "no-store"
         return Health(status="ok", service="tribunal")
 
-    app.include_router(case_router(asset_dir, manifest_path))
+    app.include_router(session_router(access, SignInLimiter()))
+    app.include_router(case_router(partial(approved_case, asset_dir, manifest_path), gate))
     allowlist = load_allowlist(MODEL_ALLOWLIST)
     app.include_router(model_router(allowlist))
     app.include_router(sample_router(allowlist))

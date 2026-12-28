@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.journal import TrialResult
@@ -26,7 +26,7 @@ def sample_router(allowlist: Allowlist) -> APIRouter:
         return router
 
     @router.post("/api/sample-trials")
-    async def create_sample(request: SampleRequest, response: Response) -> SampleTrial:
+    async def create_sample(request: SampleRequest) -> SampleTrial:
         """Run the real pipeline on an invented case with a fake model. Nothing is stored."""
         try:
             trial = await run_sample(
@@ -40,7 +40,6 @@ def sample_router(allowlist: Allowlist) -> APIRouter:
             raise HTTPException(
                 status_code=422, detail={"code": "configuration_invalid", "issues": issues}
             ) from error
-        response.headers["Cache-Control"] = "no-store"
         return SampleTrial(trial=trial)
 
     return router

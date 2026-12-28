@@ -54,7 +54,7 @@ def test_every_sample_text_says_it_is_a_sample(client: TestClient) -> None:
 
 
 def test_samples_do_not_need_or_use_the_real_case(client: TestClient) -> None:
-    assert client.get("/api/case").status_code == 503
+    assert client.get("/api/case").status_code == 401
     assert client.post("/api/sample-trials", json=ONE).status_code == 200
 
 

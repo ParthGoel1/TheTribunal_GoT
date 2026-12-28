@@ -1,6 +1,6 @@
 # Live run plan (Turn 8B)
 
-**Proposed on 28 December 2026. The owner approved the models, providers and provisional settings, and up to $0.80 on invented material only. The official case is on hold.** Prices and capabilities come from OpenRouter's public [model](https://openrouter.ai/api/v1/models) and endpoint lists, read on 28 December 2026 at 13:10 UTC. How paid calls work: [inference.md](inference.md).
+**Proposed on 28 December 2026. The owner approved the models, providers and provisional settings, and up to $0.80 on invented material only. The official case is on hold. Steps 1 and 2 are done, and a Version 2 trial with an invented case; see the [results](verification.md#live-results).** Prices and capabilities come from OpenRouter's public [model](https://openrouter.ai/api/v1/models) and endpoint lists, read on 28 December 2026 at 13:10 UTC. How paid calls work: [inference.md](inference.md).
 
 ## Proposed models
 
@@ -109,7 +109,7 @@ $0.20 covers one trial of each version and little more. `set 0 --note "Stop"` pr
 
 The owner does this, in the macOS Terminal app rather than a terminal inside a coding assistant, which may be able to read it.
 
-1. At https://openrouter.ai/settings/keys, create a key only for this, with a **credit limit of $1 that never resets**. Switch automatic top-up off. This limit also covers whatever our own budget can't see.
+1. At https://openrouter.ai/settings/keys, create a key only for this, with a **credit limit of $1 that never resets**. (The owner decided to use the existing key with a $5 limit for the tests with invented material.) Switch automatic top-up off. This limit also covers whatever our own budget can't see.
 2. Save it in the macOS keychain. The command asks for the key without showing it, so it stays out of the shell history:
 
 ```bash

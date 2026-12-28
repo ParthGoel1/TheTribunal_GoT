@@ -985,3 +985,35 @@ Render deployed the merge by itself: the model list changed from `synthetic-1` t
 
 - **Pre-run commit:** the commit containing this heading.
 - **Owner's decision:** use the key with its $5 limit. The $0.80 ceiling stays, without a $1 limit at the provider behind it. This applies to these tests with invented material.
+
+### Live results
+
+One call to each model with the invented case, in its Version 2 role, 28 December 2026. Every answer named the approved model and provider, met its schema and ended with `stop`. Nothing was repeated.
+
+| Role | Model | Provider | Tokens read / written / reasoning | Seconds | Cost |
+|---|---|---|---|---|---|
+| Judge A | `openai/gpt-oss-120b` | DeepInfra | 1,653 / 401 / 141 | 14.9 | $0.00012815 |
+| Jon Snow | `openai/gpt-6-luna` | OpenAI | 783 / 428 / 0 | 4.3 | $0.00029230 |
+| Tyrion Lannister | `qwen/qwen3-235b-a22b-2507` | Parasail | 624 / 467 / 0 | 8.3 | $0.00046096 |
+| Grey Worm | `mistralai/mistral-small-3.2-24b-instruct` | Parasail | 613 / 394 / 0 | 8.8 | $0.00017337 |
+| Daenerys Targaryen | `google/gemini-3.1-flash-lite` | Google | 920 / 474 / 0 | 2.9 | $0.00094100 |
+| Judge B | `deepseek/deepseek-v4-flash` | Parasail | 1,599 / 329 / 0 | 1.5 | $0.00031598 |
+| Judge C | `google/gemini-3-flash-preview` | Google | 2,038 / 321 / 0 | 4.2 | $0.00198200 |
+
+**One Version 2 trial with the invented case,** through the store, the budget and the pipeline, started by a temporary script outside the repository. The normal app can still load only the verified official case. Trial `2ce77969-0cc3-4507-b056-6899bd664823`: `completed`, `verified`, seven calls without a retry, 27 seconds, $0.00506819 with every cost known. It had reserved $0.10032278.
+
+| Check | Observed |
+|---|---|
+| Each of the 14 calls against OpenRouter's record of it | Same model, provider, tokens and cost. We round up to eight decimals |
+| OpenRouter's total for the key | $0.009361943, the exact sum. It appeared a few minutes late |
+| Total against the ceiling | $0.00936195 of $0.80 |
+| Reservations | Every call cost less than reserved |
+| The key in the repository, its history or the database log | Not found |
+
+- **Names:** answers give the requested ID. OpenRouter's own records give the canonical name. Both are in the registry.
+- **`gemini-3-flash-preview` reported no reasoning tokens** although `low` was requested. No setting was changed.
+- **Privacy:** only the invented case and our own published instructions and role names were sent. Each request excludes providers that collect data, but doesn't require zero retention. The account settings for logging and for use of our text can't be read with this key, so they are **not checked**.
+- **Not tested live:** the official case, a Version 1 trial, `gpt-oss-120b` as an advocate, a retry, a refusal or a timeout. One day and two calls for each model say little about reliability.
+- **State left behind:** the container `tribunal-live-dev` runs locally with this trial. Its budget is 0, so nothing more can start.
+- **Not done:** no push, deployment, account change or Turn 9 work.
+- **Review status:** waiting for the owner's review.

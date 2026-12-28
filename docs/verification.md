@@ -432,4 +432,11 @@ The first attempt at the crash check failed because of a mistake in the check sc
 - **Pending:** screen-reader and reduced-motion verification.
 
 - **Not done:** no push, deployment, purchase, live inference or Turn 6 work.
-- **Review status:** awaiting owner review.
+- **Review status:** accepted by the owner on 28 December 2026, including DEC-24 to DEC-29 with clarifications (DEC-30), together with approval to push the Turn 5 commits and start Turn 6 locally.
+
+## Turn 6: retries, recovery and reconciliation (28 December 2026, started 09:44)
+
+- **Scope:** FR-04, FR-06, FR-08 to FR-11 (part), FR-14 (part), FR-19 (part), NFR-01, NFR-03 (part); AC-05 (part), AC-09, AC-11 (part), AC-17 (part), AC-18, AC-23, AC-24.
+- **Pre-run commit:** the commit that adds this entry, made on top of `8945ab7` before any Turn 6 code.
+- **Task summary:** run the seven-role pipeline against PostgreSQL; save every attempt before its call; retry a failed role at most once with the same model and safe feedback; never repeat a call with an unknown outcome; save a received reply again rather than ask again; reuse earlier arguments only when the reviewer opted in, with full provenance; reconcile interrupted trials at startup; enforce one active paid trial across all reviewers; keep incompatible reply text reversibly; and show progress, failures and recovery on labeled sample data.
+- **Excluded by the owner:** live OpenRouter calls, paid hosting or databases, deploying private course material, pushing Turn 6 implementation commits, and Turn 7.

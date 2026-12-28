@@ -47,7 +47,6 @@ LEDGER = Path(__file__).parents[2] / "docs" / "live-probes.jsonl"
 DETAILS = (
     "returned_model",
     "provider_name",
-    "provider_request_id",
     "finish_reason",
     "input_tokens",
     "output_tokens",
@@ -156,11 +155,13 @@ def probe(
         "identity": identity,
         "issues": issues,
     } | {name: getattr(details, name) for name in DETAILS}
+    # The ledger is public, and this ID belongs to the key's account: show it, don't save it.
     ledger.finish(probe_id, details.actual_cost_usd, **facts)
     known = details.actual_cost_usd
     return facts | {
         "role": role.id,
         "model": model.id,
+        "provider_request_id": details.provider_request_id,
         "estimated_usd": str(cost.estimated),
         "reserved_usd": str(cost.maximum),
         "cost_usd": None if known is None else str(known),

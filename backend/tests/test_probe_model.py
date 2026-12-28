@@ -50,6 +50,15 @@ def test_a_valid_answer_passes_and_counts_at_its_reported_cost(ledger: Ledger) -
     assert len(provider.requests) == 1
 
 
+def test_the_provider_request_id_is_shown_but_never_enters_the_public_ledger(
+    ledger: Ledger,
+) -> None:
+    result = probe(live(Provider(reply("judge_a", JUDGE))), ledger, D(0), "judge_a", JUDGE)
+    assert result["provider_request_id"]
+    assert "provider_request_id" not in ledger.path.read_text()
+    assert result["provider_request_id"] not in ledger.path.read_text()
+
+
 def test_it_sends_only_invented_material(ledger: Ledger) -> None:
     provider = Provider(reply("judge_a", JUDGE))
     probe(live(provider), ledger, D(0), "judge_a", JUDGE)

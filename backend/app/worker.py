@@ -11,7 +11,7 @@ from uuid import UUID
 from app.case_assets import Case
 from app.execution import SAVE_DELAYS, run_stored_trial
 from app.pipeline import ModelClient
-from app.store import InvalidTransition, TrialAlreadyRunning, TrialStore
+from app.store import InvalidTransition, TrialAlreadyRunning, TrialEnded, TrialStore
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,8 @@ class TrialRunner:
     async def _run(self, trial_id: UUID, case: Case, client: ModelClient) -> None:
         try:
             status = await run_stored_trial(self.store, trial_id, case, client, SAVE_DELAYS)
+        except TrialEnded:
+            logger.warning("Trial %s was settled elsewhere while it still ran", trial_id)
         except (InvalidTransition, TrialAlreadyRunning):
             logger.info("Trial %s has already been picked up", trial_id)
         except Exception as error:

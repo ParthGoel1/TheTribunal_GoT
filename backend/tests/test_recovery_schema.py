@@ -80,7 +80,7 @@ def test_existing_records_survive_the_migration(empty_database: Engine) -> None:
     upgrade(empty_database)
     assert records.run("SELECT * FROM role_executions ORDER BY role_id") == before
     assert records.value("SELECT count(*) FROM model_calls WHERE response_text = '{}'") == 7
-    assert records.value("SELECT version_num FROM alembic_version") == "0003"
+    assert records.value("SELECT version_num FROM alembic_version") == "0004"
 
 
 # One active paid trial across all reviewers

@@ -11,13 +11,13 @@ the model again to get a result that may already have been paid for.
 
 import json
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import Connection, Engine, Row, text
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError, SQLAlchemyError
@@ -32,7 +32,7 @@ from app.contracts import (
     parse_judge_result,
 )
 from app.issues import Issue
-from app.journal import RecoverySource, Reply, RoleStatus, TrialStatus
+from app.journal import CallDetails, RecoverySource, Reply, RoleStatus, TrialStatus
 from app.model_config import Allowlist, Mode, configuration_issues
 from app.pipeline import ConfigurationInvalid, Settings
 from app.prompts import MAX_ATTEMPTS
@@ -96,6 +96,10 @@ class InvalidTransition(StoreError):
     """The trial, role or attempt is not in a state that allows this."""
 
 
+class TrialEnded(InvalidTransition):
+    """The trial was settled elsewhere, so its runner must stop. A late reply is kept apart."""
+
+
 class RecordConflict(StoreError):
     """This would contradict something already recorded."""
 
@@ -123,6 +127,27 @@ class TrialPlan:
 
 
 @dataclass(frozen=True)
+class Addendum:
+    """Something learned about a call after its outcome was recorded. It never changes either."""
+
+    id: UUID
+    source: Literal["late_reply", "provider_record"]
+    response_text: str | None
+    response_original: bytes | None
+    returned_model: str | None
+    provider_request_id: str | None
+    input_tokens: int | None
+    output_tokens: int | None
+    actual_cost_usd: Decimal | None
+    latency_ms: int | None
+    recorded_at: datetime
+
+    @property
+    def original_text(self) -> str | None:
+        return _original_text(self)
+
+
+@dataclass(frozen=True)
 class AttemptRecord:
     id: UUID
     attempt_number: int
@@ -142,6 +167,10 @@ class AttemptRecord:
     latency_ms: int | None
     created_at: datetime
     finished_at: datetime | None
+    # Learned later. actual_cost_usd above stays as first recorded; latest_cost_usd is the cost to
+    # count, once, for this call.
+    latest_cost_usd: Decimal | None
+    addenda: tuple[Addendum, ...]
 
     @property
     def original_text(self) -> str | None:
@@ -185,15 +214,25 @@ class TrialRecord:
 
     @property
     def known_cost_usd(self) -> Decimal:
-        return sum((cost for cost in self._costs() if cost is not None), Decimal(0))
+        """As recorded during the trial."""
+        return _total(attempt.actual_cost_usd for attempt in self._attempts())
 
     @property
     def cost_is_complete(self) -> bool:
         """False if any attempt's cost is unknown, so the known cost is only a minimum."""
-        return None not in self._costs()
+        return all(attempt.actual_cost_usd is not None for attempt in self._attempts())
 
-    def _costs(self) -> list[Decimal | None]:
-        return [attempt.actual_cost_usd for role in self.roles for attempt in role.attempts]
+    @property
+    def latest_known_cost_usd(self) -> Decimal:
+        """With later corrections, each replacing the cost it corrects."""
+        return _total(attempt.latest_cost_usd for attempt in self._attempts())
+
+    @property
+    def latest_cost_is_complete(self) -> bool:
+        return all(attempt.latest_cost_usd is not None for attempt in self._attempts())
+
+    def _attempts(self) -> list[AttemptRecord]:
+        return [attempt for role in self.roles for attempt in role.attempts]
 
 
 @dataclass(frozen=True)
@@ -449,10 +488,19 @@ class TrialStore:
             ).all()
             attempts = run(
                 connection,
-                "SELECT * FROM model_calls WHERE trial_id = :id ORDER BY attempt_number",
+                "SELECT model_calls.*, latest_cost_usd FROM model_calls"
+                " JOIN call_costs ON attempt_id = id"
+                " WHERE model_calls.trial_id = :id ORDER BY attempt_number",
                 id=trial_id,
             ).all()
-        return _trial_record(trial, roles, attempts)
+            addenda = run(
+                connection,
+                "SELECT call_addenda.* FROM call_addenda"
+                " JOIN model_calls ON model_calls.id = attempt_id"
+                " WHERE trial_id = :id ORDER BY position",
+                id=trial_id,
+            ).all()
+        return _trial_record(trial, roles, attempts, addenda)
 
     def get_snapshot(self, content_hash: str) -> Snapshot:
         """Return a stored snapshot after checking that its content still matches its hash."""
@@ -529,13 +577,37 @@ class TrialStore:
             ).scalar_one()
 
     def record_reply(self, attempt_id: UUID, reply: Reply) -> None:
-        """Save a reply before checking it, so that nothing after this can lose it."""
+        """Save a reply before checking it, so that nothing after this can lose it.
+
+        If the trial was settled meanwhile, its record stays as it is. The reply is then kept as an
+        addendum, and TrialEnded tells the runner to stop.
+        """
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
-            if attempt.status in {"pending", "uncertain"}:
+            late = attempt.status == "uncertain" and not _is_active(connection, attempt.trial_id)
+            if late:
+                addendum_id = uuid5(attempt_id, "late reply")  # The same for every repeat.
+                _add(connection, addendum_id, attempt_id, "late_reply", reply)
+            elif attempt.status in {"pending", "uncertain"}:
                 _finish_attempt(connection, attempt, "received", reply)
             elif _original_text(attempt) != reply.text:
                 raise RecordConflict("This attempt already has a different reply")
+        if late:
+            raise TrialEnded("The trial had already ended. The late reply was kept apart")
+
+    def record_correction(
+        self, correction_id: UUID, attempt_id: UUID, details: CallDetails
+    ) -> None:
+        """Add usage or cost learned after a call ended. Nothing recorded earlier is changed.
+
+        A cost is the whole cost of the call, not a difference. The caller chooses the ID, so that
+        repeating this after an unclear commit adds nothing.
+        """
+        if not any(value is not None for value in asdict(details).values()):
+            raise ValueError("Nothing usable to record")
+        with self._transaction() as connection:
+            _lock_attempt(connection, attempt_id)
+            _add(connection, correction_id, attempt_id, "provider_record", details)
 
     def record_success(self, attempt_id: UUID, reply: Reply) -> AdvocateResult | JudgeResult:
         """Save a valid reply as the role's result. Raises OutputInvalid and saves nothing if the
@@ -810,6 +882,15 @@ def _may_be_running(connection: Connection, trial_id: UUID) -> bool:
     return trial.now < trial.last_open_call + longest_call + SETTLE_MARGIN
 
 
+def _is_active(connection: Connection, trial_id: UUID) -> bool:
+    """Whether the trial is unfinished. It then stays so until this transaction ends."""
+    return run(
+        connection,
+        f"SELECT status IN {ACTIVE} FROM trials WHERE id = :id FOR SHARE",
+        id=trial_id,
+    ).scalar_one()
+
+
 def _attempt_count(connection: Connection, trial_id: UUID, role_id: str) -> int:
     return run(
         connection,
@@ -847,7 +928,37 @@ def _storable(value: str) -> str:
     return UNSTORABLE.sub("\ufffd", value)
 
 
-def _original_text(attempt: Row[Any] | AttemptRecord) -> str | None:
+def _reply_columns(details: CallDetails) -> dict[str, Any]:
+    values = asdict(details)
+    for name in ("returned_model", "provider_request_id"):
+        if values[name]:
+            values[name] = _storable(values[name])
+    original = values.pop("text", None)
+    if original is not None:
+        values["response_text"] = _storable(original)
+        if values["response_text"] != original:
+            values["response_original"] = original.encode("utf-8", "surrogatepass")
+    return values
+
+
+def _add(
+    connection: Connection, addendum_id: UUID, attempt_id: UUID, source: str, details: CallDetails
+) -> None:
+    values = {"attempt_id": attempt_id, "source": source, **_reply_columns(details)}
+    existing = run(connection, "SELECT * FROM call_addenda WHERE id = :id", id=addendum_id).first()
+    if existing is None:
+        run(
+            connection,
+            f"INSERT INTO call_addenda (id, {', '.join(values)})"
+            f" VALUES (:id, {', '.join(f':{name}' for name in values)})",
+            id=addendum_id,
+            **values,
+        )
+    elif any(getattr(existing, name) != value for name, value in values.items()):
+        raise RecordConflict("This addendum already says something else")
+
+
+def _original_text(attempt: Row[Any] | AttemptRecord | Addendum) -> str | None:
     if attempt.response_original is not None:
         return bytes(attempt.response_original).decode("utf-8", "surrogatepass")
     return attempt.response_text
@@ -904,16 +1015,7 @@ def _finish_attempt(
         "validation_issues": json.dumps([asdict(issue) for issue in issues]) if issues else None,
     }
     if attempt.status != "received":  # Otherwise the reply is saved and can't change.
-        details = asdict(reply) if reply else {}
-        for name in ("returned_model", "provider_request_id"):
-            if details.get(name):
-                details[name] = _storable(details[name])
-        original = details.pop("text", None)
-        if original is not None:
-            details["response_text"] = _storable(original)
-            if details["response_text"] != original:
-                details["response_original"] = original.encode("utf-8", "surrogatepass")
-        outcome |= details
+        outcome |= _reply_columns(reply) if reply else {}
     columns = ", ".join(
         f"{name} = CAST(:{name} AS jsonb)" if name == "validation_issues" else f"{name} = :{name}"
         for name in outcome
@@ -946,7 +1048,10 @@ def _finish_role(
 
 
 def _trial_record(
-    trial: Row[Any], roles: Sequence[Row[Any]], attempts: Sequence[Row[Any]]
+    trial: Row[Any],
+    roles: Sequence[Row[Any]],
+    attempts: Sequence[Row[Any]],
+    addenda: Sequence[Row[Any]],
 ) -> TrialRecord:
     by_id = {role.role_id: role for role in roles}
     configuration = trial.model_configuration
@@ -965,7 +1070,12 @@ def _trial_record(
         published_at=trial.published_at,
         roles=tuple(
             _role_record(
-                by_id[role.id], [attempt for attempt in attempts if attempt.role_id == role.id]
+                by_id[role.id],
+                [
+                    _attempt_record(attempt, [a for a in addenda if a.attempt_id == attempt.id])
+                    for attempt in attempts
+                    if attempt.role_id == role.id
+                ],
             )
             for role in ROLES
         ),
@@ -976,7 +1086,7 @@ def _parse_stored(role_id: str, output: Any) -> Any:
     return PARSERS[role_id](json.dumps(output))
 
 
-def _role_record(role: Row[Any], attempts: Sequence[Row[Any]]) -> RoleRecord:
+def _role_record(role: Row[Any], attempts: Sequence[AttemptRecord]) -> RoleRecord:
     output = None if role.output is None else _parse_stored(role.role_id, role.output)
     recovered_from = role.recovered_from_attempt_id and RecoverySource(
         trial_id=role.source_trial_id,
@@ -996,13 +1106,25 @@ def _role_record(role: Row[Any], attempts: Sequence[Row[Any]]) -> RoleRecord:
         recovered_from=recovered_from,
         started_at=role.started_at,
         finished_at=role.finished_at,
-        attempts=tuple(_attempt_record(attempt) for attempt in attempts),
+        attempts=tuple(attempts),
     )
 
 
-def _attempt_record(attempt: Row[Any]) -> AttemptRecord:
-    values = {name: getattr(attempt, name) for name in AttemptRecord.__dataclass_fields__}
+def _attempt_record(attempt: Row[Any], addenda: Sequence[Row[Any]]) -> AttemptRecord:
+    issues = tuple(Issue(**issue) for issue in attempt.validation_issues or ())
+    later = tuple(Addendum(**_fields(Addendum, addendum)) for addendum in addenda)
+    values = _fields(AttemptRecord, attempt, except_for={"validation_issues", "addenda"})
+    return AttemptRecord(**values, validation_issues=issues, addenda=later)
+
+
+def _fields(
+    record: type, row: Row[Any], except_for: Collection[str] = frozenset()
+) -> dict[str, Any]:
+    values = {f.name: getattr(row, f.name) for f in fields(record) if f.name not in except_for}
     if values["response_original"] is not None:
         values["response_original"] = bytes(values["response_original"])
-    issues = tuple(Issue(**issue) for issue in attempt.validation_issues or ())
-    return AttemptRecord(**(values | {"validation_issues": issues}))
+    return values
+
+
+def _total(costs: Iterable[Decimal | None]) -> Decimal:
+    return sum((cost for cost in costs if cost is not None), Decimal(0))

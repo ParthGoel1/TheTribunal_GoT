@@ -1,10 +1,11 @@
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
+const dateFormat = (timeStyle: "short" | "medium") =>
+  new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle, timeZone: "UTC" });
+const toTheMinute = dateFormat("short");
+const toTheSecond = dateFormat("medium");
 
-export const formatDate = (iso: string) => `${dateFormat.format(new Date(iso))} UTC`;
+export const formatDate = (iso: string) => `${toTheMinute.format(new Date(iso))} UTC`;
+/** Tells apart trials that started in the same minute. */
+export const formatExactDate = (iso: string) => `${toTheSecond.format(new Date(iso))} UTC`;
 
 const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? "" : "s"}`;
 

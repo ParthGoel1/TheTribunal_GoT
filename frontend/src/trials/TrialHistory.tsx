@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { ApiError, isSignedOut } from "../api";
-import { formatCost, formatDate, formatDuration } from "../format";
+import { formatCost, formatDuration, formatExactDate } from "../format";
 import { Link } from "../router";
 import { SessionEnd } from "../session/session";
 import { Button } from "../ui/Button";
@@ -104,7 +104,7 @@ function Entry({ trial }: { trial: TrialEntry }) {
   return (
     <li>
       <div className="history-title">
-        <Link href={`/trials/${trial.id}`}>{formatDate(trial.created_at)}</Link>
+        <Link href={`/trials/${trial.id}`}>{formatExactDate(trial.created_at)}</Link>
         {trial.simulated && <span className="tag">Simulated</span>}
       </div>
       <p className="history-outcome">

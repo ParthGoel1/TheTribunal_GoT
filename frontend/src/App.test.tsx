@@ -176,6 +176,7 @@ test("shows the case after signing in and removes it after signing out", async (
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByRole("heading", { name: "The missing kettle" })).toBeVisible();
   expect(screen.getByText(/Signed in as/)).toHaveTextContent("First reviewer");
+  expect(screen.getByRole("banner")).toContainElement(screen.getByText(/Signed in as/));
   expect(screen.queryByLabelText("Access code")).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));

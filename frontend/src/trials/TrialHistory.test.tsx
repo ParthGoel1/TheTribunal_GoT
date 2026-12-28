@@ -64,6 +64,17 @@ test("lists each trial with its state, version, time, cost and origin", async ()
   expect(real).not.toHaveTextContent("Simulated");
 });
 
+test("gives trials started in the same minute different link names", async () => {
+  open(async () =>
+    page([
+      { ...entry, id: "a", created_at: "2026-12-28T10:30:05Z" },
+      { ...entry, id: "b", created_at: "2026-12-28T10:30:41Z" },
+    ]),
+  );
+  const names = (await screen.findAllByRole("link")).map((link) => link.textContent);
+  expect(new Set(names).size).toBe(2);
+});
+
 test("loads older trials on request and keeps the newer ones", async () => {
   const { fetchMock } = open(
     async () => page([{ ...entry, id: "new" }], "new"),

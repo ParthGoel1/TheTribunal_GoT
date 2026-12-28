@@ -69,25 +69,27 @@ export function App() {
   const needsReviewer = page.name !== "missing";
   return (
     <SessionEnd value={end}>
-      <header className="masthead">
-        <div className="columns">
-          <div className="title">
-            <h1>Tribunal</h1>
-            <p className="lead">
-              Seven AI participants. Three independent judgments. One human decision.
-            </p>
+      <header>
+        <div className="masthead">
+          <div className="columns">
+            <div className="title">
+              <h1>Tribunal</h1>
+              <p className="lead">
+                Seven AI participants. Three independent judgments. One human decision.
+              </p>
+            </div>
+            <ChamberArches />
           </div>
-          <ChamberArches />
         </div>
+        {signedIn && (
+          <SiteNav
+            reviewer={session.reviewer}
+            onSignedOut={() =>
+              change({ status: "signed_out", reviewer: null }, "You’ve signed out.")
+            }
+          />
+        )}
       </header>
-      {signedIn && (
-        <SiteNav
-          reviewer={session.reviewer}
-          onSignedOut={() =>
-            change({ status: "signed_out", reviewer: null }, "You’ve signed out.")
-          }
-        />
-      )}
       <main ref={main}>
         {(page.name === "home" || health !== "ready") && (
           <div className="columns">

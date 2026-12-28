@@ -261,7 +261,7 @@ Permissive placeholders were written first, so tests failed on behavior rather t
 - **Pending:** screen-reader and reduced-motion verification.
 
 - **Not done:** no push, deployment, purchase, live inference, database or Turn 4 work.
-- **Review status:** awaiting owner review.
+- **Review status:** the owner approved Turn 4 when asked to accept Turn 3 and start it.
 
 ## Early preview deployment (checked 28 December 2026, 09:16)
 
@@ -284,4 +284,73 @@ Permissive placeholders were written first, so tests failed on behavior rather t
 
 - **Limitations:** wake-up time after sleeping was not measured. The browser console shows one error for the expected 503. FastAPI's `/docs` and `/openapi.json` are public.
 - **Not done:** no case files uploaded, no database, keys or live inference.
+- **Later push:** the owner approved pushing `ba704d8`, which records this deployment.
+- **Review status:** the owner went on to approve Turn 4.
+
+## Turn 4: prompts, seven-role pipeline and sample results (28 December 2026, started 09:20)
+
+- **Scope:** FR-05, FR-06, FR-08 (part), FR-09 (part), FR-11 (part), FR-18 (part); AC-04, AC-06, AC-07, AC-10 (part), AC-22 (part).
+- **Pre-run commit:** `ba704d8cb152089c4631e9a623b0fe988e1677db`, clean tree and equal to the remote.
+- **Task prompt:** "Do step 4, then stop: Turn 4: prompts and seven-role pipeline with a fake model, results view on labelled fake data".
+- **Excluded:** OpenRouter, retries, recovery, storage, progress updates and starting real trials.
+
+### Test-first evidence
+
+Permissive placeholders were used again, so failures came from missing behavior.
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Prompts | 25 failed | 25 passed |
+| Pipeline | 19 failed | 19 passed |
+| Trial snapshots and sample endpoint | 7 failed | Passed |
+| Results view and sample button | 22 failed | Passed |
+| Unique region names on the whole page | 1 failed (`landmark-unique`) | Passed |
+
+- Two tests passed before their feature existed, because an absent feature also satisfies them: no sample endpoint with real models, and no sample button beside real models.
+- The test of official wording in the prompts, and the smoke-test line for the sample run, were written with the code.
+- The region-name problem was found by scanning the running page. Component tests had missed it because each part was tested alone.
+
+### Acceptance checks, with a fake client
+
+| ID | Evidence |
+|---|---|
+| AC-04 | Both versions produce identical prompts, schemas and settings; only the model differs |
+| AC-06 | Exactly four advocate requests, each with the same charge sheet and its own profile, and no other advocate's output |
+| AC-07 | No judge starts before all four arguments are valid; each gets all four and its own profile, and nothing from another judge; injected closing tags and orders stay inside the JSON data |
+| AC-10 (part) | Seven results and three separate verdicts, with no combined field. A failed role gives a failed trial, never a default verdict. |
+| AC-22 (part) | The trial snapshot holds the case, system prompts, templates, schemas and settings, and changes when any tested part changes |
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Backend tests | 364 passed, including two that need the private case files |
+| Frontend tests | 96 passed |
+| Lint, format, type check and build | Passed |
+| Container smoke test | Passed, including a labeled sample trial |
+| Browser, sample results | Judges equal at 355 px and sides equal at 544 px (1280 px window); both verdicts in the same color |
+| axe-core in the browser, including contrast | No violations at 1280 px or 375 px with the case and results showing |
+| Narrow layout | No horizontal scrolling at 320 px |
+| Restricted text in tracked files | Only the known phrase in `spec.md` |
+
+### Result commits
+
+- `d4b0a8a` feat(prompts): build isolated prompts for the seven roles
+- `ad4313d` feat(pipeline): run four advocates, then three independent judges
+- `e49198c` feat(sample): add trial snapshots and a labelled sample run
+- `cd0f0d2` feat(results): show labelled sample results for all seven roles
+- `dcc7a9d` fix(results): name result regions uniquely and match heading styles
+- The commit containing this entry: documentation and evidence
+
+### Limitations
+
+- No real model has seen these prompts. Whether models follow them, including the rule against obeying injected text, is unknown until live checks. Delimiting reduces that risk but doesn't remove it.
+- The settings (temperature 0.7, 2,000 output tokens, 90 seconds, four requests at once) are provisional. Reasoning models may need a higher output limit.
+- Each role gets one attempt. Retries and recovery arrive in Turn 6.
+- An invalid reply's original text is dropped; only its issues are kept. Storage must keep the original from Turn 5.
+- Failed and partial trials exist in the pipeline but have no screen until Turn 6.
+- A final heading-size change was checked by the build and tests, but not viewed in a browser.
+- **Pending:** screen-reader and reduced-motion verification.
+
+- **Not done:** no push, deployment, purchase, live inference, database or Turn 5 work.
 - **Review status:** awaiting owner review.

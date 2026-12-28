@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** app shell, case briefing and trial setup with placeholder models. Trials and live results are not implemented yet.  
+**Status:** app shell, case briefing, trial setup and the seven-role pipeline, using placeholder models and a fake model. Real trials are not implemented yet.  
 **Live application:** https://tribunal-6rzy.onrender.com (early preview, without the case text or trials; the first visit after a quiet period can be slow).
 
 ## How the Tribunal works
@@ -62,7 +62,7 @@ The app deploys as one container serving both the built frontend and the API, wi
 
 ## Running the project
 
-Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. PostgreSQL and OpenRouter are not used yet.
+Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. **Show sample results** runs the seven-role pipeline with a fake model on an invented case; its text and verdicts mean nothing about the real case. PostgreSQL and OpenRouter are not used yet.
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 

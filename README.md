@@ -152,7 +152,9 @@ cd frontend && npm test && npm run build
 
 GitHub Actions is set up to run the same checks and the container smoke test for every push to `main` and every pull request ([ci.yml](.github/workflows/ci.yml)). It uses invented fixtures, needs no secrets and calls no model.
 
-In the finished application, demos published by the owner will be public; the case, live execution and private trial data require an individual reviewer access code. An owner-funded $5 inference budget ($1 development, $3 hosted, $1 reserved) targets roughly ten live trials, subject to actual usage and model prices.
+To host the application, follow [docs/hosting.md](docs/hosting.md).
+
+In the finished application, demos published by the owner will be public; the case, live execution and private trial data require an individual reviewer access code. One OpenRouter key with a $5 limit is shared by development (at most $0.80) and hosted trials (at most $3). That targets roughly ten live trials, subject to actual usage and model prices.
 
 The official case asset pack is not included in this repository because redistribution permission has not been confirmed. Hosting is separate.
 
@@ -168,7 +170,7 @@ The official case asset pack is not included in this repository because redistri
 | [docs/inference.md](docs/inference.md) | Real model calls: switching them on, costs, budget, failures and time limits |
 | [docs/database.md](docs/database.md) | Trial records, retries, interrupted trials, migrations, backup and recovery |
 | [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
-| [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |
+| [docs/hosting.md](docs/hosting.md) | Setting up the hosted site, reviewers, backups, limits of the free plan |
 | [docs/audit-turn-7.md](docs/audit-turn-7.md) | Audit of the project after Turn 7 |
 | [docs/remediation-turn-7-5.md](docs/remediation-turn-7-5.md) | What was done about each audit finding |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |

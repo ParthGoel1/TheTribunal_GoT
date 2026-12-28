@@ -12,6 +12,7 @@ cleanup() {
   docker stop --time 1 "$container" "$network-app" "$network-db" >/dev/null 2>&1 || true
   docker rm --force "$network-app" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
+  docker volume rm "$network-secrets" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -99,19 +100,29 @@ docker run --detach --rm --name "$network-db" --network "$network" --tmpfs /var/
   "import sys; from pathlib import Path; from tests.synthetic_case import write_case; write_case(Path(sys.argv[1]))" \
   "$work/case")
 chmod -R a+rX "$work"
+# As on Render: the case is one secret file that only root and group 1000 can read.
+(cd backend && uv run python -c \
+  "import sys; from pathlib import Path; from app.case_assets import bundle_case; print(bundle_case(Path(sys.argv[1])))" \
+  "$work/case") | docker run --rm --interactive --volume "$network-secrets:/etc/secrets" postgres:17-alpine \
+  sh -c 'umask 077; cat > /etc/secrets/case-bundle.json; chown -R 0:1000 /etc/secrets; chmod 750 /etc/secrets; chmod 640 /etc/secrets/*'
+administrator="postgresql://postgres@$network-db/postgres"
 docker run --detach --name "$network-app" --network "$network" --publish 127.0.0.1::8000 \
-  --volume "$work/case:/case:ro" --env TRIBUNAL_ASSET_DIR=/case \
+  --volume "$network-secrets:/etc/secrets:ro" --env TRIBUNAL_ASSET_DIR=/etc/secrets \
   --volume "$work/case-manifest.json:/srv/app/case_manifest.json:ro" \
-  --env "TRIBUNAL_DATABASE_URL=postgresql://postgres@$network-db/postgres" "$image" >/dev/null
+  --env TRIBUNAL_CLIENT_ADDRESS_HEADER=CF-Connecting-IP \
+  --env "TRIBUNAL_DATABASE_URL=postgresql://tribunal_app@$network-db/postgres" "$image" >/dev/null
 base="http://$(docker port "$network-app" 8000/tcp | head -1)"
 wait_for curl -fsS -m 2 "$base/api/health"
 wait_for docker exec "$network-db" pg_isready --host 127.0.0.1 --username postgres
+docker exec "$network-db" psql --quiet --username postgres --command 'CREATE ROLE tribunal_app LOGIN'
 expect /api/storage 200 'needs_migration'
-docker exec "$network-app" alembic upgrade head >/dev/null 2>&1
+docker exec --env "TRIBUNAL_DATABASE_URL=$administrator" "$network-app" python -c \
+  "import os; from app.database import connect; from app.database_access import prepare; prepare(connect(os.environ['TRIBUNAL_DATABASE_URL']))" \
+  >/dev/null 2>&1
 expect /api/storage 200 '"ready"'
 
 # A trial left behind by a stopped app is settled when the app starts again.
-docker exec --interactive "$network-app" python - >/dev/null <<'PYTHON'
+docker exec --interactive --env "TRIBUNAL_DATABASE_URL=$administrator" "$network-app" python - >/dev/null <<'PYTHON'
 import os
 from uuid import uuid4
 from app.database import connect
@@ -150,7 +161,10 @@ wait_for settled
 echo "ok   interrupted trial settled after a restart: $(outcome)"
 
 # A reviewer signs in, starts a trial and leaves. It finishes, and survives a restart.
-code=$(docker exec "$network-app" python -m app.manage_reviewers add Smoke | sed -n 's/^Access code: //p')
+if docker exec "$network-app" python -m app.manage_reviewers add Intruder >/dev/null 2>&1; then
+  echo "FAIL the app's own account can add reviewers" >&2; exit 1
+fi
+code=$(docker exec --env "TRIBUNAL_DATABASE_URL=$administrator" "$network-app" python -m app.manage_reviewers add Smoke | sed -n 's/^Access code: //p')
 api() { # method, path, optional body
   curl -fsS -m 10 -X "$1" -H "Cookie: $cookie" -H 'Content-Type: application/json' "$base$2" ${3:+-d "$3"}
 }
@@ -176,6 +190,20 @@ sign_in
 [[ "$(docker exec "$network-db" psql --username postgres --tuples-only --no-align --command \
   "SELECT count(*) FROM model_calls WHERE trial_id = '$trial'")" == 7 ]] || { echo "FAIL calls" >&2; exit 1; }
 echo "ok   trial completed unwatched and replays unchanged after a restart, with 7 calls"
+# A stop signal during a trial, as in a deployment. Render waits 30 seconds before it ends the app.
+start="{\"mode\":\"single_model\",\"assignments\":{${assignments:1}},\"request_id\":\"$(uuidgen)\"}"
+trial=$(api POST /api/trials "$start" | sed -n 's/.*"trial_id":"\([^"]*\)".*/\1/p')
+sleep 1
+began=$SECONDS
+docker stop --time 30 "$network-app" >/dev/null
+took=$((SECONDS - began))
+exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$network-app")
+[[ $took -lt 28 && "$exit_code" != 137 ]] || { echo "FAIL stopping took ${took}s, exit $exit_code" >&2; exit 1; }
+docker start "$network-app" >/dev/null
+base="http://$(docker port "$network-app" 8000/tcp | head -1)"
+wait_for curl -fsS -m 2 "$base/api/health"
+completed || { echo "FAIL the running trial was lost by an orderly stop" >&2; exit 1; }
+echo "ok   an orderly stop let the running trial finish in ${took}s, and the session survived the restart"
 if docker logs "$network-app" 2>&1 | grep -qF -e "$code" -e "${cookie#*=}"; then
   echo "FAIL a code or token was logged" >&2; exit 1
 fi

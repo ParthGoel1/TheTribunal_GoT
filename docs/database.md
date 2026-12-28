@@ -56,7 +56,7 @@ Constraints and triggers apply these rules, so a bug in the application can't br
 - Only a `pending` attempt can become `not_sent`, only with a cost of zero, and only if nothing from a provider is on record for it.
 - A human judgment belongs to the owner of its trial, and needs a completed or recovered one. Its trial, owner and first date can't change, and reasoning can't be blank. Only completed trials can be published.
 
-The rules hold for every account that can only read and write rows. The database's owner account can still disable triggers. A hosted database should give the application a more limited account; that is not set up yet.
+The rules hold for every account that can only read and write rows. The administrator's account owns the tables and could still disable triggers. The hosted app therefore uses `tribunal_app`, whose rights are listed in `backend/app/database_access.py`. A new table needs an entry there, and a test fails without one. A local database usually has only the administrator's account.
 
 ## Making a call safely
 
@@ -200,7 +200,7 @@ Then point `TRIBUNAL_DATABASE_URL` at `tribunal_restored`, start the app version
 - A backup holds private trials and the case text. Store it as carefully as the database; `*.dump` is ignored by Git.
 - Trials that were running when the backup was taken are settled as `interrupted`.
 - Calls made after the backup are missing from it, although they may have been billed. Compare with the provider's records before trusting cost totals.
-- A hosted database also needs automatic backups. That depends on the plan chosen (see [hosting.md](hosting.md)).
+- The hosted database has no automatic backups. See [hosting.md](hosting.md#backups).
 
 ## Connection requirement
 

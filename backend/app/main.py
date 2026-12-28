@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from app.access import ReviewerAccess, SignInLimiter
 from app.case_api import approved_case, case_router
 from app.database import connect
-from app.http_rules import ApiRules, add_error_formats
+from app.http_rules import ApiRules, ProtectiveHeaders, add_error_formats
 from app.live import LiveInference, load_live
 from app.model_api import model_router
 from app.model_config import load_allowlist
@@ -46,6 +46,7 @@ def create_app(
     shutdown_seconds: float = 20,
     model_factory: Callable[[Behavior], ModelClient] | None = None,
     live: LiveInference | None = None,
+    client_address_header: str | None = None,
 ) -> FastAPI:
     """Without `live`, every trial uses the fake model."""
     engine = connect(database_url) if database_url else None
@@ -67,10 +68,12 @@ def create_app(
         with suppress(asyncio.CancelledError):
             await task
 
-    app = FastAPI(title="Tribunal", lifespan=lifespan)
+    # The automatic API pages load scripts from elsewhere, and nobody needs them in public.
+    app = FastAPI(title="Tribunal", lifespan=lifespan, openapi_url=None)
     app.state.store = store
     app.state.runner = runner
     app.add_middleware(ApiRules)
+    app.add_middleware(ProtectiveHeaders)
     add_error_formats(app)
 
     @app.get("/api/health")
@@ -78,7 +81,7 @@ def create_app(
         """Liveness only: deliberately independent of PostgreSQL and OpenRouter."""
         return Health(status="ok", service="tribunal")
 
-    app.include_router(session_router(access, SignInLimiter()))
+    app.include_router(session_router(access, SignInLimiter(), client_address_header))
     get_case = partial(approved_case, asset_dir, manifest_path)
     app.include_router(case_router(get_case, gate))
     allowlist = live.allowlist if live else load_allowlist(MODEL_ALLOWLIST)
@@ -104,4 +107,5 @@ app = create_app(
     asset_dir=_directory_setting("TRIBUNAL_ASSET_DIR"),
     database_url=os.environ.get("TRIBUNAL_DATABASE_URL"),
     live=load_live(os.environ),
+    client_address_header=os.environ.get("TRIBUNAL_CLIENT_ADDRESS_HEADER") or None,
 )

@@ -1,7 +1,8 @@
 """Load the approved case from private files and verify it against recorded hashes."""
 
 import hashlib
-from collections.abc import Mapping
+import json
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -43,6 +44,10 @@ JUDGE_SECTIONS = (
     "Your ruling",
 )
 ASSET_IDS = ("guide", "charge_sheet", *(role.id for role in ROLES), "sources")
+
+# All asset files as one private file, for hosts where every file is pasted by hand. It holds the
+# exact text of each, so the recorded hashes still apply.
+BUNDLE = "case-bundle.json"
 
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -104,12 +109,9 @@ def load_case(directory: Path, manifest_path: Path) -> Case:
     if not directory.is_dir():
         raise CaseAssetsMissing("Case asset directory not found")
 
-    unexpected = {path.stem for path in directory.glob("*.json")} - set(ASSET_IDS)
-    if unexpected:
-        raise CaseAssetsInvalid(f"Unexpected case assets: {', '.join(sorted(unexpected))}")
-
+    files = _read_bundle(directory / BUNDLE) or _read_files(directory)
     assets = {
-        asset_id: _load_asset(directory, asset_id, manifest.assets[asset_id])
+        asset_id: _checked_asset(files.get(asset_id), asset_id, manifest.assets[asset_id])
         for asset_id in ASSET_IDS
     }
     _require_sections("guide", assets["guide"], GUIDE_SECTIONS)
@@ -139,13 +141,42 @@ def _load_manifest(path: Path) -> Manifest:
     return manifest
 
 
-def _load_asset(directory: Path, asset_id: str, expected_sha256: str) -> Asset:
+def bundle_case(directory: Path) -> str:
+    """The content of BUNDLE for these asset files. Private, like the files themselves."""
+    return json.dumps({name: data.decode() for name, data in _read_files(directory).items()})
+
+
+def _read_files(directory: Path) -> dict[str, bytes]:
+    paths = {path.stem: path for path in directory.glob("*.json")}
+    _refuse_unexpected(paths)
     try:
-        data = (directory / f"{asset_id}.json").read_bytes()
-    except FileNotFoundError as error:
-        raise CaseAssetsMissing(f"Case asset not found: {asset_id}") from error
+        return {asset_id: path.read_bytes() for asset_id, path in paths.items()}
     except OSError as error:
-        raise CaseAssetsInvalid(f"Case asset unreadable: {asset_id}") from error
+        raise CaseAssetsInvalid("Case asset unreadable") from error
+
+
+def _read_bundle(path: Path) -> dict[str, bytes] | None:
+    try:
+        texts = json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        # Without the cause, which can quote the content.
+        raise CaseAssetsInvalid("The case bundle is unreadable") from None
+    if not isinstance(texts, dict) or not all(isinstance(text, str) for text in texts.values()):
+        raise CaseAssetsInvalid("The case bundle is malformed")
+    _refuse_unexpected(texts)
+    return {asset_id: text.encode("utf-8", "surrogatepass") for asset_id, text in texts.items()}
+
+
+def _refuse_unexpected(names: Collection[str]) -> None:
+    if unexpected := set(names) - set(ASSET_IDS):
+        raise CaseAssetsInvalid(f"Unexpected case assets: {', '.join(sorted(unexpected))}")
+
+
+def _checked_asset(data: bytes | None, asset_id: str, expected_sha256: str) -> Asset:
+    if data is None:
+        raise CaseAssetsMissing(f"Case asset not found: {asset_id}")
     if hashlib.sha256(data).hexdigest() != expected_sha256:
         raise CaseAssetsInvalid(f"Case asset {asset_id} does not match its recorded SHA-256")
     try:

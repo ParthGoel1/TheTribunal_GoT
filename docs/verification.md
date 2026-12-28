@@ -1187,3 +1187,72 @@ Chrome at 1440, 1024 and 390 px, against a disposable copy of the database and w
 - **Local app:** rebuilt and restarted on port 8000 with live inference disabled and no OpenRouter key in its environment. It reports that storage is ready, and refuses the case without sign-in.
 - **Public preview:** serves the new interface. Health answers, samples work, and there is no database or sign-in. Case and trials answer 401. The page and its files were compared with the private case text in sequences of eight words; the only match is the question that the README also shows.
 - **Not done:** paid calls, new infrastructure, Turn 10.
+
+## Turn 10: hosting and reviewer access (28 December 2026, started 20:29)
+
+- **Pre-run commit:** `c4cc976` on `main`, clean tree, equal to GitHub.
+- **Owner's request (summary, written by the agent):** host on the existing free Render service with free PostgreSQL and no purchases; limited database permissions, backups, restoring and shutdown handling; sign-in limits behind the proxy; separate reviewers for the owner, the professor and an assistant; a safe way to hand out codes; checks of cold starts, persistence and interrupted trials; and one shared OpenRouter key instead of the keys of DEC-07. Covers FR-17, FR-19, NFR-01 to NFR-03, NFR-07, AC-17, AC-20 (storage part), AC-26 and AC-27.
+- **Later the same turn, also from the owner:** the official case may be hosted behind sign-in for the intended course evaluation, and the OpenRouter integration may be set up on the server. This is the project owner's decision. **The course instructor hasn't explicitly confirmed it.**
+- **Not included:** paid calls (each amount needs its own approval), changes to the local database, Turn 11.
+
+### Facts checked before building
+
+| Fact | Source on 28 December 2026 | Consequence |
+|---|---|---|
+| A free service sleeps after 15 minutes without requests, takes about a minute to wake, and may restart at any time | [Render](https://render.com/docs/free) | A trial has at most nine minutes and starts with a request, so sleep alone can't interrupt it. A restart can |
+| No shell and no one-off jobs on the free plan | The same | Migrations, reviewers, budget and backups are managed from the owner's computer |
+| Free PostgreSQL: 1 GB, one per workspace, expires after 30 days, deleted 14 days later, no backups | The same | Backups by hand, and a tested way to move to a new database |
+| Render sends SIGTERM and stops the app after 30 seconds. During a deployment, the old app gets it 60 seconds after the new one is ready | [Render](https://render.com/docs/deploys) | The app must finish within 30 seconds |
+| Cloudflare in front of Render refuses a request that brings its own `CF-Connecting-IP` (403), but lets a made-up `True-Client-IP` through | Two requests to the preview | Only `CF-Connecting-IP` can identify a visitor |
+| Secret files are readable only for group 1000 in a container | [Render](https://render.com/docs/docker-secrets) | The app's user joins that group |
+
+### What was built
+
+| Commit | Content |
+|---|---|
+| `2d34a3f` | Sign-in limit for each real visitor, protective headers, no automatic API pages, the case as one secret file |
+| `096f6b9` | The limited database account |
+| `0811a2a` | The owner's tool for the hosted database |
+| `32b1b3c` | Stopping within Render's limit, and a container check with limited rights |
+
+No migration was added. The local database `tribunal-live-dev` wasn't touched.
+
+### RED and GREEN
+
+- **Sign-in, headers and case file:** 17 of 23 tests couldn't pass before the code existed. Two IPv6 cases were found and added later. All pass.
+- **Limited account:** 28 of 28 failed before. Three then failed because of mistakes in the tests, not in the rights.
+- **Owner's tool:** its tests were written before the tool but first run together with it, so **there is no separate failing run**. Recording a corrected cost was added later, with a failing test first.
+
+### Regression, run locally by the agent
+
+| Check | Result |
+|---|---|
+| Backend tests with real PostgreSQL, in six parallel parts | 1,423 passed, and 1 more added afterwards |
+| Frontend tests | 280 passed |
+| Ruff lint and format | Passed |
+| Container smoke test | Passed |
+| Chrome at 1440 and 390 px with the new content policy | Reading, visiting and judging without problems, on a disposable copy |
+
+### What the container check now shows
+
+It runs the image as Render would: with the limited account, and a case file that only root and group 1000 can read.
+
+- The app can't add a reviewer with its own account.
+- After a stop signal during a trial, the trial finished, the app stopped in 8 seconds, and the session still worked after the restart.
+- A trial cut off without warning is settled as interrupted, and its call isn't repeated.
+
+### Limited account and backups, against real PostgreSQL
+
+- The administrator in these tests is no superuser. Completed, failed, recovered, unknown and interrupted trials, judgments and paid trials with an invented provider all work with the limited account.
+- It was refused in 20 attempts to change people, codes, sessions, records, rules or the budget.
+- A backup restored into an empty database gave identical records, and the app's account could be set up again. A database with content is refused.
+
+### Not verified yet
+
+**Nothing has been checked with a hosted database, because it doesn't exist yet.** These steps need the owner's Render account ([hosting.md](hosting.md#setting-it-up)). After that:
+
+- whether Render's administrator may create the limited account, and whether its certificate passes the strict check
+- the sign-in limit with real addresses, and the cookie over HTTPS in the browser
+- both versions, history, replay, judgments and recovery on the hosted site
+- waking up, a deployment during a trial, and records after a restart
+

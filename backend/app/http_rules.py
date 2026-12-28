@@ -1,4 +1,5 @@
-"""Rules for every API request: no acting from other websites, no caching, one error format."""
+"""Rules for every request: protective headers, and for the API no acting from other websites, no
+caching and one error format."""
 
 import logging
 from typing import Any
@@ -14,6 +15,19 @@ from app.store import StorageUnavailable
 
 logger = logging.getLogger(__name__)
 
+# Only this site's own files may run or be shown, and no other site may put it in a frame.
+PROTECTION = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none';"
+        " base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    # Browsers ignore this on plain HTTP, so local work isn't affected.
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    # Not "no-referrer": browsers could then hide the Origin that is checked below.
+    "Referrer-Policy": "same-origin",
+}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -24,6 +38,19 @@ def problem(status: int, code: str, message: str, **details: Any) -> HTTPExcepti
 
 def storage_problem() -> HTTPException:
     return problem(503, "storage_unavailable", "Trial storage is unavailable.")
+
+
+class ProtectiveHeaders:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_protected(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).update(PROTECTION)
+            await send(message)
+
+        await self.app(scope, receive, send_protected if scope["type"] == "http" else send)
 
 
 class ApiRules:

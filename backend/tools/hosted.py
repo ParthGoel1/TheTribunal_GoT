@@ -10,6 +10,7 @@
     uv run python -m tools.hosted list                 reviewers, without codes
     uv run python -m tools.hosted status               database, budget and trials
     uv run python -m tools.hosted budget 0 --note STOP change the limit for paid calls
+    uv run python -m tools.hosted settle ATTEMPT COST  record what a call really cost
     uv run python -m tools.hosted backup               save a backup and test it
     uv run python -m tools.hosted restore FILE         fill a new, empty database
 
@@ -29,7 +30,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import certifi
 from sqlalchemy import URL, Engine, make_url, text
@@ -40,6 +41,7 @@ from app.access import ReviewerAccess
 from app.budget import read_budget, set_budget
 from app.case_assets import CaseAssetsError, bundle_case, load_case
 from app.database import connect, storage_status
+from app.journal import CallDetails
 from app.main import CASE_MANIFEST
 from app.manage_budget import _count, _dollars, _show
 from app.store import StoreError, TrialStore, run, transaction
@@ -417,6 +419,10 @@ def _manage(engine: Engine, options: argparse.Namespace) -> None:
             show_status(engine)
         case "budget":
             change_budget(engine, options.limit, options.daily_trials, options.note)
+        case "settle":
+            details = CallDetails(actual_cost_usd=options.cost)
+            TrialStore(engine).record_correction(uuid4(), options.attempt, details)
+            print("Recorded. The original record is kept.")
         case "backup":
             back_up(engine, options.folder)
         case "restore":
@@ -442,6 +448,9 @@ def _parser() -> argparse.ArgumentParser:
     budget.add_argument("limit", type=_dollars, help="total for the hosted database, in dollars")
     budget.add_argument("--daily-trials", type=_count, default=5, help="paid trials per reviewer")
     budget.add_argument("--note", required=True)
+    settle = actions.add_parser("settle")
+    settle.add_argument("attempt", type=UUID)
+    settle.add_argument("cost", type=_dollars, help="the whole cost of the call, in dollars")
     actions.add_parser("backup").add_argument("--folder", type=Path, default=BACKUPS)
     actions.add_parser("restore").add_argument("file", type=Path)
     return parser

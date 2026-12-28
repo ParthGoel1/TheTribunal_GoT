@@ -94,9 +94,13 @@ def server(container: str, monkeypatch) -> Iterator[Callable[[str], str]]:
 
 @pytest.fixture
 def run(desk: Desk, capsys, monkeypatch) -> Callable[..., tuple[int, str]]:
-    def command(*arguments: str, typed: str = "") -> tuple[int, str]:
+    def command(*arguments: str, typed: str = "", expect_usage: bool = False) -> tuple[int, str]:
         monkeypatch.setattr(hosted, "ask_secretly", lambda _: typed)
-        status = hosted.main(list(arguments))
+        try:
+            status = hosted.main(list(arguments))
+        except SystemExit as error:
+            assert expect_usage
+            status = int(str(error.code))
         printed = capsys.readouterr()
         return status, printed.out + printed.err
 
@@ -234,6 +238,16 @@ def test_the_budget_never_exceeds_what_was_approved_for_hosting(run, database_ur
     assert read_budget(engine(database_url)).limit_usd == 0
     assert run("budget", "3", "--note", "Approved")[0] == 0
     assert read_budget(engine(database_url)).limit_usd == 3
+
+
+def test_the_real_cost_of_a_call_can_be_recorded(run, filled) -> None:
+    with engine(filled).connect() as connection:
+        attempt = connection.execute(text("SELECT id FROM model_calls LIMIT 1")).scalar_one()
+    assert run("settle", str(attempt), "0.01")[0] == 0
+    with engine(filled).connect() as connection:
+        query = text("SELECT latest_cost_usd FROM call_costs WHERE attempt_id = :id")
+        assert connection.execute(query, {"id": attempt}).scalar_one() == Decimal("0.01")
+    assert run("settle", "not-an-id-in-use", "0.01", expect_usage=True)[0] == 2
 
 
 # Backups

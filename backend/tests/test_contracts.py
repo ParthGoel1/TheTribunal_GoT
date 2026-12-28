@@ -231,6 +231,12 @@ def test_issues_never_repeat_model_text() -> None:
         assert attack not in repr(caught.value.issues) + str(caught.value)
 
 
+@pytest.mark.parametrize(("parse", "make", "path"), TEXT_FIELDS)
+def test_null_character_is_rejected(parse: Parser, make: Callable[[], Any], path: Any) -> None:
+    """PostgreSQL cannot store it, so accepting it would lose a paid reply."""
+    assert problems(parse, put(make(), path, "a\x00b")) == {(dotted(path), "invalid_character")}
+
+
 @pytest.mark.parametrize(("words", "accepted"), [(119, True), (120, True), (121, False)])
 def test_closing_word_limit(words: int, accepted: bool) -> None:
     raw = put(advocate(), ("closing",), " ".join(["word"] * words))

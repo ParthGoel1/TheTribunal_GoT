@@ -28,6 +28,9 @@ def count_words(text: str) -> int:
 
 
 def _require_words(text: str) -> str:
+    if "\x00" in text:
+        # PostgreSQL cannot store a null character.
+        raise PydanticCustomError("null_character", "Must not contain a null character")
     if count_words(text) == 0:
         raise PydanticCustomError("blank", "Must contain text")
     return text
@@ -162,6 +165,8 @@ def _issue(location: tuple[int | str, ...], kind: str, message: str = "") -> Iss
             return Issue(_path(location), "missing", "This field is required")
         case "blank":
             return Issue(_path(location), "blank", message)
+        case "null_character":
+            return Issue(_path(location), "invalid_character", message)
         case "closing_too_long":
             return Issue(_path(location), "too_long", message)
         case "literal_error":

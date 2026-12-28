@@ -5,7 +5,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.case_assets import ADVOCATE_SECTIONS, CHARGE_SHEET_SECTIONS, JUDGE_SECTIONS
+from app.case_assets import (
+    ADVOCATE_SECTIONS,
+    CHARGE_SHEET_SECTIONS,
+    GUIDE_SECTIONS,
+    JUDGE_SECTIONS,
+)
 from app.roles import ROLES
 
 
@@ -24,7 +29,12 @@ def synthetic_assets() -> dict[str, dict[str, Any]]:
         for heading in CHARGE_SHEET_SECTIONS
     ]
     assets = {
-        "guide": _asset("GUIDE", "Synthetic guide", [_section("Purpose", text="Testing")]),
+        "guide": _asset(
+            "GUIDE",
+            "Synthetic guide",
+            [_section("Purpose", text="Testing")]
+            + [_section(heading, items=[f"Synthetic {heading}"]) for heading in GUIDE_SECTIONS],
+        ),
         "charge_sheet": _asset("SHEET", "The missing kettle", sheet_sections),
         "sources": _asset("SOURCES", "Synthetic sources", [_section("Origin", text="Invented")]),
     }

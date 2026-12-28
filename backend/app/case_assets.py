@@ -18,6 +18,11 @@ CHARGE_SHEET_SECTIONS = (
     "Rules for using evidence",
     "Not allowed as evidence",
 )
+GUIDE_SECTIONS = (
+    "What counts as evidence",
+    "Required advocate output",
+    "Required judge output",
+)
 ADVOCATE_SECTIONS = (
     "Task",
     "Background",
@@ -107,6 +112,7 @@ def load_case(directory: Path, manifest_path: Path) -> Case:
         asset_id: _load_asset(directory, asset_id, manifest.assets[asset_id])
         for asset_id in ASSET_IDS
     }
+    _require_sections("guide", assets["guide"], GUIDE_SECTIONS)
     _require_sections("charge_sheet", assets["charge_sheet"], CHARGE_SHEET_SECTIONS)
     for role in ROLES:
         required = ADVOCATE_SECTIONS if role.kind == "advocate" else JUDGE_SECTIONS

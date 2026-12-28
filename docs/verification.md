@@ -1177,3 +1177,13 @@ Chrome at 1440, 1024 and 390 px, against a disposable copy of the database and w
 - **Not checked:** a real screen reader, Safari and Firefox, physical phones, and hosted use.
 - **Known limits:** a judgment saved in a second tab replaces the first without a warning. Unsaved input survives moving between pages but not closing the tab, which asks first. The API returns single judgments to the trial's owner while the last ones are still missing; only the interface holds them back.
 - **For the owner:** the visual result, DEC-63 to DEC-68, and an own judgment of the trials.
+
+## Turn 9 acceptance, merge and local migration (28 December 2026, recorded 20:25)
+
+- **Owner's acceptance (summary, written by the agent):** Turn 9 and DEC-63 to DEC-68 are accepted as proposed. The owner also decided the hosting (DEC-69).
+- **Merge:** [pull request 3](https://github.com/ParthGoel1/TheTribunal_GoT/pull/3) was merged as `ee02c3a`, with its six commits kept. Before that, its head was the reviewed `3a45e43`, `main` hadn't moved, and all three checks had passed. The merged files equal the reviewed ones.
+- **Backup:** with the app stopped, a new dump of the original database was stored in the private folder. Restored into a disposable database without network, all 11 tables had the same row counts and checksums. The Turn 8B backup still matches its own checksum.
+- **Migration:** `0008` was applied to the original database. Afterwards every table had the same row count and checksum as before, except the one that holds the version. Both official trials are complete, with 7 results each and 7 and 8 attempts, and load through the new code with their snapshots. There is no human judgment, and the budget is 0.
+- **Local app:** rebuilt and restarted on port 8000 with live inference disabled and no OpenRouter key in its environment. It reports that storage is ready, and refuses the case without sign-in.
+- **Public preview:** serves the new interface. Health answers, samples work, and there is no database or sign-in. Case and trials answer 401. The page and its files were compared with the private case text in sequences of eight words; the only match is the question that the README also shows.
+- **Not done:** paid calls, new infrastructure, Turn 10.

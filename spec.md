@@ -198,7 +198,7 @@ React + TypeScript (Vite suggested) -> FastAPI REST API -> PostgreSQL and OpenRo
 - Model client: OpenRouter adapter behind an injectable interface; tests use fakes. Support provider errors and usage/cost metadata explicitly.
 - Persistence: PostgreSQL, versioned migrations, transactional writes for state and accepted results. SQLAlchemy/Alembic or equivalent is an engineering implementation choice, not a new infrastructure requirement.
 - Worker: bounded asynchronous execution separate from long-lived HTTP responses; start with one managed worker/process unless a robust shared queue is justified.
-- Deploy one container that serves the built React frontend and FastAPI from a single HTTPS origin, with managed durable PostgreSQL (DEC-08). Research current hosting options and pricing before the owner selects a provider; record reason, constraints and live health check. The host must not suspend the in-process worker during a trial.
+- Deploy one container that serves the built React frontend and FastAPI from a single HTTPS origin, with managed durable PostgreSQL (DEC-08). Research current hosting options and pricing before the owner selects a provider; record reason, constraints and live health check. The host must not suspend the in-process worker during a trial. **Owner's decision of 28 December 2026 (DEC-69):** Render's free web service and free PostgreSQL are used, although they can sleep or restart. This limit must be documented, and an interrupted trial must be shown as such.
 
 ### Logical data model
 

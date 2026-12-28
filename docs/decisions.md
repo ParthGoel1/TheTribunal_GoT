@@ -14,7 +14,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-14 | Accepted with its turn | 24 December 2026 | Turn 1, continued: "foundations accepted". This decision is not named |
 | DEC-15, DEC-16 | Accepted with their turn | 24 December 2026, from the start of Turn 3 | Turn 2 accepted. These decisions are not named |
 | DEC-17 to DEC-19 | **Uncertain** | Between 24 and 28 December 2026 | The owner approved Turn 4 when asked to accept Turn 3. No separate answer on these decisions is recorded |
-| DEC-20 | Approved in part | 24 to 28 December 2026 | Early preview: the push was approved and the owner created the service. The final hosting plan is open |
+| DEC-20 | Approved in part | 24 to 28 December 2026 | Early preview: the push was approved and the owner created the service. DEC-69 settles the final hosting plan |
 | DEC-21 to DEC-23 | Approved | 28 December 2026 | Turn 4, by number |
 | DEC-24 to DEC-29 | Approved with clarifications | 28 December 2026 | Turn 5, by number. DEC-30 answers the question in DEC-24, and the global limit has been enforced since Turn 6 |
 | DEC-30 | Decided by the owner | 28 December 2026 | Turn 5 |
@@ -24,6 +24,8 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-48 to DEC-52 | Approved | 28 December 2026 | Turn 7.5, by number, unless the checkpoint found a material discrepancy. It found none |
 | DEC-53 to DEC-61 | Approved as revised, for offline behavior | 28 December 2026 | Acceptance of Turn 8A and Turn 8A.1, by number. The revised text of DEC-54 to DEC-56 and DEC-58 to DEC-61 is [below](#revisions-in-turn-8a1). Behavior with a real provider is unverified |
 | DEC-62 | Accepted. First approved subject to a check of the provider for `gpt-6-luna`, which was done | 28 December 2026 | Turn 8B: live tests with invented material, then one official-case trial of each version. Covers technical execution, not the quality of the arguments |
+| DEC-63 to DEC-68 | Approved as proposed | 28 December 2026 | Acceptance of Turn 9, by number |
+| DEC-69 | Decided by the owner | 28 December 2026 | Acceptance of Turn 9. Nothing has been created yet |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -94,9 +96,9 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-61 | Show reviewers the estimate, the maximum and why a trial is refused, but no budget amounts. Set limits only from the owner's terminal, with 5 paid trials per reviewer in 24 hours unless chosen otherwise. | Show the remaining budget; an admin page | Reviewers can judge the cost, and there is no page to attack. | FR-02, NFR-02, NFR-03 |
 | DEC-62 | Use the seven models, providers and settings in [live-run-plan.md](live-run-plan.md). Replace `gpt-5-mini` with `gpt-oss-120b` in Version 1 and for Judge A, and `gpt-4.1-mini` with `gpt-6-luna`. | Send `max_completion_tokens` and drop `minItems` for Azure; keep `gpt-4.1-mini` until 14 January 2027 | `gpt-5-mini` is left only at Azure, which lists neither `max_tokens` nor support for `minItems`. `gpt-4.1-mini` is about to be retired. Our safeguards stay as they are. | FR-02, FR-03, NFR-03, AC-02, AC-03 |
 
-## Proposed in Turn 9
+## Decisions of Turn 9
 
-**Proposed by the agent on 28 December 2026, for owner review.** The code already follows them.
+Proposed by the agent and approved by the owner on 28 December 2026.
 
 | ID | Choice | Alternatives | Reason | Affected |
 |---|---|---|---|---|
@@ -106,6 +108,12 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-66 | Three pages for reviewers: `/`, `/new-trial` and `/trials`. The illustrated opening is only for visitors. | Keep case and setup on one page | Each task gets its own address and starts at the top of the page. Extends DEC-46. | NFR-05 |
 | DEC-67 | Show times in the reader's own time zone, always with its name. Execution details also give UTC. | UTC everywhere | Easier to recognize, and still exact where records are compared. | NFR-05 |
 | DEC-68 | While a trial runs, show that a judge is done, but no verdict until all three are in. | Show each verdict as it arrives | The first verdict would weigh more only because its model was fast. The API still returns each saved result to the trial's owner. | FR-11, AC-10 |
+
+### Hosting, decided by the owner
+
+| ID | Choice | Alternatives | Reason | Affected |
+|---|---|---|---|---|
+| DEC-69 | Host the finished application on the existing Render web service on its free plan, with Render's free PostgreSQL. No paid hosting, subscriptions or purchases. Accept cold starts and document the limits. The case stays behind sign-in. | Render, paid, as `hosting.md` recommended; Railway Hobby | The owner's decision: no cost. **Known conflict:** section 9 of the specification says the host must not suspend the worker during a trial, and a free service can sleep or restart. Turn 10 must show what happens then and document it. | NFR-06, NFR-07, AC-20 |
 
 ## Revisions in Turn 8A.1
 
@@ -132,4 +140,4 @@ Lessons noted by the owner: atomic run claims, budget preflight, per-attempt cos
 
 ## Still open
 
-Hosting plan for the finished application; whether to send `zdr: true`; asset redistribution permission, including public display of the case text in the app.
+Whether to send `zdr: true`; asset redistribution permission, including public display of the case text in the app.

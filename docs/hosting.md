@@ -1,6 +1,6 @@
 # Hosting comparison
 
-Researched on 24 December 2026 from providers' own pages. Prices are US dollars before tax and can change. **On 28 December 2026 an early preview was verified on Render at https://tribunal-6rzy.onrender.com. The owner was advised to use the free plan. The hosting plan for the finished application is still undecided.**
+Researched on 24 December 2026 from providers' own pages. Prices are US dollars before tax and can change. **On 28 December 2026 an early preview was verified on Render at https://tribunal-6rzy.onrender.com. The owner was advised to use the free plan. The owner then chose the free plan for the finished application too, with free PostgreSQL and no purchases (DEC-69). The recommendation below is the agent's earlier advice and was not followed.** Nothing has been created yet.
 
 Needs: one always-on container (512 MB), managed PostgreSQL (1 GB), and a process that keeps running for minutes after the HTTP request that started a trial. The Turn 1 image used about 41 MB of memory when idle.
 
@@ -20,7 +20,14 @@ Needs: one always-on container (512 MB), managed PostgreSQL (1 GB), and a proces
 
 Free tiers are unsuitable for the submitted application because a sleeping or restarted container would interrupt a trial.
 
-## To confirm before purchase
+## What the free plan means for Turn 10
+
+- **Sleep:** the service stops after 15 minutes without incoming requests, and the first visit afterwards is slow. An open trial page keeps asking for progress; a closed one doesn't.
+- **Restarts:** a restart can interrupt a trial at any time. Such a trial is settled as interrupted and never repeated by itself.
+- **Database:** it expires 30 days after its creation and has no backups. Backups must be made by hand.
+- **To check first:** the current limits on Render's own pages. The table is from 24 December 2026.
+
+## To confirm before any purchase
 
 - Current prices at checkout, tax, and the closest region.
 - How long the application must stay online for assessment.

@@ -963,3 +963,20 @@ Render deployed the merge by itself: the model list changed from `synthetic-1` t
 - **Scope:** FR-02, FR-03, FR-08, FR-10, NFR-02, NFR-03, AC-02, AC-03, AC-11, AC-27. One call to `gpt-oss-120b`, then one to each other model, then if practical one whole trial with an invented case.
 - **Stop if:** the next reservation could pass $0.80, another model or provider answers, costs disagree with OpenRouter's records, a key or private file could be exposed, or billing behaves unexpectedly.
 - **Excluded:** the official case and all course material, other models, account settings, production infrastructure, evaluation tooling and Turn 9.
+
+### Offline preparation
+
+- **Provider for `gpt-6-luna`: OpenAI stays.** Both endpoints were compared on 28 December 2026 at 13:18 UTC. Parameters, limits, prices and canonical name are the same. Uptime over a day was 100% at Google Vertex and 71% at OpenAI, and 100% at both over the last half hour. But OpenRouter's list of endpoints without training or ordinary storage has this model at OpenAI and Azure, not at Vertex, and no documentation of our schema keywords for this model at Vertex was found. So Vertex isn't shown to be fully compatible, which the owner required for a change.
+- **Added:** `backend/app/live_models.json`, `backend/tools/probe_model.py` (one call, no repeat) and `backend/tools/invented_case.py`. In `pipeline.py`, `_call` became `call_model`, so that the tool shares it.
+- **Spending:** each probe is reserved in `docs/live-probes.jsonl` before it is sent. Probes, database trials and the next reservation together may not pass $0.80. A call of unknown cost keeps its reservation. The database's own budget doesn't know the probes, so it must be set to what they leave.
+
+| Check | Observed |
+|---|---|
+| RED | `test_probe_model.py` couldn't import the missing tool |
+| GREEN | 98 passed in the new tests and those of the switch and the pipeline |
+| Backend suite, in four parallel parts | 512, 492, 156 and 151 passed: 1,311 |
+| Ruff, frontend tests, container smoke test | Passed. The smoke test now expects a refusal without a database, because the model list exists |
+| Text shared by the probe prompts and the private files | At most five words in a row ("verdict justified or not justified", our own format) |
+| Whole trials of both versions with a stand-in provider, on a temporary database since removed | Ran to their end |
+
+- **Live state:** the database `tribunal-live-dev` is at `0007`, without a budget. OpenRouter accepted the key for a free request about its own limits: $0 used, but **a limit of $5 instead of $1**. Paid calls wait for the owner, because the approval names a $1 key.

@@ -29,7 +29,7 @@ Temperature stays 0.7, except for `gpt-6-luna`, which has no such setting. The t
 - **`openai/gpt-5-mini` is incompatible.** OpenAI [retired it on 11 December 2026](https://developers.openai.com/api/docs/deprecations); only Azure still serves it on OpenRouter.
   1. Azure lists `max_completion_tokens`, not `max_tokens`. Our registry marks such a model `incompatible`, and our request requires every parameter.
   2. Microsoft [lists `minItems` and `maxItems` as unsupported](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/structured-outputs) in structured outputs. Both our schemas use `minItems`.
-- **`openai/gpt-4.1-mini` works today but is retired on 14 January 2027.** Later trials and reruns would fail. OpenAI names `gpt-6-luna` as its successor. Its OpenAI endpoint was up only 71% of the preceding day, but 100% in the last half hour. Check again before the run.
+- **`openai/gpt-4.1-mini` works today but is retired on 14 January 2027.** Later trials and reruns would fail. OpenAI names `gpt-6-luna` as its successor. Its OpenAI endpoint was up only 71% of the preceding day, but 100% in the last half hour. Google Vertex was considered instead and not chosen ([evidence](verification.md#offline-preparation)).
 
 `gemini-3.1-flash-lite` is retired on 7 May 2027. `gemini-3-flash-preview` is a preview without an announced end, so it may change or disappear.
 

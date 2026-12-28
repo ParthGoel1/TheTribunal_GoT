@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Tribunal API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.16",
     "fastapi>=0.168.4",
+    "psycopg[binary]>=3.2",
+    "sqlalchemy>=2",
     "uvicorn>=0.58.0",
 ]
 
@@ -27,3 +30,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[tool.alembic]
+script_location = "%(here)s/app/migrations"
+file_template = "%%(rev)s_%%(slug)s"

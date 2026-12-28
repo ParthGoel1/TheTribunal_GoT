@@ -1,0 +1,103 @@
+"""A real, disposable PostgreSQL for persistence tests.
+
+Set TRIBUNAL_TEST_DATABASE_URL to use an existing server; otherwise a container is started and
+removed. Every test gets its own new database, and only databases created here are dropped.
+"""
+
+import os
+import subprocess
+import time
+import uuid
+from collections.abc import Iterator
+
+import pytest
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError
+
+from app.database import connect, upgrade
+
+IMAGE = "postgres:17-alpine"
+
+
+@pytest.fixture(scope="session")
+def postgres_server() -> Iterator[Engine]:
+    if url := os.environ.get("TRIBUNAL_TEST_DATABASE_URL"):
+        yield connect(url).execution_options(isolation_level="AUTOCOMMIT")
+        return
+    try:
+        container = _docker(
+            *("run", "--detach", "--rm", "--publish", "127.0.0.1::5432"),
+            *("--env", "POSTGRES_HOST_AUTH_METHOD=trust", "--tmpfs", "/var/lib/postgresql/data"),
+            *(IMAGE, "-c", "fsync=off"),
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        pytest.fail(f"Start Docker or set TRIBUNAL_TEST_DATABASE_URL to run these tests: {error}")
+    try:
+        address = _docker("port", container, "5432/tcp").splitlines()[0]
+        server = connect(f"postgresql://postgres@{address}/postgres")
+        _wait_until_ready(server)
+        yield server.execution_options(isolation_level="AUTOCOMMIT")
+        server.dispose()
+    finally:
+        _docker("stop", "--time", "1", container)
+
+
+@pytest.fixture(scope="session")
+def migrated_template(postgres_server: Engine) -> Iterator[str]:
+    with _new_database(postgres_server) as name:
+        engine = _open(postgres_server, name)
+        upgrade(engine)
+        engine.dispose()
+        yield name
+
+
+@pytest.fixture
+def empty_database(postgres_server: Engine) -> Iterator[Engine]:
+    with _new_database(postgres_server) as name:
+        engine = _open(postgres_server, name)
+        yield engine
+        engine.dispose()
+
+
+@pytest.fixture
+def database(postgres_server: Engine, migrated_template: str) -> Iterator[Engine]:
+    with _new_database(postgres_server, template=migrated_template) as name:
+        engine = _open(postgres_server, name)
+        yield engine
+        engine.dispose()
+
+
+class _new_database:
+    def __init__(self, server: Engine, template: str = "template1") -> None:
+        self.server, self.template = server, template
+        self.name = f"tribunal_test_{uuid.uuid4().hex}"
+
+    def __enter__(self) -> str:
+        with self.server.connect() as connection:
+            connection.execute(text(f"CREATE DATABASE {self.name} TEMPLATE {self.template}"))
+        return self.name
+
+    def __exit__(self, *_: object) -> None:
+        with self.server.connect() as connection:
+            connection.execute(text(f"DROP DATABASE {self.name} WITH (FORCE)"))
+
+
+def _open(server: Engine, name: str) -> Engine:
+    return connect(server.url.set(database=name).render_as_string(hide_password=False))
+
+
+def _wait_until_ready(server: Engine) -> None:
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            with server.connect():
+                return
+        except OperationalError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.1)
+
+
+def _docker(*arguments: str) -> str:
+    result = subprocess.run(["docker", *arguments], check=True, capture_output=True, text=True)
+    return result.stdout.strip()

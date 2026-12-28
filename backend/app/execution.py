@@ -15,7 +15,7 @@ from app.issues import Issue
 from app.journal import Attempt, DoubtCategory, FailureCategory, Reply, TrialStatus
 from app.pipeline import ModelClient, Settings, conduct_trial
 from app.snapshots import snapshot_trial
-from app.store import InvalidTransition, StorageUnavailable, TrialStore
+from app.store import InvalidTransition, StorageNotMigrated, StorageUnavailable, TrialStore
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,12 @@ class StoreJournal:
         return Attempt(attempt_id, role_id, number)
 
     async def received(self, attempt: Attempt, reply: Reply) -> None:
-        await self._save(self.store.record_reply, attempt.id, reply)
+        try:
+            await self._save(self.store.record_reply, attempt.id, reply)
+        except DBAPIError as error:
+            # PostgreSQL refused something about it for good. The text matters most, so keep that.
+            logger.error("Saving a reply without its details (%s)", type(error).__name__)
+            await self._save(self.store.record_reply, attempt.id, Reply(text=reply.text))
 
     async def succeeded(
         self, attempt: Attempt, reply: Reply, output: AdvocateResult | JudgeResult
@@ -71,11 +76,12 @@ class StoreJournal:
         return await self._save(self.store.recover_argument, self.trial_id, role_id)
 
     async def _save(self, operation: Callable[..., Any], *values: Any) -> Any:
+        """Repeat only what may work next time. A refusal by PostgreSQL is raised at once."""
         for delay in (*self.save_delays, None):
             try:
                 return await asyncio.to_thread(operation, *values)
-            except (StorageUnavailable, DBAPIError) as error:
-                if delay is None:
+            except StorageUnavailable as error:
+                if delay is None or isinstance(error, StorageNotMigrated):
                     raise
                 # The message can name the host or user, so record only the type.
                 logger.warning("Saving failed (%s); repeating the save", type(error).__name__)

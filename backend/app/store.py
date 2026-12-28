@@ -45,8 +45,9 @@ INTERRUPTED = "interrupted"
 QUEUE_GRACE = timedelta(minutes=1)
 # PostgreSQL text cannot hold these characters.
 UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
-# Nothing was saved, or it is unclear: lost connection, no resources, shutdown, deadlock.
-REPEATABLE_STATES = ("08", "40", "53", "57P")
+# Nothing was saved, or it is unclear: lost connection, deadlock, no resources, a lock or statement
+# that took too long, an idle transaction that was ended, shutdown, or a system error.
+REPEATABLE_STATES = ("08", "25P03", "40", "53", "55P03", "57014", "57P", "58")
 # A table or column is missing, so the migrations have not been applied.
 UNMIGRATED_STATES = {"42P01", "42703"}
 PARSERS = {
@@ -65,6 +66,10 @@ class StoreError(Exception):
 
 class StorageUnavailable(StoreError):
     """PostgreSQL could not be reached. A write in progress may or may not have been saved."""
+
+
+class StorageNotMigrated(StorageUnavailable):
+    """A table or column is missing. Repeating the same operation won't help."""
 
 
 class TrialNotFound(StoreError):
@@ -744,7 +749,7 @@ def _translate(error: DBAPIError) -> Exception:
     if lost or (state or "").startswith(REPEATABLE_STATES) or error.connection_invalidated:
         return StorageUnavailable("The database could not be reached")
     if state in UNMIGRATED_STATES:
-        return StorageUnavailable("The database is not migrated")
+        return StorageNotMigrated("The database is not migrated")
     return error
 
 

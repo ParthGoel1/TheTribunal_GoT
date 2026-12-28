@@ -4,10 +4,11 @@ The pipeline reports each step to a Journal and never decides how it is kept. Me
 serves samples and tests; execution.py has the one that saves to PostgreSQL.
 """
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
@@ -17,6 +18,8 @@ from app.contracts import AdvocateResult, JudgeResult
 from app.issues import Issue
 from app.model_config import Mode
 from app.roles import ROLES
+
+logger = logging.getLogger(__name__)
 
 TrialStatus = Literal[
     "queued",
@@ -33,17 +36,74 @@ FailureCategory = Literal["model_error", "invalid_output"]
 DoubtCategory = Literal["timeout", "outcome_unknown", "internal_error", "interrupted"]
 
 
-@dataclass(frozen=True)
-class Reply:
-    """What a provider returned. Missing details stay None; they are never assumed to be zero."""
+# The largest values the database columns hold.
+MAX_COUNT = 2**31 - 1
+MAX_COST_USD = Decimal("999999")
+COST_STEP = Decimal("0.00000001")
+MAX_NAME_LENGTH = 500
 
-    text: str
+
+@dataclass(frozen=True, kw_only=True)
+class CallDetails:
+    """What a provider says about a call. Anything missing or unusable is None, never zero.
+
+    Values are cleaned here, before anything is saved, so that odd details can't cost a reply.
+    """
+
     returned_model: str | None = None
     provider_request_id: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
     actual_cost_usd: Decimal | None = None
     latency_ms: int | None = None
+
+    def __post_init__(self) -> None:
+        ignored = []
+        for names, clean in (
+            (("returned_model", "provider_request_id"), _name),
+            (("input_tokens", "output_tokens", "latency_ms"), _whole_number),
+            (("actual_cost_usd",), _cost),
+        ):
+            for name in names:
+                value = getattr(self, name)
+                usable = None if value is None else clean(value)
+                if value is not None and usable is None:
+                    ignored.append(name)
+                object.__setattr__(self, name, usable)
+        if ignored:
+            # The values come from outside, so record only which ones were unusable.
+            logger.warning("Unusable call details are treated as unknown: %s", ", ".join(ignored))
+
+
+@dataclass(frozen=True, kw_only=True)
+class Reply(CallDetails):
+    """What a provider returned: the exact text, and whatever else is known about the call."""
+
+    text: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.text, str):
+            raise TypeError("A reply needs its text")
+        super().__post_init__()
+
+
+def _name(value: object) -> str | None:
+    usable = isinstance(value, str) and value.strip() and len(value) <= MAX_NAME_LENGTH
+    return value if usable else None
+
+
+def _whole_number(value: object) -> int | None:
+    return value if type(value) is int and 0 <= value <= MAX_COUNT else None
+
+
+def _cost(value: object) -> Decimal | None:
+    """Rounded up to the precision that is stored, so that a tiny cost never becomes zero."""
+    if type(value) not in {int, float, Decimal}:
+        return None
+    cost = Decimal(repr(value) if isinstance(value, float) else value)
+    if not cost.is_finite() or not 0 <= cost <= MAX_COST_USD:
+        return None
+    return abs(cost).quantize(COST_STEP, rounding=ROUND_CEILING)
 
 
 @dataclass(frozen=True)

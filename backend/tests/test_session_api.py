@@ -220,6 +220,16 @@ def test_own_pages_are_accepted(client) -> None:
     assert client.delete("/api/session", headers=headers).status_code == 204
 
 
+@pytest.mark.parametrize(("host", "status"), [("localhost:5173", 401), ("127.0.0.1:8000", 403)])
+def test_sign_in_through_the_development_server_needs_the_browsers_host(
+    client, host, status
+) -> None:
+    """dev-proxy.test.js checks that the proxy passes the browser's Host on. This is why."""
+    headers = {"Host": host, "Origin": "http://localhost:5173", "Sec-Fetch-Site": "same-origin"}
+    response = client.post("/api/session", json={"code": "wrong"}, headers=headers)
+    assert response.status_code == status
+
+
 # Without usable storage
 
 

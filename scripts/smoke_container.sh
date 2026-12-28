@@ -121,6 +121,17 @@ outcome() {
   docker exec "$network-db" psql --username postgres --tuples-only --no-align --command \
     "SELECT trials.status, trials.error_category, model_calls.status FROM trials JOIN model_calls ON trial_id = trials.id"
 }
+sleep 2
+[[ "$(outcome)" == 'running_advocates||pending' ]] ||
+  { echo "FAIL a call that may still be answered was settled: $(outcome)" >&2; exit 1; }
+# Waiting takes minutes, so move the trial into the past. Only a superuser can do this.
+docker exec "$network-db" psql --quiet --username postgres --command \
+  "SET session_replication_role = replica;
+   UPDATE trials SET created_at = created_at - interval '1 hour', started_at = started_at - interval '1 hour';
+   UPDATE model_calls SET created_at = created_at - interval '1 hour'"
+docker restart --time 1 "$network-app" >/dev/null
+base="http://$(docker port "$network-app" 8000/tcp | head -1)"
+wait_for curl -fsS -m 2 "$base/api/health"
 settled() { [[ "$(outcome)" == 'failed|interrupted|uncertain' ]]; }
 wait_for settled
 echo "ok   interrupted trial settled after a restart: $(outcome)"

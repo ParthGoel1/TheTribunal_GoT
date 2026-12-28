@@ -929,3 +929,10 @@ Render deployed the merge by itself: the model list changed from `synthetic-1` t
 | Live inference | Off: only synthetic models are listed, and there is no database, without which live mode can't start. Render's own settings were not opened |
 
 - **Not checked:** sign-in and saved trials on the preview, because it has no database.
+
+## Turn 8B, preparation: model eligibility and live-run plan (28 December 2026, started 18:40)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `24a84db` on `main`, before any calculation or other change.
+- **Task (summary of the owner's request):** check seven proposed models against OpenRouter's public metadata and documentation, propose replacements where needed, calculate reservations and expected costs offline with the real case sizes, and prepare key setup, an isolated development database and a minimal live test plan. Then report and stop.
+- **Scope:** FR-02, FR-03, FR-10, NFR-02, NFR-03, AC-03, AC-27. Research and offline calculation only.
+- **Excluded:** paid inference, any API key, sending course material anywhere, switching live inference on, `live_models.json`, purchases, infrastructure, evaluation tooling and another audit.

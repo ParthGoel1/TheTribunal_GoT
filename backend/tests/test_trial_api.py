@@ -451,7 +451,7 @@ def test_storage_failure_is_reported_and_the_trial_is_settled_later(
         with store.engine.begin() as connection:
             connection.exec_driver_sql("ALTER TABLE gone RENAME TO model_calls")
         result = finish(client, trial)
-    assert (result["status"], result["error_category"]) == ("failed", "interrupted")
+    assert (result["status"], result["error_category"]) == ("failed", "storage_failed")
     assert [role["status"] for role in result["roles"][:4]] == ["uncertain"] * 4
     assert result["duration_ms"] is None
     assert len(site.model.requests) == 4, "the judges were never asked"

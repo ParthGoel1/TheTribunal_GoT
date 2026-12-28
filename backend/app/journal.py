@@ -34,7 +34,25 @@ TrialStatus = Literal[
 ]
 RoleStatus = Literal["pending", "running", "succeeded", "recovered", "failed", "uncertain"]
 # These calls certainly gave no usable result.
-FailureCategory = Literal["model_error", "invalid_output"]
+FailureCategory = Literal[
+    # The reply itself.
+    "invalid_json",
+    "invalid_output",
+    "truncated",
+    "content_refused",
+    # Not what was approved.
+    "wrong_model",
+    "wrong_provider",
+    # Often passes, so one retry can help.
+    "rate_limited",
+    "provider_unavailable",
+    # Needs the owner.
+    "authentication_failed",
+    "insufficient_credits",
+    "request_rejected",
+    # Anything else, for example an answer in an unknown form.
+    "model_error",
+]
 # These calls may have been answered and billed.
 DoubtCategory = Literal["timeout", "outcome_unknown", "internal_error", "interrupted"]
 

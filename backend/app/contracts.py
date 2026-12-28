@@ -98,6 +98,12 @@ class OutputInvalid(Exception):
         super().__init__(f"Output does not meet its contract ({len(issues)} issues)")
         self.issues = issues
 
+    @property
+    def category(self) -> Literal["invalid_json", "invalid_output"]:
+        """Whether it is JSON at all, or JSON that breaks the contract."""
+        broken = any(issue.code == "invalid_json" for issue in self.issues)
+        return "invalid_json" if broken else "invalid_output"
+
 
 def parse_advocate_result(raw: str) -> AdvocateResult:
     return _parse(AdvocateResult, raw)

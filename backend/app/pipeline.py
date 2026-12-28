@@ -7,8 +7,10 @@ because it may have been answered and billed.
 
 import asyncio
 import logging
+import random
 from collections.abc import Callable, Collection, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from time import monotonic
 from typing import Annotated, Any, Protocol
 
 from pydantic import Field
@@ -23,7 +25,9 @@ from app.contracts import (
 )
 from app.issues import Issue
 from app.journal import (
+    CallDetails,
     DoubtCategory,
+    FailureCategory,
     Frozen,
     Journal,
     MemoryJournal,
@@ -45,10 +49,17 @@ from app.roles import Role
 
 logger = logging.getLogger(__name__)
 
+# The finish reason of a reply that reached its output limit.
+TRUNCATED = "length"
+
 OUTPUT_SCHEMAS = {
     "advocate": AdvocateResult.model_json_schema(),
     "judge": JudgeResult.model_json_schema(),
 }
+
+
+# Spreads retries, so that roles refused together don't all come back at the same moment.
+MAX_JITTER_SECONDS = 5
 
 
 class Settings(Frozen):
@@ -59,9 +70,23 @@ class Settings(Frozen):
 
     temperature: Annotated[float, Field(ge=0, le=2)] = 0.7
     max_output_tokens: Annotated[int, Field(gt=0)] = DEFAULT_OUTPUT_TOKENS
+    # One call. Provisional until real models have been measured.
     timeout_seconds: Annotated[float, Field(gt=0)] = 90
     concurrency: Annotated[int, Field(ge=1)] = 4
-    retry_delay_seconds: Annotated[float, Field(ge=0)] = 1
+    # Before the one retry, if the provider doesn't say how long to wait.
+    retry_delay_seconds: Annotated[float, Field(ge=0)] = 2
+    rate_limit_delay_seconds: Annotated[float, Field(ge=0)] = 15
+    # A longer requested wait ends the role instead.
+    max_retry_after_seconds: Annotated[float, Field(ge=0)] = 60
+    # The whole trial. Two stages of two calls and one wait take at most 490 seconds; the rest is
+    # for saving. No call is sent that could still be running at the deadline.
+    deadline_seconds: Annotated[float, Field(gt=0)] = 540
+
+    @property
+    def longest_wait_seconds(self) -> float:
+        """The longest time in which a healthy trial may have no call in progress."""
+        delays = (self.retry_delay_seconds, self.rate_limit_delay_seconds)
+        return max(*delays, self.max_retry_after_seconds) + MAX_JITTER_SECONDS
 
 
 @dataclass(frozen=True)
@@ -76,11 +101,25 @@ class ModelRequest:
 
 
 class ModelError(Exception):
-    """The call certainly produced no reply: it was refused, or it was never sent."""
+    """The call certainly gave no usable reply: it was refused, never sent, or ended in an error.
 
-    def __init__(self, message: str = "", *, retryable: bool = True) -> None:
+    It can still have cost something, so `details` holds whatever the provider said about it.
+    """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        retryable: bool = True,
+        category: FailureCategory = "model_error",
+        retry_after: float | None = None,
+        details: CallDetails | None = None,
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.category = category
+        self.retry_after = retry_after
+        self.details = details
 
 
 class OutcomeUnknown(Exception):
@@ -142,6 +181,7 @@ async def _run_stages(
     journal: Journal,
 ) -> None:
     limit = asyncio.Semaphore(settings.concurrency)
+    clock = _Clock(settings)
 
     def play[T: AdvocateResult | JudgeResult](
         role: Role, prompt: Prompt, parse: Callable[[str], T]
@@ -153,7 +193,7 @@ async def _run_stages(
             output_schema=OUTPUT_SCHEMAS[role.kind],
             settings=settings,
         )
-        return _play_role(request, parse, client, journal, limit)
+        return _play_role(request, parse, client, journal, limit, clock)
 
     async def advocate(role: Role) -> tuple[AdvocateResult | None, bool]:
         """Return the argument, and whether it was reused."""
@@ -197,15 +237,18 @@ async def _play_role[T: AdvocateResult | JudgeResult](
     client: ModelClient,
     journal: Journal,
     limit: asyncio.Semaphore,
+    clock: "_Clock",
 ) -> T | None:
     """Ask one role, with at most one retry. Returns None if there is no valid result."""
     original = request.prompt
     while True:
         async with limit:
+            if not clock.allows_call():
+                raise TrialStopped("deadline_passed")
             attempt = await journal.begin(request)
             reply = await _call(request, client)
             if isinstance(reply, ModelError):
-                await journal.failed(attempt, "model_error")
+                await journal.failed(attempt, reply.category, (), reply.details)
                 if not reply.retryable:
                     return None
             elif isinstance(reply, str):
@@ -217,15 +260,51 @@ async def _play_role[T: AdvocateResult | JudgeResult](
                 try:
                     output = parse(reply.text)
                 except OutputInvalid as error:
-                    await journal.failed(attempt, "invalid_output", error.issues, reply)
+                    if reply.finish_reason == TRUNCATED:
+                        # The same limit would cut it off again.
+                        await journal.failed(attempt, "truncated", error.issues, reply)
+                        return None
+                    await journal.failed(attempt, error.category, error.issues, reply)
                     request = replace(request, prompt=retry_prompt(original, error.issues))
                 else:
                     await journal.succeeded(attempt, reply, output)
                     return output
         if attempt.number >= MAX_ATTEMPTS:
             return None
-        if isinstance(reply, ModelError):
-            await asyncio.sleep(request.settings.retry_delay_seconds)
+        wait = _wait_before_retry(reply, request.settings) if isinstance(reply, ModelError) else 0
+        if wait is None or not clock.allows_call(wait):
+            return None
+        if wait:
+            await _pause(wait)
+
+
+class _Clock:
+    """The deadline of one trial, counted from when it starts to run."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.call_seconds = settings.timeout_seconds
+        self.ends = monotonic() + settings.deadline_seconds
+
+    def allows_call(self, wait: float = 0) -> bool:
+        """Whether a call sent after this wait must be over by the deadline."""
+        return monotonic() + wait + self.call_seconds <= self.ends
+
+
+def _wait_before_retry(error: ModelError, settings: Settings) -> float | None:
+    """None if the provider asks for more patience than a trial has."""
+    if error.retry_after is not None:
+        delay = error.retry_after
+        if delay > settings.max_retry_after_seconds:
+            return None
+    elif error.category == "rate_limited":
+        delay = settings.rate_limit_delay_seconds
+    else:
+        delay = settings.retry_delay_seconds
+    return delay + random.uniform(0, min(delay, MAX_JITTER_SECONDS))
+
+
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
 
 
 async def _call(request: ModelRequest, client: ModelClient) -> Reply | ModelError | DoubtCategory:

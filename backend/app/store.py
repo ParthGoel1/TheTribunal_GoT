@@ -35,18 +35,20 @@ from app.costs import trial_cost
 from app.issues import Issue
 from app.journal import NAMES, CallDetails, RecoverySource, Reply, RoleStatus, TrialStatus
 from app.model_config import Allowlist, Mode, RegisteredModel, configuration_issues
-from app.pipeline import ConfigurationInvalid, Settings
+from app.pipeline import TRUNCATED, ConfigurationInvalid, Settings
 from app.prompts import MAX_ATTEMPTS
 from app.roles import ROLES
 from app.snapshots import Snapshot, snapshot_trial
 
 ACTIVE = "('queued', 'running_advocates', 'running_judges')"
 INTERRUPTED = "interrupted"
+# The runner had to give up because it couldn't save. Its calls had all returned.
+STORAGE_FAILED = "storage_failed"
 # A new trial waits briefly before its runner claims it, so don't mistake that for an interruption.
 QUEUE_GRACE = timedelta(minutes=1)
 # How long a healthy runner may take to save a step, with repeats (execution.SAVE_SECONDS). A trial
-# without a claim is left alone for this long after its last step, and for its call timeout as well
-# while a call has no result.
+# without a claim is left alone for this long after its last step, plus the longest wait for a retry
+# or, while a call has no result, plus its call timeout.
 SETTLE_MARGIN = timedelta(minutes=1)
 # PostgreSQL text cannot hold these characters.
 UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
@@ -835,7 +837,7 @@ class TrialStore:
                 "  FROM role_executions WHERE trial_id = :id) ending"
                 f" WHERE id = :id AND trials.status IN {ACTIVE} RETURNING trials.status",
                 id=trial_id,
-                reason=INTERRUPTED,
+                reason=STORAGE_FAILED if trial_id in self._calls_over else INTERRUPTED,
             ).scalar_one_or_none()
 
     def _transaction(self) -> AbstractContextManager[Connection]:
@@ -860,7 +862,7 @@ def _duration(trial: TrialRecord | TrialSummary) -> timedelta | None:
     None for an interrupted trial: finished_at is then when the interruption was found."""
     if trial.started_at is None or trial.finished_at is None:
         return None
-    if trial.error_category == INTERRUPTED:
+    if trial.error_category in {INTERRUPTED, STORAGE_FAILED}:
         return None
     return trial.finished_at - trial.started_at
 
@@ -919,11 +921,12 @@ def _may_be_running(connection: Connection, trial_id: UUID) -> bool:
     ).first()
     if trial is None:
         return False
-    if trial.now < trial.last_step + SETTLE_MARGIN:
+    settings = Settings.model_validate(json.loads(bytes(trial.content))["settings"])
+    quiet = timedelta(seconds=settings.longest_wait_seconds)  # Every role may wait for a retry.
+    if trial.now < trial.last_step + quiet + SETTLE_MARGIN:
         return True
     if trial.last_open_call is None:
         return False
-    settings = Settings.model_validate(json.loads(bytes(trial.content))["settings"])
     longest_call = timedelta(seconds=settings.timeout_seconds)
     return trial.now < trial.last_open_call + longest_call + SETTLE_MARGIN
 
@@ -1042,7 +1045,8 @@ def _settle_saved_reply(connection: Connection, attempt: Row[Any]) -> None:
     try:
         output = PARSERS[attempt.role_id](_original_text(attempt) or "")
     except OutputInvalid as error:
-        _reject(connection, attempt, "invalid_output", error.issues)
+        cut_off = attempt.finish_reason == TRUNCATED
+        _reject(connection, attempt, "truncated" if cut_off else error.category, error.issues)
     else:
         _accept(connection, attempt, output)
 

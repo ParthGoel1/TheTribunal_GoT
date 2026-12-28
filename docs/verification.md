@@ -353,4 +353,12 @@ Permissive placeholders were used again, so failures came from missing behavior.
 - **Pending:** screen-reader and reduced-motion verification.
 
 - **Not done:** no push, deployment, purchase, live inference, database or Turn 5 work.
-- **Review status:** awaiting owner review.
+- **Later push and deployment:** the owner approved the push, and `main` moved from `ba704d8` to `cc2c419`. The live preview served the new version within about 40 seconds. Checked there on 28 December 2026: health 200; case 503, as intended; one-model sample completed; in a browser, a seven-model sample showed seven cards tagged **Sample** with **Start trial** disabled. The heading-size change was also viewed there.
+- **Review status:** accepted by the owner, including DEC-21 to DEC-23, together with approval to start Turn 5 locally.
+
+## Turn 5: PostgreSQL persistence (28 December 2026, started 09:31)
+
+- **Scope:** FR-04, FR-08 (part), FR-09, FR-10 (part), FR-18, FR-19 (part); AC-05 (storage part), AC-11 (storage part), AC-22, AC-24 (part).
+- **Pre-run commit:** the commit that adds this entry, made on top of `cc2c419` before any Turn 5 code.
+- **Task summary:** store trials, role executions and individual model call attempts in PostgreSQL; add persistent reviewer identities independent of sessions; keep immutable snapshots; block overlapping trials per reviewer in the database; use Alembic migrations; test against a real isolated PostgreSQL; keep samples and the live preview working without a database.
+- **Excluded by the owner:** live OpenRouter calls, paid hosting or databases, deploying private course material, pushing implementation commits before review, and Turn 6 (retry policy, reconciliation, crash recovery). Full sign-in stays in Turn 7.

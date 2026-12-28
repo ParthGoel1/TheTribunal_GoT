@@ -83,7 +83,8 @@ class History:
             )
             records.run(
                 "UPDATE role_executions SET status = :s, finished_at = now(),"
-                " error_category = CASE WHEN :s = 'failed' THEN 'timeout' END WHERE trial_id = :t AND role_id = :r",
+                " error_category = CASE WHEN :s = 'failed' THEN 'timeout' END"
+                " WHERE trial_id = :t AND role_id = :r",
                 s=status,
                 t=trial,
                 r=role,

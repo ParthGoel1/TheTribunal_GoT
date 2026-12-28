@@ -1,8 +1,10 @@
-"""What model calls are expected to cost, and the most they can cost.
+"""What model calls are expected to cost, and how much to reserve for them.
 
-The estimate is a rough guide for people. The maximum decides whether a call may be sent, so it
-rests on limits rather than guesses: a token covers at least one byte of text, and a provider stops
-writing at the requested limit, give or take a few tokens. Amounts are exact decimals, rounded up.
+The estimate is a rough guide for people. The reservation, called `maximum` in the code and the API,
+decides whether a call may be sent. It is cautious, but it is no guarantee: it assumes that a token
+covers at least one byte of text, that a provider adds little around the messages, stops writing
+near the requested limit and charges the listed prices. docs/inference.md lists the assumptions.
+Amounts are exact decimals, rounded up.
 """
 
 import json
@@ -35,6 +37,7 @@ ARGUMENT_FRAME_BYTES = 1000
 @dataclass(frozen=True)
 class CostRange:
     estimated: Decimal
+    # What is reserved. A provider could still charge more (see above).
     maximum: Decimal
 
 
@@ -75,7 +78,8 @@ def trial_cost(
     """The cost of a trial before any argument exists.
 
     Estimated: every role answers at once. Maximum: every role needs its retry. A judge's prompt
-    can turn out longer than foreseen here, so each attempt is also checked with its real prompt.
+    can turn out longer than foreseen here, for example if an argument is full of symbols that are
+    escaped. So each attempt is calculated and checked again with its real prompt.
     """
     usable = {model.id: model for model in models if model.problem is None}
     if missing := [role for role in ROLES if assignments.get(role.id) not in usable]:

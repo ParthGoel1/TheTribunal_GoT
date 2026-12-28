@@ -61,6 +61,7 @@ class Estimate(BaseModel):
 
     synthetic: bool
     estimated_usd: Decimal
+    # What would be reserved: a cautious calculation, but no guaranteed limit on the real cost.
     maximum_usd: Decimal
     # Why it would be refused now. Starting the trial decides for certain.
     refusal: Literal["budget_refused", "trial_limit_reached"] | None
@@ -71,13 +72,15 @@ class CostView(BaseModel):
 
     known_usd: Decimal
     complete: bool
-    # Calculated before the start. None for trials from before costs were calculated.
+    # Calculated before the start, and none of the real cost. `maximum_usd` is what was reserved,
+    # and the real cost could be higher. None for trials from before costs were calculated.
     estimated_usd: Decimal | None
     maximum_usd: Decimal | None
 
 
 class CallCostView(BaseModel):
-    # None if the provider didn't say. It is never assumed to be zero.
+    # None if the provider didn't say. It is never assumed to be zero. A call that was certainly
+    # never sent cost nothing. While it is None, the reservation `maximum_usd` counts instead.
     usd: Decimal | None
     status: Literal["reported", "corrected", "not_sent", "unknown"]
     estimated_usd: Decimal | None

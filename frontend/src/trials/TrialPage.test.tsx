@@ -123,16 +123,18 @@ test("shows what a paid call used, and what it cost", async () => {
   expect(details).toHaveTextContent("ProviderTest Provider");
   expect(details).toHaveTextContent("1,200 read, 300 written (120 of them for reasoning)");
   expect(details).toHaveTextContent("Actual cost$0.002, as the provider reported it");
-  expect(details).toHaveTextContent("Estimated before the call$0.0021, at most $0.0052");
+  expect(details).toHaveTextContent("Estimated before the call$0.0021, with $0.0052 reserved");
   expect(details).toHaveTextContent("gen-1");
-  expect(facts()).toHaveTextContent("Estimated before the start$0.0214, at most $0.1567");
+  expect(facts()).toHaveTextContent("Estimated before the start$0.0214, with $0.1567 reserved");
 });
 
 test("an unknown cost is neither zero nor an estimate", async () => {
   const cost = { ...call.cost, usd: null, status: "unknown" };
   const changes = { cost, provider_name: null, input_tokens: null, output_tokens: null };
   const details = await openCall({ ...changes, reasoning_tokens: null, finish_reason: null });
-  expect(details).toHaveTextContent("Actual costUnknown. It counts as $0.0052 until it is known");
+  expect(details).toHaveTextContent(
+    "Actual costUnknown. The $0.0052 reserved for it counts until it is known",
+  );
   expect(details).toHaveTextContent("ProviderUnknown");
   expect(details).toHaveTextContent("TokensUnknown");
 });

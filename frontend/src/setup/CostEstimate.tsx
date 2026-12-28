@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { ApiError, isSignedOut } from "../api";
-import { formatAtMost, formatRoughly } from "../format";
+import { formatReserved, formatRoughly } from "../format";
 import { SessionEnd } from "../session/session";
 import { refusal } from "../trials/refusal";
 import { StatusMessage } from "../ui/StatusMessage";
@@ -51,14 +51,14 @@ export function CostEstimate({ mode, assignments, complete }: CostEstimateProps)
               <dd>{formatRoughly(estimate.estimated_usd)}</dd>
             </div>
             <div>
-              <dt>Maximum estimated cost</dt>
-              <dd>{formatAtMost(estimate.maximum_usd)}</dd>
+              <dt>Reserved from the budget</dt>
+              <dd>{formatReserved(estimate.maximum_usd)}</dd>
             </div>
           </dl>
           <p>
             {estimate.synthetic
               ? "These amounts use invented prices, to show how costs will appear. A simulated trial costs nothing."
-              : "The maximum counts every role twice, at full length. A trial can’t start unless the budget covers it."}
+              : "The reserved amount is a cautious calculation with two full-length attempts for every role. A trial can’t start unless the budget covers it. The provider sets the real cost, which could be higher."}
           </p>
           {estimate.refusal && (
             <StatusMessage kind="error">{refusal(estimate.refusal)}</StatusMessage>

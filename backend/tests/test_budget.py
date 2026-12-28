@@ -4,6 +4,7 @@ Real PostgreSQL. The models are invented and nothing here can reach a provider.
 """
 
 import asyncio
+import json
 from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -18,7 +19,7 @@ from app.journal import CallDetails
 from app.pipeline import Reply, Settings
 from app.store import BudgetRefused, PaidTrialActive, TrialEnded, TrialStore
 from tests.clients import url
-from tests.test_pipeline import ADVOCATES, QUICK, RecordingClient, malformed
+from tests.test_pipeline import ADVOCATES, QUICK, RecordingClient, malformed, valid_reply
 from tests.test_schema import IMMUTABLE, Records, rejected
 from tests.test_store import count, execute, reply, simultaneously
 from tests.test_store_recovery import PAID_SETUP, age
@@ -72,7 +73,7 @@ def test_nothing_paid_starts_without_a_budget(store, reviewer, start) -> None:
     start(reviewer)  # A simulated trial needs none.
 
 
-def test_a_trial_must_fit_with_its_worst_case(store, reviewer, start, most) -> None:
+def test_a_trial_must_fit_with_its_whole_reservation(store, reviewer, start, most) -> None:
     set_budget(store.engine, most - D("0.00000001"), 5, "One step too small")
     with refused("budget_exceeded"):
         start(reviewer, **PAID_SETUP)
@@ -300,6 +301,28 @@ def test_a_budget_that_runs_out_midway_keeps_the_answers(store, reviewer, start,
     record = store.get_trial(trial, reviewer)
     assert record.error_category == "budget_refused"
     assert [role.status for role in record.roles[:4]] == ["failed", *["succeeded"] * 3]
+
+
+def test_a_judges_prompt_that_outgrows_the_calculation_is_refused_before_it_is_sent(
+    store, reviewer, start, case, most
+) -> None:
+    """R8A-06: the reservation is a calculation. Text that is escaped for the judges can outgrow it,
+    so every attempt is calculated again with its real prompt."""
+    set_budget(store.engine, D("3"), 5, "Test")
+    trial = start(reviewer, **PAID_SETUP, settings=QUICK)
+
+    async def symbols() -> str:
+        argument = json.loads(valid_reply("jon_snow"))
+        argument["doubt"] = "x" + "<" * 8000  # What fits in 2,000 tokens of four bytes.
+        return json.dumps(argument)
+
+    client = RecordingClient(**{role: symbols for role in ADVOCATES})  # Nobody reports a cost.
+    assert asyncio.run(run_stored_trial(store, trial, case, client)) == "failed"
+    record = store.get_trial(trial, reviewer)
+    assert record.error_category == "budget_refused"
+    attempts = [a for role in record.roles for a in role.attempts]
+    assert len(attempts) == len(client.requests) < 7
+    assert sum(a.reserved_cost_usd for a in attempts) <= record.reserved_cost_usd == most
 
 
 # Asking beforehand

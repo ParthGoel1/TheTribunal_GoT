@@ -243,7 +243,7 @@ class TrialRecord:
     started_at: datetime | None
     finished_at: datetime | None
     published_at: datetime | None
-    # None for a simulated trial. The reservation is the most that the trial could cost.
+    # None for a simulated trial. The reservation is a cautious calculation, not a guarantee.
     estimated_cost_usd: Decimal | None
     reserved_cost_usd: Decimal | None
     roles: tuple[RoleRecord, ...]
@@ -348,7 +348,7 @@ class TrialStore:
         A repeat with the same request_id returns the first trial, whatever else it asks for.
 
         Raises ActiveTrialExists, PaidTrialActive if another reviewer's paid trial is running, or
-        BudgetRefused if the budget doesn't cover the most that a paid trial can cost.
+        BudgetRefused if the budget doesn't cover the whole reservation of a paid trial.
         """
         if issues := configuration_issues(mode, assignments, allowlist.approved):
             raise ConfigurationInvalid(issues)

@@ -191,7 +191,9 @@ test("shows the estimate and the maximum of a paid trial", async () => {
   await open([], "signed_in", live, async () => json({ ...roughly, synthetic: false }));
   const cost = await screen.findByRole("region", { name: "Cost of this trial" });
   await vi.waitFor(() => expect(cost).toHaveTextContent("Estimated cost$0.0214"));
-  expect(cost).toHaveTextContent("Maximum estimated cost$0.1568");
+  expect(cost).toHaveTextContent("Reserved from the budget$0.1568");
+  expect(cost).toHaveTextContent(/The provider sets the real cost, which could be higher/);
+  expect(cost).not.toHaveTextContent(/maximum|at most|guarantee/i);
   expect(cost).not.toHaveTextContent(/invented/);
 });
 

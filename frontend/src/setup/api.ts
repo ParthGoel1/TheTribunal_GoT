@@ -20,6 +20,7 @@ export type Estimate = {
   /** True if the prices are invented, so nothing real can be concluded from the amounts. */
   synthetic: boolean;
   estimated_usd: string;
+  /** What is reserved: a cautious calculation, but no guaranteed limit on the real cost. */
   maximum_usd: string;
   refusal: string | null;
 };

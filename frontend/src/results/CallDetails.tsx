@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formatAtMost, formatDuration, formatRoughly, formatUsd } from "../format";
+import { formatDuration, formatReserved, formatRoughly, formatUsd } from "../format";
 import type { Attempt, CallCost } from "./trial";
 
 type PaidAttempt = Attempt & { cost: CallCost };
@@ -43,7 +43,7 @@ function Item({ name, children }: { name: string; children: ReactNode }) {
 function actualCost({ usd, status, maximum_usd }: CallCost): string {
   if (usd === null) {
     if (maximum_usd === null) return "Unknown";
-    return `Unknown. It counts as ${formatAtMost(maximum_usd)} until it is known.`;
+    return `Unknown. The ${formatReserved(maximum_usd)} reserved for it counts until it is known.`;
   }
   if (status === "not_sent") return "Nothing, because it was never sent";
   const origin = status === "corrected" ? "corrected later" : "as the provider reported it";
@@ -52,7 +52,7 @@ function actualCost({ usd, status, maximum_usd }: CallCost): string {
 
 export function foreseen(cost: { estimated_usd: string | null; maximum_usd: string | null }) {
   if (cost.estimated_usd === null || cost.maximum_usd === null) return "Not calculated";
-  return `${formatRoughly(cost.estimated_usd)}, at most ${formatAtMost(cost.maximum_usd)}`;
+  return `${formatRoughly(cost.estimated_usd)}, with ${formatReserved(cost.maximum_usd)} reserved`;
 }
 
 const number = new Intl.NumberFormat("en-US");

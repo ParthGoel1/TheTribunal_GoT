@@ -25,7 +25,8 @@ export function formatUsd(amount: string): string {
 
 /** For amounts calculated beforehand, where more digits would promise too much. */
 export const formatRoughly = (amount: string) => formatUsd(Number(amount).toFixed(4));
-export const formatAtMost = (amount: string) =>
+/** Rounded up, so that a reservation never looks smaller than it is. */
+export const formatReserved = (amount: string) =>
   formatUsd(String(Math.ceil(Number((Number(amount) * 10_000).toFixed(4))) / 10_000));
 
 type Cost = { known_usd: string; complete: boolean } | null;

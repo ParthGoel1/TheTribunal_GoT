@@ -25,7 +25,8 @@ erDiagram
 | `snapshots` | The exact case, profiles, prompts, schemas and settings, stored once per SHA-256 hash. |
 | `trials` | Owner, snapshot, version, model configuration, status, timestamps, publication time, and whether the models were synthetic. |
 | `role_executions` | One row for each of the seven roles: assigned model, status, accepted output, and the source attempt if an argument was reused. |
-| `model_calls` | One row per attempt: requested and returned model, original reply, validation issues, tokens, latency, and actual, estimated and reserved cost. |
+| `model_calls` | One row per attempt: requested and returned model, original reply, validation issues, provider, finish reason, requested settings, tokens, latency, HTTP status, requested wait, and actual, estimated and reserved cost. |
+| `inference_budgets` | Limits for paid calls. Rows are only added, and the latest one applies. |
 | `call_addenda` | What became known about a call after its outcome was recorded: a late reply, or later usage and cost. Rows are only added. |
 | `human_judgments` | The reviewer's own optional verdict, apart from every AI result. No feature uses it yet. |
 
@@ -50,6 +51,7 @@ Constraints and triggers apply these rules, so a bug in the application can't br
 - Snapshots, trial setup, accepted outputs, saved replies and finished attempts can't be changed. No attempt of a finished trial can change at all. Trials, roles, attempts, snapshots and addenda can't be deleted.
 - Addenda can't be changed. A late reply is accepted only for an `uncertain` attempt of a finished trial, and only once.
 - Every role and attempt uses the model assigned at the start.
+- No paid trial or attempt is saved unless the budget covers its maximum (see [inference.md](inference.md)). A simulated trial can't have a cost.
 - A human judgment belongs to the owner of its trial. Only completed trials can be published.
 
 The database's owner account can still disable triggers. A hosted database should give the application a more limited account; that is not set up yet.
@@ -68,8 +70,8 @@ If a save fails for a temporary reason, only the save is repeated, for at most 4
 | Result of the call | Meaning | Next step |
 |---|---|---|
 | Valid reply | `succeeded` | Done |
-| Reply that breaks the contract | `failed` | One retry: same model, whole original prompt, plus our own list of format problems |
-| The provider refused, or the request was never sent | `failed` | One retry with the same prompt, unless the refusal is permanent |
+| Reply that breaks the contract | `failed` | One retry: same model, whole original prompt, plus our own list of format problems. None if the reply was cut off by its length limit |
+| The provider refused, or the request was never sent | `failed` | One retry with the same prompt after a wait, unless the problem is lasting. [inference.md](inference.md) lists every case |
 | Timeout, lost connection or unexpected error after sending | `uncertain` | **Never repeated**, because it may have been answered and billed |
 
 If an advocate still has no argument and the reviewer allowed it, the latest compatible earlier argument is reused. Otherwise the trial fails once the other calls have finished. Their results are kept.
@@ -83,7 +85,8 @@ A runner holds a PostgreSQL advisory lock on its trial, which PostgreSQL release
 | Last saved step | Settled after |
 |---|---|
 | A call without a result | The trial's own call timeout (90 seconds by default) plus one minute |
-| Anything else, or a new queued trial | One minute |
+| Anything else | The longest wait before a retry (65 seconds by default) plus one minute |
+| A new queued trial | One minute |
 | The runner gave up in this same process, after all its calls returned | At once |
 
 One minute covers the longest a healthy runner may need to save a step. Until then the trial stays active, so no other paid trial can start. After a crash or restart, a reviewer therefore waits up to about three minutes: the call timeout, the minute, and up to 30 seconds until the next check.
@@ -95,7 +98,7 @@ One minute covers the longest a healthy runner may need to save a step. Until th
 | Attempt recorded, no reply saved | `uncertain` |
 | Role never started | Stays `pending`: nothing was sent |
 | All seven results saved | The trial is completed |
-| Anything else | The trial fails as `interrupted`, and the reviewer can start another |
+| Anything else | The trial fails as `interrupted`, or as `storage_failed` if this process gave up because it couldn't save. The reviewer can start another |
 
 Reconciliation never calls a model and never resumes a trial. An unexpected error is logged by type, and the next check still runs.
 
@@ -116,9 +119,9 @@ The provider's own usage records are the only way to settle such a cost.
 An attempt keeps its original outcome. Anything learned later is a new row in `call_addenda`:
 
 - **Late reply:** the reply arrived after the trial had been settled. `record_reply` keeps it there and raises `TrialEnded`, so the runner stops. It never becomes a result.
-- **Provider record:** usage or cost found later, added with `record_correction`. The caller chooses the ID, so a repeat adds nothing. No feature uses it yet; Turn 8 is planned to.
+- **Provider record:** usage or cost found later, added with `record_correction`. The caller chooses the ID, so a repeat adds nothing. The owner's `manage_budget settle` command uses it.
 
-A corrected cost is the **whole** cost of the call. The latest one replaces earlier ones. To total costs, add up `latest_cost_usd` from the `call_costs` view, never the addenda themselves. `TrialRecord.known_cost_usd` stays as recorded during the trial, and `latest_known_cost_usd` includes corrections.
+A corrected cost is the **whole** cost of the call. The latest one replaces earlier ones. To total costs, add up `latest_cost_usd` from the `call_costs` view, never the addenda themselves. The view also says whether a cost was `reported`, `corrected` or is `unknown`. The API and the budget use it. `TrialRecord.known_cost_usd` stays as recorded during the trial, and `latest_known_cost_usd` includes corrections.
 
 ## Time limits
 

@@ -14,6 +14,7 @@ Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, 
 | `POST /api/session` | No | Sign in with `{"code": "…"}`. |
 | `DELETE /api/session` | No | Sign out. Harmless without a session. |
 | `GET /api/case` | **Yes** | The case, participant profiles and snapshot hash. |
+| `POST /api/trial-estimates` | **Yes** | The estimated and maximum cost of a setup, and whether it would be refused now. Starts and saves nothing. |
 | `POST /api/trials` | **Yes** | Save a trial and start it. Answers 202 with `trial_id` before the trial finishes. |
 | `GET /api/trials?limit=20&before=ID` | **Yes** | The reviewer's own trials, newest first. `next` is the `before` value of the next page. |
 | `GET /api/trials/{id}` | **Yes** | Status, progress, results, attempts, model IDs, time and cost. Never calls a model. |
@@ -33,7 +34,7 @@ A test checks that every `/api` endpoint outside the public list refuses visitor
 ```
 
 - Repeating a request with the same `request_id` returns the same trial, so a double click or a lost answer can't start two.
-- `behavior` chooses what the fake model does. It isn't stored with the trial, and it will have no meaning for real models.
+- `behavior` chooses what the fake model does. It isn't stored with the trial. With real models, a request that contains it is refused.
 - The server checks the sign-in, the models, the case files and the database itself, whatever the form checked before.
 
 ### Errors
@@ -45,10 +46,18 @@ Errors have the form `{"detail": {"code": "…", "message": "…"}}`. The interf
 | 401 | `sign_in_required`, `session_ended`, `code_rejected` |
 | 403 | `cross_site_request` |
 | 404 | `trial_not_found`: missing, malformed and other people's trials look the same |
-| 409 | `active_trial` (with the reviewer's own `trial_id`), `tribunal_busy` (no ID), `try_again` |
-| 422 | `request_invalid`, `configuration_invalid` (both with `issues`) |
-| 429 | `too_many_attempts` (with `Retry-After`) |
+| 409 | `active_trial` (with the reviewer's own `trial_id`), `tribunal_busy` (no ID), `try_again`, `budget_refused` |
+| 422 | `request_invalid`, `configuration_invalid` (both with `issues`), `simulation_only` |
+| 429 | `too_many_attempts` (with `Retry-After`), `trial_limit_reached` |
 | 503 | `storage_unavailable`, `case_assets_…`, `live_models_unavailable` |
+
+### Costs in answers
+
+- A trial's `cost` has the known total, whether it is complete, the estimate and the maximum. An attempt's `cost` also has a `status`: `reported`, `corrected` or `unknown`. Both are `null` for a simulated trial.
+- An estimate for synthetic models has `"synthetic": true`, because its prices are invented.
+- `budget_refused` never says how much is left. Only the owner sees the budget.
+
+How real calls work and what they may cost is described in [inference.md](inference.md).
 
 ## Reviewers and access codes
 

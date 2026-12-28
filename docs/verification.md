@@ -1098,3 +1098,16 @@ These are normal limits of the models. Prompts and models weren't changed becaus
 - **Not found:** a key, an email address, a local path, a restricted file, or eight consecutive words from the private case files or the trial records.
 - **Checks:** backend 1,312 passed, frontend 236 passed, ruff passed.
 - **Not done:** merge, deployment, Turn 9, a human verdict, or any change to the case, prompts, profiles or models. `zdr: true` is still not sent.
+
+## Turn 8B acceptance, backup and merge (28 December 2026, recorded 19:19)
+
+- **Pre-run commit:** `6672cc9` on the review branch, clean tree.
+- **Owner's acceptance (summary, written by the agent):** Turn 8B and DEC-62 are accepted, including both official-case trials. This covers technical execution, model compatibility, accounting, persistence and replay.
+- **What it doesn't cover:** the weaknesses in the arguments are acknowledged as limits of the models that need human evaluation. They don't justify another inference turn now. The results are structurally valid; that says nothing about how good the reasoning is.
+- **Who checked what:** every check above, including the light content check, was done by the agent. No independent human evaluation of the two trials has been reported here.
+- **Backup:** a full PostgreSQL dump was stored outside the repository, readable only by the owner's account. It was restored into a separate disposable database without network. All 11 tables were identical in row counts and checksums, with the same triggers, constraints and migration. Both official trials were there with 7 results each, 7 and 8 attempts, intact snapshots and the same costs. The original volume was only read.
+- **Merge:** [pull request 2](https://github.com/ParthGoel1/TheTribunal_GoT/pull/2) was merged as `31d4d00`, with the branch's commits kept. Its head was the reviewed `6672cc9`, all three checks had passed, and the scan for request IDs, keys and local paths found nothing.
+- **Local Git:** the old local `main` differed from the merged files only by the request IDs and older text. It was saved privately and never pushed, and `main` now follows GitHub. Nothing public was rewritten.
+- **Unchanged limits:** the rate-limited call still has an unknown cost and counts at its reservation. `zdr: true` isn't sent, and OpenAI and Google may keep the Version 2 text they received to prevent abuse. Logging in the key's account can't be checked.
+- **Deadline:** `spec.md` now says 29 December 2026, 23:55 IST, as the owner reported from course Session 9, slide 25.
+- **Not done:** paid calls, account changes, production hosting, Turn 9.

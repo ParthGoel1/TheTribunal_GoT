@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. All models are still simulated: a fake model writes placeholder text. Real models, human verdicts, comparison and exports are not built yet.  
+**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. By default a fake model writes placeholder text. Seven real models are approved and were tested in one private live trial of each version, but the public preview doesn't use them. Human verdicts, comparison and exports are not built yet.  
 **Live application:** https://tribunal-6rzy.onrender.com (early preview, without the case text or trials; the first visit after a quiet period can be slow).
 
 ## How the Tribunal works
@@ -175,6 +175,6 @@ The official case asset pack is not included in this repository because redistri
 
 Development uses bounded agent turns with a Git commit before each run. TDD is used for deterministic behavior, fake model responses for repeatable testing, PostgreSQL integration and browser checks for full workflows, and explicit budgeted live evaluations for AI quality. No tests are claimed to pass before they are actually run.
 
-The public repository and verified deployed application form the course submission. Customer decisions and the specification-to-verification chain are recorded in the repository. The owner reports an extended deadline of approximately one week; the exact updated date is to be confirmed.
+The public repository and verified deployed application form the course submission. Customer decisions and the specification-to-verification chain are recorded in the repository. The revised final deadline is 29 December 2026, 23:55 IST.
 
 Source: official updated Jon Snow asset pack, course documentation/lecture decks and customer-approved scope. Use course material only as authorized. Do not commit secrets or private correspondence.

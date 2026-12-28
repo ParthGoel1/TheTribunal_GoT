@@ -4,7 +4,7 @@
 **Owner:** Parth Goel  
 **Case:** TRB-JS-001 — Jon Snow  
 **Baseline date:** 24 December 2026  
-**Final submission:** Owner reports approximately one week of additional time; exact revised deadline to confirm.
+**Final submission:** 29 December 2026, 23:55 IST (revised deadline, course Session 9, slide 25, as reported by the owner).
 
 This document is the product source of truth. [CLAUDE.md](CLAUDE.md) governs how the coding agent works. A requirement is not complete until its acceptance criteria are verified. Changes to approved scope require an explicit owner decision and a recorded rationale.
 
@@ -304,4 +304,4 @@ The Session 4 definition of done is preserved: user submits the agreed fixed cha
 
 Additionally, both required modes work, stored records can be replayed, actual model/time/cost metadata are visible, and the user retains final judgment. Include working deployment URL, real verification evidence, repository link, and documented known limitations. Do not claim any of these are done before verification.
 
-**Schedule:** The original course checkpoint was 22 December 2026 and the original final deadline was 24 December 2026. The owner reports the project is now due in roughly one week; exact updated submission time is not yet confirmed here. Do not backdate commits or claim a checkpoint was met without evidence. Aim for approximately eight meaningful commits per working day, driven by small scoped turns and evidence, not artificial padding. Prioritize early deployment and complete verification.
+**Schedule:** The original course checkpoint was 22 December 2026 and the original final deadline was 24 December 2026. The revised final deadline is **29 December 2026, 23:55 IST**, as the owner reported from course Session 9, slide 25. Do not backdate commits or claim a checkpoint was met without evidence. Aim for approximately eight meaningful commits per working day, driven by small scoped turns and evidence, not artificial padding. Prioritize early deployment and complete verification.

@@ -23,7 +23,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-47 | Decided by the owner | 28 December 2026 | Audit acceptance and Turn 7.5 request |
 | DEC-48 to DEC-52 | Approved | 28 December 2026 | Turn 7.5, by number, unless the checkpoint found a material discrepancy. It found none |
 | DEC-53 to DEC-61 | Approved as revised, for offline behavior | 28 December 2026 | Acceptance of Turn 8A and Turn 8A.1, by number. The revised text of DEC-54 to DEC-56 and DEC-58 to DEC-61 is [below](#revisions-in-turn-8a1). Behavior with a real provider is unverified |
-| DEC-62 | Approved, subject to a check of the provider for `gpt-6-luna` | 28 December 2026 | Turn 8B, live tests with invented material |
+| DEC-62 | Accepted. First approved subject to a check of the provider for `gpt-6-luna`, which was done | 28 December 2026 | Turn 8B: live tests with invented material, then one official-case trial of each version. Covers technical execution, not the quality of the arguments |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -119,4 +119,4 @@ Lessons noted by the owner: atomic run claims, budget preflight, per-attempt cos
 
 ## Still open
 
-Exact revised deadline; hosting plan for the finished application; seven-model allowlist, pricing and settings; asset redistribution permission, including public display of the case text in the app.
+Hosting plan for the finished application; whether to send `zdr: true`; asset redistribution permission, including public display of the case text in the app.

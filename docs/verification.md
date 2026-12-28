@@ -1296,13 +1296,33 @@ While Render replaced the app with `e917e9b`, a test reviewer started one simula
 
 - A real cold start. The service didn't go to sleep during the test
 - A real screen reader, Safari, Firefox and physical phones
-- Live trials on the hosted site. The owner runs one of each version
 
 ### Preparing the live trials
 
 - **Budget:** the owner approved $0.50 in total for the hosted database. It was set at 21:43, twice within the same second: by the agent and with the note "Hosted live verification". Limits replace each other, so it is $0.50.
 - **Live inference:** the owner added the key at Render and switched it on. The agent didn't see the key.
-- **Free check at 21:45:** the site offers exactly the seven approved models. The estimates equal those of Turn 8B: $0.0031 for Version 1 with $0.0256 reserved, and $0.0139 for Version 2 with $0.1159 reserved. Neither is refused.
+- **Free check at 21:44:** the site offers exactly the seven approved models. The estimates equal those of Turn 8B: $0.0031 for Version 1 with $0.0256 reserved, and $0.0139 for Version 2 with $0.1159 reserved. Neither is refused.
 - **Access:** the three test reviewers are revoked, and their codes are deleted.
 
 The test trials can't be deleted. They belong to the reviewers "Hosted test A", "B" and "C" and are visible to no other reviewer. The project owner created their own reviewer with the tool; the agent never saw that code.
+
+### The live trials (28 December 2026, 21:50 to 21:53)
+
+The owner started one trial of each version on the hosted site, with the official case. The agent made no paid call. It checked the stored records without printing any text.
+
+| | Version 1 | Version 2 |
+|---|---|---|
+| Trial | `4c97b684-a197-4640-b793-bec4f56bfa5a` | `e3cbd20e-9bdc-4e14-871e-4b3663574c32` |
+| Result | Completed, 7 results | Completed, 7 results |
+| Time | 25.8 seconds | 29.1 seconds |
+| Calls | 7, no retries | 7, no retries |
+| Cost (estimated, reserved) | $0.00130445 ($0.00307819, $0.02563232) | $0.00797646 ($0.01390257, $0.11586368) |
+| Models | `openai/gpt-oss-120b` for all roles | The seven approved models, one for each role |
+
+- **Identity:** all 14 answers name the requested model and its approved provider, so both trials are "verified". Both used the same snapshot.
+- **Costs:** all 14 were reported, each is below its reservation, and they add up to the totals. $0.00928091 of the $0.50 is used.
+- **Persistence and replay:** the owner typed their code into a hidden terminal prompt, which a script sent to the site. The agent didn't see it. Through that session both trials and their case could be read, and two readings were identical. Afterwards there were still exactly 14 paid calls. The session was then signed out and answered 401.
+- **Backup:** made after the trials and restored with identical records.
+- **Not checked:** OpenRouter's own bills for these calls, because the agent didn't use the key. The quality of the arguments is the owner's to judge.
+
+**Turn 10 closed** on the owner's instruction, once these checks had passed. The cold start stays unverified.

@@ -9,6 +9,7 @@ import subprocess
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -17,6 +18,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import OperationalError
 
+from app.budget import set_budget
 from app.case_assets import Case, load_case
 from app.database import connect, upgrade
 from app.main import MODEL_ALLOWLIST
@@ -99,6 +101,12 @@ def start(store: TrialStore, case: Case) -> Callable[..., UUID]:
         return store.start_trial(reviewer, case, **(options | changes))
 
     return start_trial
+
+
+@pytest.fixture
+def budget(store: TrialStore) -> None:
+    """More than enough for any paid trial of a test."""
+    set_budget(store.engine, Decimal(100), 100, "Test")
 
 
 def allowlist() -> Allowlist:

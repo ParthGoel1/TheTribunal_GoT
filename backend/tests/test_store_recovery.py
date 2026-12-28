@@ -168,7 +168,7 @@ def test_attempt_that_already_ended_cannot_be_begun_again(store, reviewer, start
 # One active paid trial
 
 
-def test_only_one_paid_trial_runs_across_all_reviewers(store, start) -> None:
+def test_only_one_paid_trial_runs_across_all_reviewers(store, start, budget) -> None:
     reviewers = [store.add_reviewer(f"Reviewer {n}") for n in range(6)]
     results = simultaneously([lambda r=r: start(r, **PAID_SETUP) for r in reviewers])
     created = [result for result in results if isinstance(result, UUID)]
@@ -181,7 +181,7 @@ def test_only_one_paid_trial_runs_across_all_reviewers(store, start) -> None:
     start(reviewers[0], **PAID_SETUP)
 
 
-def test_paid_limit_still_names_the_reviewers_own_trial(store, reviewer, start) -> None:
+def test_paid_limit_still_names_the_reviewers_own_trial(store, reviewer, start, budget) -> None:
     trial = start(reviewer, **PAID_SETUP)
     with pytest.raises(ActiveTrialExists) as caught:
         start(reviewer, **PAID_SETUP)

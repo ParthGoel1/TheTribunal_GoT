@@ -2,6 +2,7 @@
 learned later is added beside them."""
 
 import asyncio
+import json
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -19,10 +20,9 @@ from app.store import (
     TrialEnded,
     TrialStore,
 )
-from tests.conftest import DISTINCT, allowlist
 from tests.test_pipeline import ADVOCATES, JUDGES, QUICK, RecordingClient, valid_reply
-from tests.test_schema import IMMUTABLE, INVALID_TRANSITION, Records, rejected
-from tests.test_store import count, reply, succeed
+from tests.test_schema import ALL, IMMUTABLE, INVALID_TRANSITION, MODEL, Records, rejected
+from tests.test_store import count, reply
 from tests.test_store_recovery import age, begin, complete, disconnect_everyone, role_of
 
 
@@ -270,19 +270,26 @@ def test_an_unusable_cost_is_refused_for_an_attempt_too(store, reviewer, start) 
 
 
 def test_older_records_survive_even_with_a_change_or_cost_that_is_refused_now(
-    empty_database: Engine, case
+    empty_database: Engine,
 ) -> None:
     config = _alembic_config()
     config.attributes["engine"] = empty_database
     command.upgrade(config, "0003")
+    # Plain SQL, because today's application writes columns that didn't exist then.
     records, store = Records(empty_database), TrialStore(empty_database)
-    reviewer = store.add_reviewer("Reviewer")
-    trial = store.start_trial(reviewer, case, "seven_models", DISTINCT, allowlist())
-    store.advance_trial(trial, "running_advocates")
-    succeed(store, trial, *ADVOCATES[1:])
-    attempt = begin(store, trial)
-    store.record_uncertain(attempt)
-    store.fail_trial(trial, "role_failed")
+    reviewer = records.reviewer()
+    configuration = {"allowlist_version": "synthetic-1", "assignments": dict.fromkeys(ALL, MODEL)}
+    trial = records.trial_with_roles(
+        reviewer=reviewer, model_configuration=json.dumps(configuration)
+    )
+    records.advance(trial, "running_advocates")
+    failed = records.start_attempt(trial, "tyrion_lannister")
+    records.end_attempt(failed, "failed")
+    records.end_role(trial, "tyrion_lannister", "failed", failed)
+    attempt = records.start_attempt(trial, "jon_snow")
+    records.end_attempt(attempt, "uncertain")
+    records.end_role(trial, "jon_snow", "uncertain", attempt)
+    records.advance(trial, "failed")
     records.run(
         "UPDATE model_calls SET status = 'received', response_text = 'late',"
         " error_category = NULL, actual_cost_usd = 'NaN' WHERE id = :i",
@@ -290,8 +297,21 @@ def test_older_records_survive_even_with_a_change_or_cost_that_is_refused_now(
     )
     tables = ("trials", "role_executions", "model_calls", "snapshots")
 
+    # Later migrations add columns, so compare the ones that existed.
+    columns = {
+        name: ", ".join(
+            row[0]
+            for row in records.run(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = :t", t=name
+            )
+        )
+        for name in tables
+    }
+
     def content() -> list[list[str]]:
-        return [sorted(map(repr, records.run(f"SELECT * FROM {name}"))) for name in tables]
+        return [
+            sorted(map(repr, records.run(f"SELECT {columns[name]} FROM {name}"))) for name in tables
+        ]
 
     before = content()
     upgrade(empty_database)

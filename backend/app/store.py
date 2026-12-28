@@ -31,9 +31,10 @@ from app.contracts import (
     parse_advocate_result,
     parse_judge_result,
 )
+from app.costs import trial_cost
 from app.issues import Issue
-from app.journal import CallDetails, RecoverySource, Reply, RoleStatus, TrialStatus
-from app.model_config import Allowlist, Mode, configuration_issues
+from app.journal import NAMES, CallDetails, RecoverySource, Reply, RoleStatus, TrialStatus
+from app.model_config import Allowlist, Mode, RegisteredModel, configuration_issues
 from app.pipeline import ConfigurationInvalid, Settings
 from app.prompts import MAX_ATTEMPTS
 from app.roles import ROLES
@@ -112,6 +113,13 @@ class PaidTrialActive(StoreError):
     """Another paid trial is running. Callers must not reveal whose it is."""
 
 
+class BudgetRefused(StoreError):
+    """The budget doesn't cover this trial or attempt, so nothing may be sent.
+
+    The message is a code from migration 0005. Don't show it to reviewers.
+    """
+
+
 class TrialAlreadyRunning(StoreError):
     """Another worker is running this trial."""
 
@@ -124,6 +132,9 @@ class TrialPlan:
     assignments: Mapping[str, str]
     snapshot_hash: str
     status: TrialStatus
+    synthetic: bool
+    # The registry entries as they were at the start, by model ID.
+    models: Mapping[str, RegisteredModel]
 
 
 @dataclass(frozen=True)
@@ -135,9 +146,14 @@ class Addendum:
     response_text: str | None
     response_original: bytes | None
     returned_model: str | None
+    provider_name: str | None
     provider_request_id: str | None
+    finish_reason: str | None
+    http_status: int | None
+    retry_after_ms: int | None
     input_tokens: int | None
     output_tokens: int | None
+    reasoning_tokens: int | None
     actual_cost_usd: Decimal | None
     latency_ms: int | None
     recorded_at: datetime
@@ -152,8 +168,13 @@ class AttemptRecord:
     id: UUID
     attempt_number: int
     requested_model: str
+    requested_settings: Mapping[str, Any] | None
     returned_model: str | None
+    provider_name: str | None
     provider_request_id: str | None
+    finish_reason: str | None
+    http_status: int | None
+    retry_after_ms: int | None
     status: AttemptStatus
     response_text: str | None
     response_original: bytes | None
@@ -161,6 +182,7 @@ class AttemptRecord:
     validation_issues: tuple[Issue, ...]
     input_tokens: int | None
     output_tokens: int | None
+    reasoning_tokens: int | None
     actual_cost_usd: Decimal | None
     estimated_cost_usd: Decimal | None
     reserved_cost_usd: Decimal | None
@@ -170,6 +192,7 @@ class AttemptRecord:
     # Learned later. actual_cost_usd above stays as first recorded; latest_cost_usd is the cost to
     # count, once, for this call.
     latest_cost_usd: Decimal | None
+    cost_status: Literal["reported", "corrected", "unknown"]
     addenda: tuple[Addendum, ...]
 
     @property
@@ -206,6 +229,9 @@ class TrialRecord:
     started_at: datetime | None
     finished_at: datetime | None
     published_at: datetime | None
+    # None for a simulated trial. The reservation is the most that the trial could cost.
+    estimated_cost_usd: Decimal | None
+    reserved_cost_usd: Decimal | None
     roles: tuple[RoleRecord, ...]
 
     @property
@@ -293,16 +319,21 @@ class TrialStore:
 
         A repeat with the same request_id returns the first trial, whatever else it asks for.
 
-        Raises ActiveTrialExists, or PaidTrialActive if another reviewer's paid trial is running.
+        Raises ActiveTrialExists, PaidTrialActive if another reviewer's paid trial is running, or
+        BudgetRefused if the budget doesn't cover the most that a paid trial can cost.
         """
         if issues := configuration_issues(mode, assignments, allowlist.ids):
             raise ConfigurationInvalid(issues)
-        snapshot = snapshot_trial(case, settings or Settings())
+        settings = settings or Settings()
+        cost = None
+        if not allowlist.synthetic:
+            cost = trial_cost(case, assignments, allowlist.models, settings)
+        snapshot = snapshot_trial(case, settings)
         configuration = {
             "allowlist_version": allowlist.version,
             "assignments": dict(assignments),
-            "labels": {
-                model.id: model.label
+            "models": {
+                model.id: model.model_dump(mode="json")
                 for model in allowlist.models
                 if model.id in assignments.values()
             },
@@ -326,8 +357,9 @@ class TrialStore:
             run(
                 connection,
                 "INSERT INTO trials (id, reviewer_id, snapshot_hash, mode, model_configuration,"
-                " synthetic, recovery_allowed, request_id) VALUES (:id, :reviewer, :snapshot,"
-                " :mode, CAST(:configuration AS jsonb), :synthetic, :recovery, :request)"
+                " synthetic, recovery_allowed, request_id, estimated_cost_usd, reserved_cost_usd)"
+                " VALUES (:id, :reviewer, :snapshot, :mode, CAST(:configuration AS jsonb),"
+                " :synthetic, :recovery, :request, :estimated, :reserved)"
                 " ON CONFLICT DO NOTHING",
                 id=trial_id,
                 reviewer=reviewer_id,
@@ -337,6 +369,8 @@ class TrialStore:
                 synthetic=allowlist.synthetic,
                 recovery=recovery_allowed,
                 request=request_id,
+                estimated=cost and cost.estimated,
+                reserved=cost and cost.maximum,
             )
             # PostgreSQL made any simultaneous start wait, so these find the one winner.
             earlier = run(
@@ -418,6 +452,11 @@ class TrialStore:
             assignments=trial.model_configuration["assignments"],
             snapshot_hash=trial.snapshot_hash,
             status=trial.status,
+            synthetic=trial.synthetic,
+            models={
+                model_id: RegisteredModel.model_validate(model)
+                for model_id, model in trial.model_configuration.get("models", {}).items()
+            },
         )
 
     def comparable_trials(
@@ -449,9 +488,9 @@ class TrialStore:
                 "  WHERE trial_id = trials.id AND status = 'recovered') AS reused_arguments,"
                 " calls.known_cost_usd, calls.cost_is_complete"
                 " FROM trials CROSS JOIN LATERAL (SELECT"
-                "  coalesce(sum(actual_cost_usd), 0) AS known_cost_usd,"
-                "  count(*) = count(actual_cost_usd) AS cost_is_complete"
-                "  FROM model_calls WHERE trial_id = trials.id) calls"
+                "  coalesce(sum(latest_cost_usd), 0) AS known_cost_usd,"
+                "  count(*) = count(latest_cost_usd) AS cost_is_complete"
+                "  FROM call_costs WHERE trial_id = trials.id) calls"
                 " WHERE reviewer_id = :reviewer AND (CAST(:before AS uuid) IS NULL"
                 "  OR (created_at, id) < (SELECT created_at, id FROM trials"
                 "   WHERE id = :before AND reviewer_id = :reviewer))"
@@ -488,7 +527,7 @@ class TrialStore:
             ).all()
             attempts = run(
                 connection,
-                "SELECT model_calls.*, latest_cost_usd FROM model_calls"
+                "SELECT model_calls.*, latest_cost_usd, cost_status FROM model_calls"
                 " JOIN call_costs ON attempt_id = id"
                 " WHERE model_calls.trial_id = :id ORDER BY attempt_number",
                 id=trial_id,
@@ -521,8 +560,11 @@ class TrialStore:
         attempt_id: UUID,
         estimated_cost_usd: Decimal | None = None,
         reserved_cost_usd: Decimal | None = None,
+        requested_settings: Mapping[str, Any] | None = None,
     ) -> int:
         """Record an attempt before its call is made, and return the attempt number.
+
+        Raises BudgetRefused, and records nothing, if a paid attempt isn't covered.
 
         The caller chooses the ID, so repeating this after an unclear commit is safe.
         """
@@ -563,9 +605,10 @@ class TrialStore:
             return run(
                 connection,
                 "INSERT INTO model_calls (id, trial_id, role_id, attempt_number, requested_model,"
-                " estimated_cost_usd, reserved_cost_usd) SELECT :id, :trial, :role,"
-                " coalesce(max(attempt_number), 0) + 1, :model, CAST(:estimated AS numeric),"
-                " CAST(:reserved AS numeric)"
+                " estimated_cost_usd, reserved_cost_usd, requested_settings)"
+                " SELECT :id, :trial, :role, coalesce(max(attempt_number), 0) + 1, :model,"
+                " CAST(:estimated AS numeric), CAST(:reserved AS numeric),"
+                " CAST(:settings AS jsonb)"
                 " FROM model_calls WHERE trial_id = :trial AND role_id = :role"
                 " RETURNING attempt_number",
                 id=attempt_id,
@@ -574,6 +617,7 @@ class TrialStore:
                 model=role.model,
                 estimated=estimated_cost_usd,
                 reserved=reserved_cost_usd,
+                settings=None if requested_settings is None else json.dumps(requested_settings),
             ).scalar_one()
 
     def record_reply(self, attempt_id: UUID, reply: Reply) -> None:
@@ -624,9 +668,9 @@ class TrialStore:
         attempt_id: UUID,
         error_category: str,
         issues: Sequence[Issue] = (),
-        reply: Reply | None = None,
+        reply: CallDetails | None = None,
     ) -> None:
-        """Save a failed attempt, with the original reply if there was one."""
+        """Save a failed attempt, with the original reply or other details if there were any."""
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
             if not _already_recorded(attempt, "failed", error_category, reply):
@@ -834,6 +878,8 @@ def _translate(error: DBAPIError) -> Exception:
         return InvalidTransition(message)
     if state == "TB002":
         return RecordConflict(message)
+    if state == "TB003":
+        return BudgetRefused(message)
     lost = isinstance(error, (OperationalError, InterfaceError)) and state is None
     if lost or (state or "").startswith(REPEATABLE_STATES) or error.connection_invalidated:
         return StorageUnavailable("The database could not be reached")
@@ -910,12 +956,12 @@ def _lock_attempt(connection: Connection, attempt_id: UUID) -> Row[Any]:
 
 
 def _already_recorded(
-    attempt: Row[Any], status: str, error_category: str | None, reply: Reply | None
+    attempt: Row[Any], status: str, error_category: str | None, reply: CallDetails | None
 ) -> bool:
     """Tell a harmless repeat of the same save from a contradictory one."""
     if attempt.status in {"pending", "uncertain"}:
         return False
-    if _original_text(attempt) != (reply.text if reply else None):
+    if _original_text(attempt) != getattr(reply, "text", None):
         raise RecordConflict("This attempt already has a different reply")
     if attempt.status == "received":
         return False
@@ -930,7 +976,7 @@ def _storable(value: str) -> str:
 
 def _reply_columns(details: CallDetails) -> dict[str, Any]:
     values = asdict(details)
-    for name in ("returned_model", "provider_request_id"):
+    for name in NAMES:
         if values[name]:
             values[name] = _storable(values[name])
     original = values.pop("text", None)
@@ -980,7 +1026,7 @@ def _reject(
     attempt: Row[Any],
     error_category: str,
     issues: Sequence[Issue] = (),
-    reply: Reply | None = None,
+    reply: CallDetails | None = None,
 ) -> None:
     _finish_attempt(connection, attempt, "failed", reply, error_category, issues)
     _finish_role(connection, attempt, "failed", error=error_category)
@@ -1005,7 +1051,7 @@ def _finish_attempt(
     connection: Connection,
     attempt: Row[Any],
     status: AttemptStatus,
-    reply: Reply | None = None,
+    reply: CallDetails | None = None,
     error_category: str | None = None,
     issues: Sequence[Issue] = (),
 ) -> None:
@@ -1068,6 +1114,8 @@ def _trial_record(
         started_at=trial.started_at,
         finished_at=trial.finished_at,
         published_at=trial.published_at,
+        estimated_cost_usd=trial.estimated_cost_usd,
+        reserved_cost_usd=trial.reserved_cost_usd,
         roles=tuple(
             _role_record(
                 by_id[role.id],

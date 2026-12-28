@@ -22,8 +22,16 @@ from app.contracts import (
     parse_judge_result,
 )
 from app.issues import Issue
-from app.journal import DoubtCategory, Frozen, Journal, MemoryJournal, Reply, TrialResult
-from app.model_config import Mode, configuration_issues
+from app.journal import (
+    DoubtCategory,
+    Frozen,
+    Journal,
+    MemoryJournal,
+    Reply,
+    TrialResult,
+    TrialStopped,
+)
+from app.model_config import DEFAULT_OUTPUT_TOKENS, Mode, configuration_issues
 from app.prompts import (
     ADVOCATES,
     JUDGES,
@@ -50,7 +58,7 @@ class Settings(Frozen):
     """
 
     temperature: Annotated[float, Field(ge=0, le=2)] = 0.7
-    max_output_tokens: Annotated[int, Field(gt=0)] = 2000
+    max_output_tokens: Annotated[int, Field(gt=0)] = DEFAULT_OUTPUT_TOKENS
     timeout_seconds: Annotated[float, Field(gt=0)] = 90
     concurrency: Annotated[int, Field(ge=1)] = 4
     retry_delay_seconds: Annotated[float, Field(ge=0)] = 1
@@ -120,6 +128,19 @@ async def conduct_trial(
 ) -> None:
     """Run both stages, reporting each step to the journal. If the journal can't record a step,
     its error ends the trial after the calls already in progress have settled."""
+    try:
+        await _run_stages(case, assignments, client, settings, journal)
+    except TrialStopped as stop:
+        await journal.finish("failed", stop.category)
+
+
+async def _run_stages(
+    case: Case,
+    assignments: Mapping[str, str],
+    client: ModelClient,
+    settings: Settings,
+    journal: Journal,
+) -> None:
     limit = asyncio.Semaphore(settings.concurrency)
 
     def play[T: AdvocateResult | JudgeResult](
@@ -181,7 +202,7 @@ async def _play_role[T: AdvocateResult | JudgeResult](
     original = request.prompt
     while True:
         async with limit:
-            attempt = await journal.begin(request.role_id)
+            attempt = await journal.begin(request)
             reply = await _call(request, client)
             if isinstance(reply, ModelError):
                 await journal.failed(attempt, "model_error")

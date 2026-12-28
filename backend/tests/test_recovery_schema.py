@@ -80,19 +80,24 @@ def test_existing_records_survive_the_migration(empty_database: Engine) -> None:
     upgrade(empty_database)
     assert records.run("SELECT * FROM role_executions ORDER BY role_id") == before
     assert records.value("SELECT count(*) FROM model_calls WHERE response_text = '{}'") == 7
-    assert records.value("SELECT version_num FROM alembic_version") == "0004"
+    assert records.value("SELECT version_num FROM alembic_version") == "0005"
 
 
 # One active paid trial across all reviewers
 
 
 def test_second_active_paid_trial_is_refused_for_any_reviewer(records: Records) -> None:
-    first = records.trial(synthetic=False)
+    records.run(
+        "INSERT INTO inference_budgets (limit_usd, daily_trials_per_reviewer, note)"
+        " VALUES (100, 5, 'Test')"
+    )
+    paid = {"synthetic": False, "reserved_cost_usd": 1}
+    first = records.trial(**paid)
     with rejected("one_active_paid_trial"):
-        records.trial(synthetic=False)
+        records.trial(**paid)
     records.trial(synthetic=True)
     records.advance(first, "failed")
-    records.trial(synthetic=False)
+    records.trial(**paid)
 
 
 # Attempts

@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_CEILING, Decimal
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -18,6 +18,9 @@ from app.contracts import AdvocateResult, JudgeResult
 from app.issues import Issue
 from app.model_config import Mode
 from app.roles import ROLES
+
+if TYPE_CHECKING:
+    from app.pipeline import ModelRequest
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +44,15 @@ MAX_COUNT = 2**31 - 1
 MAX_COST_USD = Decimal("999999")
 COST_STEP = Decimal("0.00000001")
 MAX_NAME_LENGTH = 500
+NAMES = ("returned_model", "provider_name", "provider_request_id", "finish_reason")
+NUMBERS = (
+    "input_tokens",
+    "output_tokens",
+    "reasoning_tokens",
+    "latency_ms",
+    "http_status",
+    "retry_after_ms",
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -51,17 +63,23 @@ class CallDetails:
     """
 
     returned_model: str | None = None
+    provider_name: str | None = None
     provider_request_id: str | None = None
+    finish_reason: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # Already part of output_tokens.
+    reasoning_tokens: int | None = None
     actual_cost_usd: Decimal | None = None
     latency_ms: int | None = None
+    http_status: int | None = None
+    retry_after_ms: int | None = None
 
     def __post_init__(self) -> None:
         ignored = []
         for names, clean in (
-            (("returned_model", "provider_request_id"), _name),
-            (("input_tokens", "output_tokens", "latency_ms"), _whole_number),
+            (NAMES, _name),
+            (NUMBERS, _whole_number),
             (("actual_cost_usd",), _cost),
         ):
             for name in names:
@@ -164,6 +182,14 @@ class TrialResult(Frozen):
     roles: tuple[RoleResult, ...]
 
 
+class TrialStopped(Exception):
+    """No further call may be sent in this trial. Calls in progress still finish."""
+
+    def __init__(self, category: str) -> None:
+        super().__init__(category)
+        self.category = category
+
+
 class Journal(Protocol):
     """Each method returns only once the step is recorded, or raises to stop the trial."""
 
@@ -171,8 +197,10 @@ class Journal(Protocol):
 
     async def finish(self, status: TrialStatus, error_category: str | None = None) -> None: ...
 
-    async def begin(self, role_id: str) -> Attempt:
-        """Record an attempt. Its call may be sent only after this returns."""
+    async def begin(self, request: "ModelRequest") -> Attempt:
+        """Record an attempt. Its call may be sent only after this returns.
+
+        Raises TrialStopped if the call isn't allowed."""
         ...
 
     async def received(self, attempt: Attempt, reply: Reply) -> None: ...
@@ -186,7 +214,7 @@ class Journal(Protocol):
         attempt: Attempt,
         category: FailureCategory,
         issues: Sequence[Issue] = (),
-        reply: Reply | None = None,
+        reply: CallDetails | None = None,
     ) -> None: ...
 
     async def uncertain(self, attempt: Attempt, category: DoubtCategory) -> None: ...
@@ -225,7 +253,8 @@ class MemoryJournal:
             update={"status": status, "error_category": error_category}
         )
 
-    async def begin(self, role_id: str) -> Attempt:
+    async def begin(self, request: "ModelRequest") -> Attempt:
+        role_id = request.role_id
         role = next(role for role in self.trial.roles if role.role_id == role_id)
         number = len(role.attempts) + 1
         attempts = (*role.attempts, AttemptResult(number=number, status="pending"))
@@ -246,7 +275,7 @@ class MemoryJournal:
         attempt: Attempt,
         category: FailureCategory,
         issues: Sequence[Issue] = (),
-        reply: Reply | None = None,
+        reply: CallDetails | None = None,
     ) -> None:
         self._end(attempt, "failed", RoleError(category=category, issues=tuple(issues)))
         self._update(attempt.role_id, status="failed")

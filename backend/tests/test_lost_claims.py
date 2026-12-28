@@ -38,7 +38,7 @@ class Worker:
 
 
 @pytest.fixture
-def paid_worker(store, reviewer, start, tmp_path: Path) -> Iterator[Worker]:
+def paid_worker(store, reviewer, start, budget, tmp_path: Path) -> Iterator[Worker]:
     """Another process with four paid calls in progress."""
     trial = start(reviewer, **PAID_SETUP)
     manifest, go = write_case(tmp_path / "case"), tmp_path / "go"

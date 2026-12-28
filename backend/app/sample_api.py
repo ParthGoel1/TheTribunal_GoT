@@ -3,10 +3,15 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
+from app.journal import TrialResult
 from app.model_api import ConfigurationRequest
 from app.model_config import Allowlist
-from app.pipeline import ConfigurationInvalid, TrialResult, run_trial
-from app.sample import SAMPLE_CASE, SampleModel
+from app.pipeline import ConfigurationInvalid
+from app.sample import Scenario, run_sample
+
+
+class SampleRequest(ConfigurationRequest):
+    scenario: Scenario = "completed"
 
 
 class SampleTrial(BaseModel):
@@ -21,15 +26,11 @@ def sample_router(allowlist: Allowlist) -> APIRouter:
         return router
 
     @router.post("/api/sample-trials")
-    async def run_sample(request: ConfigurationRequest, response: Response) -> SampleTrial:
+    async def create_sample(request: SampleRequest, response: Response) -> SampleTrial:
         """Run the real pipeline on an invented case with a fake model. Nothing is stored."""
         try:
-            trial = await run_trial(
-                SAMPLE_CASE,
-                request.mode,
-                request.assignments,
-                allowlist.ids,
-                SampleModel(),
+            trial = await run_sample(
+                request.mode, request.assignments, allowlist.ids, request.scenario
             )
         except ConfigurationInvalid as error:
             issues = [

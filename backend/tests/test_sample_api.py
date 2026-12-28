@@ -74,3 +74,76 @@ def test_samples_are_unavailable_with_real_models(tmp_path: Path) -> None:
     app = FastAPI()
     app.include_router(sample_router(load_allowlist(path)))
     assert TestClient(app).post("/api/sample-trials", json=ONE).status_code == 404
+
+
+# Samples of retries, failures and reuse (FR-08, FR-11; AC-09, AC-10, AC-23)
+
+ADVOCATES = [role.id for role in ROLES if role.kind == "advocate"]
+JUDGES = [role.id for role in ROLES if role.kind == "judge"]
+
+
+def sample(client: TestClient, scenario: str) -> dict[str, Any]:
+    response = client.post("/api/sample-trials", json=SEVEN | {"scenario": scenario})
+    assert response.status_code == 200
+    assert response.json()["sample"] is True
+    return response.json()["trial"]
+
+
+@pytest.mark.parametrize(
+    ("scenario", "status", "different"),
+    [
+        ("completed", "completed", {}),
+        ("retried", "completed", {}),
+        ("recovered", "completed_recovered", {"grey_worm": "recovered"}),
+        (
+            "in_progress",
+            "running_advocates",
+            {"tyrion_lannister": "running", "grey_worm": "running"}
+            | dict.fromkeys(JUDGES, "pending"),
+        ),
+        (
+            "advocate_failed",
+            "failed",
+            {"daenerys_targaryen": "failed"} | dict.fromkeys(JUDGES, "pending"),
+        ),
+        ("judge_failed", "failed", {"judge_c": "failed"}),
+        (
+            "outcome_unknown",
+            "failed",
+            {"jon_snow": "uncertain"} | dict.fromkeys(JUDGES, "pending"),
+        ),
+    ],
+)
+def test_each_scenario_shows_its_state(
+    client: TestClient, scenario: str, status: str, different: dict[str, str]
+) -> None:
+    trial = sample(client, scenario)
+    assert trial["status"] == status
+    expected = {role.id: "succeeded" for role in ROLES} | different
+    assert {role["role_id"]: role["status"] for role in trial["roles"]} == expected
+    for role in trial["roles"]:
+        assert (role["output"] is not None) == (role["status"] in {"succeeded", "recovered"})
+
+
+def test_retry_samples_show_each_attempt(client: TestClient) -> None:
+    roles = {role["role_id"]: role for role in sample(client, "retried")["roles"]}
+    attempts = roles["tyrion_lannister"]["attempts"]
+    assert [attempt["status"] for attempt in attempts] == ["failed", "succeeded"]
+    assert attempts[0]["error"]["category"] == "invalid_output"
+    assert attempts[0]["error"]["issues"]
+    assert roles["judge_b"]["attempts"][0]["error"]["category"] == "model_error"
+    assert len(roles["jon_snow"]["attempts"]) == 1
+
+
+def test_reused_sample_names_its_source(client: TestClient) -> None:
+    [reused] = [r for r in sample(client, "recovered")["roles"] if r["recovered_from"]]
+    source = reused["recovered_from"]
+    assert reused["role_id"] == "grey_worm"
+    assert source["model"] == reused["model"]
+    assert source["trial_id"] and source["attempt_id"] and source["completed_at"]
+    assert [attempt["status"] for attempt in reused["attempts"]] == ["failed", "failed"]
+
+
+def test_unknown_scenario_is_rejected(client: TestClient) -> None:
+    response = client.post("/api/sample-trials", json=ONE | {"scenario": "real"})
+    assert response.status_code == 422

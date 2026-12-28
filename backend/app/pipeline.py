@@ -102,12 +102,11 @@ async def run_trial(
     approved: Collection[str],
     client: ModelClient,
     settings: Settings | None = None,
-    journal: MemoryJournal | None = None,
 ) -> TrialResult:
     """Run a trial that is kept only in memory."""
     if issues := configuration_issues(mode, assignments, approved):
         raise ConfigurationInvalid(issues)
-    journal = journal or MemoryJournal(mode, assignments)
+    journal = MemoryJournal(mode, assignments)
     await conduct_trial(case, assignments, client, settings or Settings(), journal)
     return journal.trial
 

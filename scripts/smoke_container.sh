@@ -7,10 +7,12 @@ image=tribunal:smoke
 docker build --quiet --tag "$image" .
 container=$(docker run --detach --rm --env PORT=9000 --publish 127.0.0.1::9000 "$image")
 network="tribunal-smoke-$$"
+work=$(mktemp -d)
 cleanup() {
   docker stop --time 1 "$container" "$network-app" "$network-db" >/dev/null 2>&1 || true
   docker rm --force "$network-app" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
+  rm -rf "$work"
 }
 trap cleanup EXIT
 base="http://$(docker port "$container" 9000/tcp | head -1)"
@@ -40,7 +42,9 @@ expect /api/health 200 '"status":"ok"'
 expect / 200 '<title>Tribunal</title>'
 expect /trials/example 200 '<title>Tribunal</title>'
 expect /api/unknown 404 'Not Found'
-expect /api/case 503 'case_assets_missing'
+expect /api/case 401 'sign_in_required'
+expect /api/trials 401 'sign_in_required'
+expect /api/session 200 '"unavailable"'
 expect /api/models 200 '"synthetic":true'
 expect /api/storage 200 'not_configured'
 expect /licenses/third-party.txt 200 'SIL OPEN FONT LICENSE'
@@ -77,7 +81,14 @@ echo "ok   runs as non-root user $user"
 docker network create "$network" >/dev/null
 docker run --detach --rm --name "$network-db" --network "$network" --tmpfs /var/lib/postgresql/data \
   --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+# An invented case with its own manifest stands in for the private one.
+(cd backend && uv run python -c \
+  "import sys; from pathlib import Path; from tests.synthetic_case import write_case; write_case(Path(sys.argv[1]))" \
+  "$work/case")
+chmod -R a+rX "$work"
 docker run --detach --name "$network-app" --network "$network" --publish 127.0.0.1::8000 \
+  --volume "$work/case:/case:ro" --env TRIBUNAL_ASSET_DIR=/case \
+  --volume "$work/case-manifest.json:/srv/app/case_manifest.json:ro" \
   --env "TRIBUNAL_DATABASE_URL=postgresql://postgres@$network-db/postgres" "$image" >/dev/null
 base="http://$(docker port "$network-app" 8000/tcp | head -1)"
 wait_for curl -fsS -m 2 "$base/api/health"
@@ -113,6 +124,39 @@ outcome() {
 settled() { [[ "$(outcome)" == 'failed|interrupted|uncertain' ]]; }
 wait_for settled
 echo "ok   interrupted trial settled after a restart: $(outcome)"
+
+# A reviewer signs in, starts a trial and leaves. It finishes, and survives a restart.
+code=$(docker exec "$network-app" python -m app.manage_reviewers add Smoke | sed -n 's/^Access code: //p')
+api() { # method, path, optional body
+  curl -fsS -m 10 -X "$1" -H "Cookie: $cookie" -H 'Content-Type: application/json' "$base$2" ${3:+-d "$3"}
+}
+sign_in() {
+  cookie=$(curl -fsS -m 10 -D - -o /dev/null -H 'Content-Type: application/json' "$base/api/session" \
+    -d "{\"code\":\"$code\"}" | sed -n 's/^set-cookie: \([^;]*\);.*/\1/p')
+  [[ "$cookie" == __Host-tribunal_session=* ]] || { echo "FAIL no session cookie" >&2; exit 1; }
+}
+sign_in
+api GET /api/case | grep -q 'kettle' || { echo "FAIL signed-in reviewer can't read the case" >&2; exit 1; }
+expect /api/case 401 'sign_in_required'
+start="{\"mode\":\"single_model\",\"assignments\":{${assignments:1}},\"request_id\":\"$(uuidgen)\"}"
+trial=$(api POST /api/trials "$start" | sed -n 's/.*"trial_id":"\([^"]*\)".*/\1/p')
+[[ "$(api POST /api/trials "$start")" == *"$trial"* ]] || { echo "FAIL repeated start" >&2; exit 1; }
+completed() { [[ "$(api GET "/api/trials/$trial")" == *'"status":"completed","error_category"'* ]]; }
+wait_for completed
+before=$(api GET "/api/trials/$trial")
+docker restart --time 5 "$network-app" >/dev/null
+base="http://$(docker port "$network-app" 8000/tcp | head -1)"
+wait_for curl -fsS -m 2 "$base/api/health"
+sign_in
+[[ "$(api GET "/api/trials/$trial")" == "$before" ]] || { echo "FAIL replay differs" >&2; exit 1; }
+[[ "$(docker exec "$network-db" psql --username postgres --tuples-only --no-align --command \
+  "SELECT count(*) FROM model_calls WHERE trial_id = '$trial'")" == 7 ]] || { echo "FAIL calls" >&2; exit 1; }
+echo "ok   trial completed unwatched and replays unchanged after a restart, with 7 calls"
+if docker logs "$network-app" 2>&1 | grep -qF -e "$code" -e "${cookie#*=}"; then
+  echo "FAIL a code or token was logged" >&2; exit 1
+fi
+echo "ok   no access code or session token in the log"
+
 docker stop --time 1 "$network-db" >/dev/null
 expect /api/storage 200 'unavailable'
 expect /api/health 200 '"status":"ok"'

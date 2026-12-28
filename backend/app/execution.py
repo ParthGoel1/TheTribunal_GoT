@@ -1,0 +1,113 @@
+"""Run a stored trial: the shared pipeline, with every step saved to PostgreSQL."""
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable, Sequence
+from typing import Any, Literal
+from uuid import UUID, uuid4
+
+from sqlalchemy.exc import DBAPIError
+
+from app.case_assets import Case
+from app.contracts import AdvocateResult, JudgeResult
+from app.issues import Issue
+from app.journal import Attempt, DoubtCategory, FailureCategory, Reply, TrialStatus
+from app.pipeline import ModelClient, Settings, conduct_trial
+from app.snapshots import snapshot_trial
+from app.store import InvalidTransition, StorageUnavailable, TrialStore
+
+logger = logging.getLogger(__name__)
+
+# About 30 seconds in all. An unsaved reply exists only in memory while these run.
+SAVE_DELAYS = (0.25, 0.5, 1, 2, 4, 8, 15)
+
+
+class StoreJournal:
+    """Saves each step, repeating only the save if storage fails. Every save is safe to repeat."""
+
+    def __init__(
+        self, store: TrialStore, trial_id: UUID, save_delays: Sequence[float] = SAVE_DELAYS
+    ) -> None:
+        self.store = store
+        self.trial_id = trial_id
+        self.save_delays = save_delays
+
+    async def advance(self, status: Literal["running_advocates", "running_judges"]) -> None:
+        await self._save(self.store.advance_trial, self.trial_id, status)
+
+    async def finish(self, status: TrialStatus, error_category: str | None = None) -> None:
+        if status == "failed":
+            await self._save(self.store.fail_trial, self.trial_id, error_category)
+        else:
+            await self._save(self.store.advance_trial, self.trial_id, status)
+
+    async def begin(self, role_id: str) -> Attempt:
+        attempt_id = uuid4()  # Chosen once, so that repeating the save can't create two attempts.
+        number = await self._save(self.store.begin_attempt, self.trial_id, role_id, attempt_id)
+        return Attempt(attempt_id, role_id, number)
+
+    async def received(self, attempt: Attempt, reply: Reply) -> None:
+        await self._save(self.store.record_reply, attempt.id, reply)
+
+    async def succeeded(
+        self, attempt: Attempt, reply: Reply, output: AdvocateResult | JudgeResult
+    ) -> None:
+        await self._save(self.store.record_success, attempt.id, reply)
+
+    async def failed(
+        self,
+        attempt: Attempt,
+        category: FailureCategory,
+        issues: Sequence[Issue] = (),
+        reply: Reply | None = None,
+    ) -> None:
+        await self._save(self.store.record_failure, attempt.id, category, issues, reply)
+
+    async def uncertain(self, attempt: Attempt, category: DoubtCategory) -> None:
+        await self._save(self.store.record_uncertain, attempt.id, category)
+
+    async def recover(self, role_id: str) -> AdvocateResult | None:
+        return await self._save(self.store.recover_argument, self.trial_id, role_id)
+
+    async def _save(self, operation: Callable[..., Any], *values: Any) -> Any:
+        for delay in (*self.save_delays, None):
+            try:
+                return await asyncio.to_thread(operation, *values)
+            except (StorageUnavailable, DBAPIError) as error:
+                if delay is None:
+                    raise
+                # The message can name the host or user, so record only the type.
+                logger.warning("Saving failed (%s); repeating the save", type(error).__name__)
+            await asyncio.sleep(delay)
+
+
+async def run_stored_trial(
+    store: TrialStore,
+    trial_id: UUID,
+    case: Case,
+    client: ModelClient,
+    save_delays: Sequence[float] = SAVE_DELAYS,
+) -> TrialStatus:
+    """Run a queued trial to its end and return its final status.
+
+    An error means the trial could not be recorded to its end. It then has no runner, and
+    reconciliation settles it (see reconciliation.py). A trial is never resumed.
+    """
+    claim = store.claim(trial_id)
+    await asyncio.to_thread(claim.__enter__)
+    try:
+        plan = await asyncio.to_thread(store.trial_plan, trial_id)
+        if plan.status != "queued":
+            raise InvalidTransition("Only a queued trial can be run")
+        journal = StoreJournal(store, trial_id, save_delays)
+        snapshot = await asyncio.to_thread(store.get_snapshot, plan.snapshot_hash)
+        settings = Settings.model_validate(json.loads(snapshot.content)["settings"])
+        if snapshot_trial(case, settings) != snapshot:
+            # The requests would not match the record of what this trial used.
+            await journal.finish("failed", "case_changed")
+        else:
+            await conduct_trial(case, plan.assignments, client, settings, journal)
+        return (await asyncio.to_thread(store.trial_plan, trial_id)).status
+    finally:
+        await asyncio.to_thread(claim.__exit__, None, None, None)

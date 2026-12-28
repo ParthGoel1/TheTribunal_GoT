@@ -60,8 +60,8 @@ test.each(trialFixture.roles.map((role) => [role.role_id, role] as const))(
 test("groups the arguments by side", () => {
   render(<SampleResults trial={trialFixture} />);
   for (const [side, names] of [
-    ["Defence", ["Jon Snow", "Tyrion Lannister"]],
-    ["Prosecution", ["Daenerys Targaryen", "Grey Worm"]],
+    ["Defence arguments", ["Jon Snow", "Tyrion Lannister"]],
+    ["Prosecution arguments", ["Daenerys Targaryen", "Grey Worm"]],
   ] as const) {
     const group = screen.getByRole("region", { name: side });
     const headings = within(group).getAllByRole("article");

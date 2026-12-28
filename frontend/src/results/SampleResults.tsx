@@ -26,10 +26,10 @@ export function SampleResults({ trial }: { trial: CompletedTrial }) {
         ))}
       </div>
 
-      <h3>Arguments</h3>
+      <h3>Advocates</h3>
       <div className="sides">
-        <Side name="Defence" side="defence" advocates={advocates} />
-        <Side name="Prosecution" side="prosecution" advocates={advocates} />
+        <Side name="Defence arguments" side="defence" advocates={advocates} />
+        <Side name="Prosecution arguments" side="prosecution" advocates={advocates} />
       </div>
     </section>
   );

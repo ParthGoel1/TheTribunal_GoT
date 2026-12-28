@@ -4,6 +4,7 @@
 
 .results > h3 {
   margin-top: var(--space-10);
+  font-size: var(--text-subheading);
 }
 
 .results > h3 + p {
@@ -30,8 +31,12 @@
   gap: var(--space-3);
 }
 
+.results .side > h4,
 .result-title :is(h4, h5) {
+  font-family: var(--font-display);
   font-size: var(--text-subheading);
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .sample-tag {

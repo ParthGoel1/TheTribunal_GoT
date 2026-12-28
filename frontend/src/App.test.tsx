@@ -4,16 +4,20 @@ import axe from "axe-core";
 import { expect, test, vi } from "vitest";
 import { App } from "./App";
 import { caseFixture } from "./case/fixture";
+import { trialFixture } from "./results/fixture";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const healthy = () => json({ status: "ok", service: "tribunal" });
+
+const models = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `synthetic/${n}`, label: `Model ${n}` }));
 
 function stubFetch(...replies: Array<() => Promise<Response>>) {
   const fetchMock = vi.fn<typeof fetch>();
   const queue = [...replies];
   fetchMock.mockImplementation(async (url) => {
     if (url === "/api/case") return json(caseFixture);
-    if (url === "/api/models") return json({ version: "t", synthetic: true, models: [] });
+    if (url === "/api/models") return json({ version: "t", synthetic: true, models });
+    if (url === "/api/sample-trials") return json({ sample: true, trial: trialFixture });
     const reply = queue.shift();
     if (!reply) throw new Error("Unexpected request");
     return reply();
@@ -116,4 +120,16 @@ test("shows the case only after the service is healthy", async () => {
   expect(fetchMock.mock.calls.some(([url]) => url === "/api/case")).toBe(false);
   fireEvent.click(button);
   expect(await screen.findByRole("heading", { name: "The missing kettle" })).toBeInTheDocument();
+});
+
+test("has no detectable accessibility violations with the case and sample results", async () => {
+  stubFetch(async () => healthy());
+  const { container } = render(<App />);
+  await screen.findByRole("heading", { name: "The missing kettle" });
+  fireEvent.click(await screen.findByRole("button", { name: "Show sample results" }));
+  await screen.findByRole("region", { name: "Sample results" });
+  const { violations } = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations.map((violation) => violation.id)).toEqual([]);
 });

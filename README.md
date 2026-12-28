@@ -6,8 +6,8 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** app shell, case briefing and trial setup with placeholder models. Trials, live results and deployment are not implemented yet.  
-**Live application:** pending verified deployment.
+**Status:** app shell, case briefing and trial setup with placeholder models. Trials and live results are not implemented yet.  
+**Live application:** https://tribunal-6rzy.onrender.com (early preview, without the case text or trials; the first visit after a quiet period can be slow).
 
 ## How the Tribunal works
 
@@ -58,7 +58,7 @@ React + TypeScript (browser)
 All provider requests use the backend's shared OpenRouter adapter.
 ```
 
-The planned deployment is one container serving both the built frontend and the API, with managed PostgreSQL. The server owns execution, persistence and access control. The browser never receives the OpenRouter key. The inference workflow is fixed and uses native Python orchestration.
+The app deploys as one container serving both the built frontend and the API, with managed PostgreSQL to be added in Turn 5. The server owns execution, persistence and access control. The browser never receives the OpenRouter key. The inference workflow is fixed and uses native Python orchestration.
 
 ## Running the project
 

@@ -262,3 +262,26 @@ Permissive placeholders were written first, so tests failed on behavior rather t
 
 - **Not done:** no push, deployment, purchase, live inference, database or Turn 4 work.
 - **Review status:** awaiting owner review.
+
+## Early preview deployment (checked 28 December 2026, 09:16)
+
+- **Scope:** FR-17 (part), NFR-06 (part). An early preview, not the finished submission.
+- **Publication:** with owner approval, `main` was pushed from `01315d4` to `f9c4dff` (24 December 2026, 16:10), without rewriting history. This supersedes earlier notes that later commits were local.
+- **Deployment:** the owner created the Render service. The agent checked only the public address, https://tribunal-6rzy.onrender.com, and has not seen the Render account or its plan.
+- **Pre-run commit:** `f9c4dff`, clean tree and equal to the remote.
+
+| Check on the live site | Result |
+|---|---|
+| `GET /api/health` | 200 over HTTPS; plain HTTP redirects to HTTPS |
+| `GET /api/case` | 503, case files not installed, as intended |
+| `GET /api/models` | 200, labeled synthetic |
+| `POST /api/configuration-checks` with no roles | Every missing role reported |
+| `POST /api/trials` | 405; no such feature exists |
+| Page, client route and licenses | Served; the script file name matches the local build |
+| Browser | Service running; Versions 1 and 2 both confirmed by the server; **Start trial** disabled |
+| Third-party requests by the page | None |
+| Horizontal scrolling | None at 784 px |
+
+- **Limitations:** wake-up time after sleeping was not measured. The browser console shows one error for the expected 503. FastAPI's `/docs` and `/openapi.json` are public.
+- **Not done:** no case files uploaded, no database, keys or live inference.
+- **Review status:** awaiting owner review.

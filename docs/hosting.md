@@ -1,6 +1,6 @@
 # Hosting comparison
 
-Researched on 24 December 2026 from providers' own pages. Prices are US dollars before tax and can change. **Nothing has been purchased or deployed; the owner has not yet selected a provider.**
+Researched on 24 December 2026 from providers' own pages. Prices are US dollars before tax and can change. **On 28 December 2026 an early preview was verified on Render at https://tribunal-6rzy.onrender.com. The owner was advised to use the free plan. The hosting plan for the finished application is still undecided.**
 
 Needs: one always-on container (512 MB), managed PostgreSQL (1 GB), and a process that keeps running for minutes after the HTTP request that started a trial. The Turn 1 image used about 41 MB of memory when idle.
 

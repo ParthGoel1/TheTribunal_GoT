@@ -23,6 +23,7 @@ Decisions are recorded in our own words. All entries below were approved by Part
 | DEC-17 | A word is a piece of text between whitespace, en dashes or em dashes that contains a letter or digit. Hyphenated words and contractions count once. See [contracts.md](contracts.md). | Split on whitespace only; a language-aware tokenizer | Predictable, and dashes can't be used to exceed the closing limit. Agent's choice in Turn 3, for owner review. | FR-07, AC-08 |
 | DEC-18 | Reject any response with extra or repeated fields, converted types or text around the JSON. Report all problems together, without repeating the response's words. "One sentence" for a position is left to human review. | Repair or ignore small faults; quote the faulty text | Never alters model output silently, and keeps hidden instructions out of retry feedback. Strictness may cause more paid retries. Agent's choice in Turn 3, for owner review. | FR-07, NFR-07, AC-08 |
 | DEC-19 | Models come from a versioned list and must match it exactly. Development entries start with `synthetic/`, and a list may not mix synthetic and real models. | Resolve aliases; allow free text | Prevents hidden substitution and mislabeled models. Agent's choice in Turn 3; real models need approval in Turn 8. | FR-02, FR-03, AC-03 |
+| DEC-20 | Publish an early preview on Render's free plan at https://tribunal-6rzy.onrender.com, without the case text, database or keys. | Wait until the app is complete; pay for hosting now | Tests hosting early at no cost. The free plan sleeps when idle, so a different plan is needed before trials run. The owner approved the push and created the service. | NFR-06, FR-17 |
 
 ## External references
 
@@ -35,4 +36,4 @@ Lessons noted by the owner: atomic run claims, budget preflight, per-attempt cos
 
 ## Still open
 
-Exact revised deadline; hosting provider; seven-model allowlist, pricing and settings; asset redistribution permission, including public display of the case text in the app.
+Exact revised deadline; hosting plan for the finished application; seven-model allowlist, pricing and settings; asset redistribution permission, including public display of the case text in the app.

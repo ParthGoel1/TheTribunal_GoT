@@ -2,7 +2,6 @@ import { useState } from "react";
 import { SampleResults } from "../results/SampleResults";
 import type { Trial } from "../results/trial";
 import { Button } from "../ui/Button";
-import { Panel } from "../ui/Panel";
 import { StatusMessage } from "../ui/StatusMessage";
 import { useRequest } from "../useRequest";
 import { loadModels, type ModelList } from "./api";
@@ -16,8 +15,16 @@ export function TrialSetup({ access }: { access: Access }) {
   const { state, retry, container } = useRequest<ModelList, HTMLElement>(loadModels);
   const [sample, setSample] = useState<Trial | null>(null);
   return (
-    <div className="setup">
-      <Panel title="Set up a trial" ref={container}>
+    <>
+      <section className="page setup" aria-labelledby="setup-title" tabIndex={-1} ref={container}>
+        <h2 id="setup-title">
+          {access === "signed_in" ? "Configure a trial" : "See how a trial works"}
+        </h2>
+        <p className="page-lead">
+          {access === "signed_in"
+            ? "The case, the profiles and the steps are the same in both versions. Only the models differ."
+            : "Choose a version, then look at sample results about an invented case."}
+        </p>
         {state.status === "loading" && (
           <StatusMessage kind="loading">Loading models…</StatusMessage>
         )}
@@ -32,8 +39,8 @@ export function TrialSetup({ access }: { access: Access }) {
         {state.status === "ready" && (
           <SetupForm list={state.data} access={access} onSample={setSample} />
         )}
-      </Panel>
+      </section>
       {sample && <SampleResults trial={sample} />}
-    </div>
+    </>
   );
 }

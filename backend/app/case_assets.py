@@ -125,7 +125,7 @@ def load_case(directory: Path, manifest_path: Path) -> Case:
         charge_sheet=assets["charge_sheet"],
         profiles=MappingProxyType({role.id: assets[role.id] for role in ROLES}),
         sources=assets["sources"],
-        question=_find_question(assets["charge_sheet"]),
+        question=find_question(assets["charge_sheet"]),
     )
 
 
@@ -161,7 +161,7 @@ def _require_sections(asset_id: str, asset: Asset, required: tuple[str, ...]) ->
         raise CaseAssetsInvalid(f"Case asset {asset_id} lacks content for: {', '.join(missing)}")
 
 
-def _find_question(charge_sheet: Asset) -> str:
+def find_question(charge_sheet: Asset) -> str:
     for section in charge_sheet.sections:
         for row in section.rows:
             if len(row) == 2 and row[0] == "Question":

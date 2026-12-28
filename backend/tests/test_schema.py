@@ -168,7 +168,7 @@ def test_migrations_build_a_new_database_and_can_be_repeated(empty_database: Eng
     upgrade(empty_database)
     upgrade(empty_database)
     with empty_database.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0007"
+        assert MigrationContext.configure(connection).get_current_revision() == "0008"
         tables = set(connection.execute(text(TABLE_NAMES)).scalars())
     assert tables == {
         "access_codes",
@@ -213,7 +213,12 @@ def test_reviewer_with_trials_cannot_be_deleted(records: Records) -> None:
 
 def test_human_judgment_must_belong_to_the_trial_owner(records: Records) -> None:
     owner, other = records.reviewer(), records.reviewer()
-    trial = records.trial(owner)
+    trial = records.trial_with_roles(reviewer=owner)
+    records.advance(trial, "running_advocates")
+    records.succeed(trial, *ADVOCATES)
+    records.advance(trial, "running_judges")
+    records.succeed(trial, *JUDGES)
+    records.advance(trial, "completed")
     insert = "INSERT INTO human_judgments (trial_id, reviewer_id, verdict) VALUES (:t, :r, :v)"
     with rejected("23503"):
         records.run(insert, t=trial, r=other, v="UNDECIDED")

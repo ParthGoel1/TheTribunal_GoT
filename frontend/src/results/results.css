@@ -1,71 +1,150 @@
-.results {
-  margin-top: var(--space-14);
-}
-
-.results > h3,
-.progress > h3 {
-  margin-top: var(--space-10);
-  font-size: var(--text-subheading);
-}
-
-.results > h3 + p {
-  margin-top: 0.25rem;
-  color: var(--color-ink-soft);
+.trial-status {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--measure);
+  margin-top: var(--space-4);
 }
 
 .sample-notice {
-  max-width: 44em;
-  margin-top: var(--space-3);
+  max-width: var(--measure);
+  margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px dashed var(--color-control);
   border-radius: var(--radius);
 }
 
-.results > .status {
-  max-width: 44em;
+.trial-part {
+  padding-top: var(--space-10);
+  scroll-margin-top: calc(var(--section-nav) - var(--space-4));
+}
+
+.trial-part > h3,
+.stages > h3 {
+  font-size: 1.75rem;
+}
+
+.part-lead {
+  max-width: var(--measure);
+  margin-top: 0.25rem;
+  color: var(--color-ink-soft);
+}
+
+.model {
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* The bench: three equal seats on one plinth. Subgrid gives every line of a seat the same row in
+   all three, so a long model name or a note can never move a verdict. */
+.bench {
+  display: grid;
+  gap: var(--space-6) var(--space-4);
   margin-top: var(--space-6);
 }
 
-.progress ol {
+.seat {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  gap: var(--space-4) var(--space-6);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  justify-items: center;
+  margin-top: 3.25rem;
+  padding: 0 var(--space-4) var(--space-6);
+  border: 1px solid var(--color-control);
+  border-top: 0;
+  background: var(--color-sheet);
+  text-align: center;
 }
 
-.progress li {
+.seat-arch {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  width: calc(100% + 2px);
+  height: 3.25rem;
+  overflow: visible;
+}
+
+.seat-arch path {
+  fill: var(--color-sheet);
+  stroke: var(--color-control);
+  vector-effect: non-scaling-stroke;
+}
+
+.seat h4 {
+  font-size: var(--text-subheading);
+}
+
+.seat-framework {
+  margin-top: 0.25rem;
+  line-height: 1.35;
+}
+
+/* One neutral style for both verdicts. Never color them by outcome or side. */
+.seat .verdict {
+  align-self: center;
+  justify-self: stretch;
+  margin: var(--space-4) 0;
+  padding: var(--space-3) 0;
+  border-block: 1px solid var(--color-ink);
+  font: 700 1.625rem/1.2 var(--font-display);
+}
+
+.seat .verdict-missing {
+  border-block-style: dashed;
+  color: var(--color-ink-soft);
+  font: 500 var(--text-body) / 1.7 var(--font-body);
+}
+
+.seat-note {
   display: flex;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-4);
+  color: var(--color-ink-soft);
 }
 
-.progress strong {
-  display: block;
-  font-weight: 500;
+.seat .button {
+  align-self: end;
 }
 
-.attempts,
-.provenance {
-  margin: var(--space-4) 0 0;
-  padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--color-control);
+@media (min-width: 52rem) {
+  .bench {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0 var(--space-4);
+    border-bottom: 1rem solid var(--color-stone);
+  }
 }
 
-.attempts {
-  list-style: none;
+.tab-verdict,
+.tab-side {
+  color: var(--color-ink-soft);
 }
 
-.attempts li + li {
-  margin-top: var(--space-2);
+.tab-defence .tab-side {
+  color: var(--color-defence);
+  font-weight: 700;
 }
 
-.missing {
-  margin-top: var(--space-4);
+.tab-prosecution .tab-side {
+  color: var(--color-prosecution);
+  font-weight: 700;
 }
 
 .result {
+  container-type: inline-size;
+  border: 1px solid var(--color-rule);
+  background: var(--color-sheet);
   overflow-wrap: anywhere;
+}
+
+.result-layout {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-6);
 }
 
 .result-title {
@@ -75,45 +154,24 @@
   gap: var(--space-3);
 }
 
-.results .side > h4,
-.result-title :is(h4, h5) {
-  font-family: var(--font-display);
+.result-title h4 {
   font-size: var(--text-subheading);
-  font-weight: 700;
-  line-height: 1.2;
 }
 
-.tag {
-  padding: 0 var(--space-2);
-  border: 1px dashed var(--color-control);
-  border-radius: var(--radius);
-  color: var(--color-ink-soft);
-  font-size: 1rem;
-}
-
-.model,
-.evidence {
-  color: var(--color-ink-soft);
-}
-
-/* One neutral style for both verdicts. Never color them by outcome or side. */
-.verdict {
-  margin-top: var(--space-4);
-  padding: var(--space-3) 0;
-  border-block: 1px solid var(--color-ink);
-  font-family: var(--font-display);
-  font-size: var(--text-subheading);
-  font-weight: 700;
-  line-height: 1.2;
+.result-about .verdict {
+  margin: var(--space-3) 0;
+  font: 700 1.3125rem/1.2 var(--font-display);
 }
 
 .result dl {
   display: grid;
-  gap: var(--space-4);
-  margin: var(--space-4) 0 0;
+  gap: var(--space-6);
+  max-width: var(--measure);
+  margin: 0;
 }
 
 .result dt {
+  color: var(--color-ink-soft);
   font-weight: 500;
 }
 
@@ -121,41 +179,228 @@
   margin: 0.25rem 0 0;
 }
 
-.result ol {
+.lead-detail dd {
+  font: 500 var(--text-lead) / 1.4 var(--font-display);
+}
+
+.points {
   display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding-left: 1.4em;
+  gap: var(--space-6);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: point;
 }
 
-.calls {
-  margin-top: var(--space-4);
-  border-top: 1px solid var(--color-rule);
+.points li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  counter-increment: point;
 }
 
-.calls summary {
-  min-height: var(--target-size);
-  padding: var(--space-2) 0;
-  cursor: pointer;
+.points li::before {
+  content: counter(point);
+  grid-row: span 2;
+  font: 700 var(--text-subheading) / 1.15 var(--font-display);
+}
+
+.claim {
   font-weight: 500;
 }
 
-.calls dl {
+.evidence {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-quote);
+}
+
+.evidence-label {
+  color: var(--color-ink-soft);
+  font-size: var(--text-small);
+}
+
+.answer {
+  margin-top: calc(-1 * var(--space-3));
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--color-control);
+}
+
+.attempts,
+.provenance {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-2) 0 var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-control);
+  list-style: none;
+}
+
+.attempts li + li {
+  margin-top: var(--space-2);
+}
+
+@container (min-width: 46rem) {
+  .result-layout {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: var(--space-14);
+    padding: var(--space-10);
+  }
+
+  .result-title {
+    flex-direction: column;
+  }
+}
+
+.ai-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  margin-top: var(--space-3);
+}
+
+.ai-notice p {
+  max-width: var(--measure);
+}
+
+.stages {
+  margin-top: var(--space-10);
+}
+
+.stages > ol {
+  display: grid;
+  gap: var(--space-6);
+  margin: var(--space-4) 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.stage {
+  padding: var(--space-6);
+  border: 1px solid var(--color-rule);
+  border-top: 4px solid var(--color-control);
+  background: var(--color-sheet);
+}
+
+.stage h4 {
+  font-size: var(--text-subheading);
+}
+
+.stage ul {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage li {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.stage-role {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+}
+
+.stage-model {
+  flex-basis: 100%;
+}
+
+.stages-note {
+  max-width: var(--measure);
+  margin-bottom: var(--space-4);
+}
+
+@media (min-width: 52rem) {
+  .stages > ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.execution {
+  margin-top: var(--space-3);
+  border-block: 1px solid var(--color-control);
+}
+
+.execution[open] {
+  padding-bottom: var(--space-6);
+}
+
+.table-scroll {
+  margin-top: var(--space-6);
+  overflow-x: auto;
+}
+
+.execution table {
+  width: 100%;
+  min-width: 60rem;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+}
+
+.execution :is(th, td) {
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.execution thead th {
+  color: var(--color-ink-soft);
+  font-weight: 500;
+}
+
+.cell-status {
+  display: flex;
   gap: var(--space-2);
-  margin-top: 0;
+}
+
+.execution-notes {
+  margin: var(--space-6) 0;
+}
+
+.execution-notes h4 {
+  font-size: 1.3125rem;
+}
+
+.execution-notes ul {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 50rem;
+  margin: var(--space-2) 0 0;
+  padding-left: 1.2em;
+}
+
+.calls {
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.calls dl,
+.facts,
+.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: var(--space-3) 0 var(--space-6);
 }
 
 .calls dl + dl {
-  margin-top: var(--space-4);
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-rule);
 }
 
-.calls dt {
-  color: var(--color-ink-soft);
-  font-weight: 400;
+.overview {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
 
-.calls dd {
+:is(.calls, .facts, .overview) dt {
+  color: var(--color-ink-soft);
+}
+
+:is(.calls, .facts, .overview) dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }

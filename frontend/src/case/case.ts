@@ -37,10 +37,16 @@ const problemsByCode: Record<string, CaseProblem> = {
   case_assets_invalid: "invalid",
 };
 
-export async function loadCase(signal: AbortSignal): Promise<CaseBriefingData> {
+export const loadCase = (signal: AbortSignal) => load("/api/case", signal);
+
+/** The case as one trial used it. */
+export const loadTrialCase = (trialId: string, signal: AbortSignal) =>
+  load(`/api/trials/${encodeURIComponent(trialId)}/case`, signal);
+
+async function load(path: string, signal: AbortSignal): Promise<CaseBriefingData> {
   let body: unknown;
   try {
-    body = await callApi("/api/case", { signal });
+    body = await callApi(path, { signal });
   } catch (error) {
     if (isSignedOut(error)) throw error;
     const code = error instanceof ApiError ? error.code : "";

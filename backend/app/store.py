@@ -74,6 +74,7 @@ PARSERS = {
 ADVOCATE_IDS = {role.id for role in ROLES if role.kind == "advocate"}
 CLAIM_KEY = "hashtextextended(:id, 0)"
 
+HumanVerdict = Literal["JUSTIFIED", "NOT JUSTIFIED", "UNDECIDED"]
 AttemptStatus = Literal["pending", "received", "succeeded", "failed", "uncertain"]
 
 
@@ -230,6 +231,16 @@ class RoleRecord:
 
 
 @dataclass(frozen=True)
+class HumanJudgment:
+    """The reviewer's own decision about a trial. It is never sent to a model or published."""
+
+    verdict: HumanVerdict
+    reasoning: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
 class TrialRecord:
     id: UUID
     mode: Mode
@@ -247,6 +258,7 @@ class TrialRecord:
     estimated_cost_usd: Decimal | None
     reserved_cost_usd: Decimal | None
     roles: tuple[RoleRecord, ...]
+    human_judgment: HumanJudgment | None
 
     @property
     def duration(self) -> timedelta | None:
@@ -299,6 +311,10 @@ class TrialSummary:
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    snapshot_hash: str
+    # Without repeats, so Version 1 has one and Version 2 seven.
+    models: Sequence[str]
+    judged: bool
     reused_arguments: int
     estimated_cost_usd: Decimal | None
     reserved_cost_usd: Decimal | None
@@ -526,7 +542,11 @@ class TrialStore:
             found = run(
                 connection,
                 "SELECT id, mode, synthetic, status, error_category, created_at, started_at,"
-                " finished_at, (SELECT count(*) FROM role_executions"
+                " finished_at, snapshot_hash,"
+                " ARRAY(SELECT DISTINCT model FROM role_executions"
+                "  WHERE trial_id = trials.id ORDER BY model) AS models,"
+                " EXISTS (SELECT FROM human_judgments WHERE trial_id = trials.id) AS judged,"
+                " (SELECT count(*) FROM role_executions"
                 "  WHERE trial_id = trials.id AND status = 'recovered') AS reused_arguments,"
                 " estimated_cost_usd, reserved_cost_usd,"
                 " calls.latest_known_cost_usd, calls.latest_cost_is_complete"
@@ -583,8 +603,45 @@ class TrialStore:
                 id=trial_id,
             ).all()
             answers = _accepted_answers(connection, [trial_id])
+            judgment = _judgment(connection, trial_id)
         identities = {answer.role_id: _identity(answer) for answer in answers}
-        return _trial_record(trial, roles, attempts, addenda, identities)
+        return _trial_record(trial, roles, attempts, addenda, identities, judgment)
+
+    def save_judgment(
+        self, trial_id: UUID, reviewer_id: UUID, verdict: HumanVerdict, reasoning: str | None
+    ) -> HumanJudgment:
+        """Save the owner's judgment of a completed trial, or replace the one saved earlier.
+
+        Repeating the same judgment changes nothing, so a save whose answer was lost can be sent
+        again. Raises InvalidTransition if the trial isn't completed.
+        """
+        with self._transaction() as connection:
+            status = run(
+                connection,
+                "SELECT status FROM trials WHERE id = :id AND reviewer_id = :reviewer",
+                id=trial_id,
+                reviewer=reviewer_id,
+            ).scalar_one_or_none()
+            if status is None:
+                raise TrialNotFound("Trial not found")
+            if status not in {"completed", "completed_recovered"}:
+                raise InvalidTransition("Only a completed trial can be judged")
+            run(
+                connection,
+                "INSERT INTO human_judgments AS saved (trial_id, reviewer_id, verdict, reasoning)"
+                " VALUES (:trial, :reviewer, :verdict, :reasoning)"
+                " ON CONFLICT (trial_id) DO UPDATE"
+                " SET verdict = :verdict, reasoning = :reasoning, updated_at = now()"
+                " WHERE (saved.verdict, saved.reasoning) IS DISTINCT FROM"
+                "  (CAST(:verdict AS text), CAST(:reasoning AS text))",
+                trial=trial_id,
+                reviewer=reviewer_id,
+                verdict=verdict,
+                reasoning=reasoning,
+            )
+            judgment = _judgment(connection, trial_id)
+        assert judgment is not None  # It has just been saved.
+        return judgment
 
     def get_snapshot(self, content_hash: str) -> Snapshot:
         """Return a stored snapshot after checking that its content still matches its hash."""
@@ -1232,12 +1289,23 @@ def _finish_role(
     )
 
 
+def _judgment(connection: Connection, trial_id: UUID) -> HumanJudgment | None:
+    found = run(
+        connection,
+        "SELECT verdict, reasoning, created_at, updated_at FROM human_judgments"
+        " WHERE trial_id = :id",
+        id=trial_id,
+    ).first()
+    return None if found is None else HumanJudgment(**found._mapping)
+
+
 def _trial_record(
     trial: Row[Any],
     roles: Sequence[Row[Any]],
     attempts: Sequence[Row[Any]],
     addenda: Sequence[Row[Any]],
     identities: Mapping[str, Identity | Literal["simulated"]],
+    judgment: HumanJudgment | None,
 ) -> TrialRecord:
     by_id = {role.role_id: role for role in roles}
     configuration = trial.model_configuration
@@ -1268,6 +1336,7 @@ def _trial_record(
             )
             for role in ROLES
         ),
+        human_judgment=judgment,
     )
 
 

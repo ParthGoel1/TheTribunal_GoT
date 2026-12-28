@@ -3,6 +3,11 @@
   color: var(--color-on-damson);
 }
 
+main:focus,
+h2:focus {
+  outline: none; /* Only moved there by script, after the page has changed */
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -14,6 +19,10 @@
 
 .masthead .columns {
   padding-bottom: 0;
+}
+
+main > .columns {
+  padding-bottom: var(--space-6);
 }
 
 .lead {
@@ -39,6 +48,154 @@
 
 .panel .button {
   margin-top: 1.25rem;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 3;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-sheet);
+  color: var(--color-damson);
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+
+/* The compact header keeps the material of the chamber on every page. */
+.site-header {
+  border-bottom: 4px solid #a9748a; /* The ledge below the arches */
+}
+
+.site-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 var(--space-6);
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-6) 0;
+}
+
+.site-bar h1 {
+  font-size: 1.75rem;
+}
+
+.site-bar h1 a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-size);
+  text-decoration: none;
+}
+
+.arches-mark {
+  width: 3.25rem;
+  fill: #d3a9b8;
+}
+
+.site-bar nav {
+  display: flex;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  gap: var(--space-4);
+}
+
+.site-bar nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  border-bottom: 4px solid transparent;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-bar nav a:hover {
+  text-decoration: underline;
+}
+
+.site-bar nav a[aria-current] {
+  border-color: var(--color-on-damson);
+}
+
+.site-reviewer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.site-reviewer p {
+  overflow-wrap: anywhere;
+}
+
+.site-reviewer .button {
+  flex: none;
+}
+
+.site-problem {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 0 var(--space-6) var(--space-3);
+}
+
+.service {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6) 0;
+}
+
+@media (min-width: 52rem) {
+  .site-bar {
+    grid-template-columns: auto 1fr auto;
+    gap: 0 var(--space-10);
+    padding-top: 0;
+  }
+
+  .site-bar nav {
+    grid-row: auto;
+    grid-column: auto;
+    gap: var(--space-6);
+  }
+
+  .site-bar nav a {
+    min-height: 4rem;
+    padding-top: 4px;
+  }
+}
+
+@media (max-width: 63.99rem) {
+  .site-reviewer span {
+    display: none;
+  }
+}
+
+@media (max-width: 51.99rem) {
+  .site-bar {
+    column-gap: var(--space-4);
+  }
+
+  .site-bar .arches-mark {
+    width: 2rem;
+  }
+
+  .site-reviewer {
+    font-size: var(--text-small);
+  }
+
+  .site-reviewer .button {
+    padding-inline: 0;
+    border-color: transparent;
+    font-size: inherit;
+    text-decoration: underline;
+  }
 }
 
 footer p {
@@ -69,52 +226,17 @@ footer a {
   }
 }
 
-.site-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-6);
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: var(--space-3) var(--space-6);
-  border-bottom: 1px solid var(--color-rule);
-}
-
-.site-nav nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-6);
-  margin-right: auto;
-}
-
-.site-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target-size);
-  color: var(--color-damson);
-  font-weight: 500;
-}
-
-.site-nav a[aria-current] {
-  text-decoration-thickness: 3px;
-}
-
-.site-nav strong {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.site-nav .status {
-  flex-basis: 100%;
-}
-
 .entry {
   max-width: var(--page-width);
   margin: 0 auto;
   padding: 0 var(--space-6) var(--space-18);
 }
 
-.entry:first-child {
+.columns .entry {
+  padding: 0;
+}
+
+main > .entry {
   padding-top: var(--space-14);
 }
 

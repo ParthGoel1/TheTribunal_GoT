@@ -3,6 +3,8 @@
   /* Surfaces and text */
   --color-ground: #e8e9e6;
   --color-sheet: #fbfbfa;
+  --color-stone: #d6d7d3; /* The plinth under the three seats, and quiet fills */
+  --color-quote: #f0f0ed; /* Behind quoted evidence, on the sheet */
   --color-ink: #211a1e;
   --color-ink-soft: #5b5258;
   --color-rule: #c3c1bf;
@@ -27,6 +29,7 @@
   --text-subheading: 1.5rem;
   --text-lead: 1.375rem;
   --text-body: 1.125rem;
+  --text-small: 1rem;
 
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -39,4 +42,6 @@
   --radius: 4px;
   --page-width: 72.5rem;
   --target-size: 2.75rem;
+  --measure: 42rem; /* The widest comfortable line of running text */
+  --section-nav: 3.25rem; /* Height of the sticky page navigation */
 }

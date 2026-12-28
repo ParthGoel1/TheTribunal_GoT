@@ -74,3 +74,7 @@ def test_each_model_is_asked_with_its_approved_settings(
         "temperature": temperature,
         "timeout_seconds": 90,
     }
+
+
+def test_the_approved_assignments_are_the_defaults(approved: Allowlist) -> None:
+    assert approved.default_assignments == {"single_model": VERSION_1, "seven_models": VERSION_2}

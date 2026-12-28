@@ -34,6 +34,8 @@ class ModelList(BaseModel):
     version: str
     synthetic: bool
     models: tuple[ListedModel, ...]
+    # What a new setup starts with, for each version. None leaves the choice to the page.
+    default_assignments: dict[Mode, dict[str, str]] | None
 
 
 def model_router(allowlist: Allowlist) -> APIRouter:
@@ -53,6 +55,7 @@ def model_router(allowlist: Allowlist) -> APIRouter:
                 )
                 for model in allowlist.models
             ),
+            default_assignments=allowlist.default_assignments,
         )
 
     @router.post("/api/configuration-checks")

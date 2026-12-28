@@ -1,6 +1,6 @@
 import { Button } from "./ui/Button";
 import { StatusMessage } from "./ui/StatusMessage";
-import { useRequest } from "./useRequest";
+import { useRequest, type RequestState } from "./useRequest";
 
 type Storage = "ready" | "not_configured" | "needs_migration";
 
@@ -14,43 +14,46 @@ async function checkStorage(signal: AbortSignal): Promise<Storage> {
   return status;
 }
 
-export function StorageStatus() {
-  const { state, retry, container } = useRequest<Storage, HTMLDivElement>(checkStorage);
-  return (
-    <div ref={container} tabIndex={-1}>
-      {state.status === "loading" && (
-        <StatusMessage kind="loading">Checking trial storage…</StatusMessage>
-      )}
-      {state.status === "error" && (
-        <>
-          <StatusMessage kind="error">
-            Trial storage is unavailable, so trials can’t be saved. Sample results still work.
-          </StatusMessage>
-          <Button onClick={retry}>Check storage again</Button>
-        </>
-      )}
-      {state.status === "ready" && <StorageMessage storage={state.data} />}
-    </div>
-  );
+export const useStorage = () => useRequest<Storage, HTMLElement>(checkStorage);
+
+export const hasStorageProblem = (state: RequestState<Storage>) =>
+  state.status === "error" || (state.status === "ready" && state.data === "needs_migration");
+
+/** What stops trials from being saved, and what to do about it. */
+export function StorageProblem({
+  state,
+  retry,
+}: {
+  state: RequestState<Storage>;
+  retry: () => void;
+}) {
+  if (state.status === "error") {
+    return (
+      <>
+        <StatusMessage kind="error">
+          Trial storage is unavailable, so trials can’t be saved. Sample results still work.
+        </StatusMessage>
+        <Button onClick={retry}>Check storage again</Button>
+      </>
+    );
+  }
+  if (state.status === "ready" && state.data === "needs_migration") {
+    return (
+      <StatusMessage kind="error">
+        New trials and judgments can’t be saved, because the database setup isn’t finished. Run the
+        migrations described in the README.
+      </StatusMessage>
+    );
+  }
+  return null;
 }
 
-function StorageMessage({ storage }: { storage: Storage }) {
-  switch (storage) {
-    case "ready":
-      return <StatusMessage kind="success">Trial storage is ready</StatusMessage>;
-    case "not_configured":
-      return (
-        <p className="note">
-          Trials can’t be saved on this server yet, because it has no database. Sample results still
-          work.
-        </p>
-      );
-    case "needs_migration":
-      return (
-        <StatusMessage kind="error">
-          Trials can’t be saved because the database setup isn’t finished. Run the migrations
-          described in the README.
-        </StatusMessage>
-      );
+/** One quiet sentence for the footer while there is nothing to do. */
+export function storageNote(state: RequestState<Storage>): string {
+  if (state.status !== "ready") return "";
+  if (state.data === "ready") return "Trial storage is ready.";
+  if (state.data === "not_configured") {
+    return "Trials can’t be saved on this server yet, because it has no database.";
   }
+  return "";
 }

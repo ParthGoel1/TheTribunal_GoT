@@ -1,3 +1,66 @@
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.page {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-10) var(--space-6) var(--space-18);
+}
+
+.page:focus {
+  outline: none;
+}
+
+.page > .status,
+.page > .button,
+.page-link {
+  margin-top: var(--space-4);
+}
+
+.page-lead {
+  max-width: var(--measure);
+  margin-top: 0.25rem;
+  color: var(--color-ink-soft);
+}
+
+.page a:not(.button) {
+  color: var(--color-damson);
+}
+
+.tag {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--color-control);
+  border-radius: var(--radius);
+  color: var(--color-ink-soft);
+  font-size: var(--text-small);
+}
+
+/* Solid for the real thing, dashed for placeholders. */
+.tag-live {
+  border-style: solid;
+  color: var(--color-ink);
+}
+
+summary {
+  min-height: var(--target-size);
+  padding: var(--space-2) 0;
+  color: var(--color-damson);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+code {
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
 /* Equal-weight arrangements: neither side nor any judge gets more room than another. */
 .sides,
 .judges {

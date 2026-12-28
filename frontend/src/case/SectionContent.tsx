@@ -1,17 +1,24 @@
 import type { Section } from "./case";
 
+type SectionContentProps = {
+  section: Section;
+  /** Numbers are added for reference only. "questions" lets the category of each item stand out. */
+  list?: "plain" | "numbered" | "questions";
+};
+
 /** Renders a section's text, list and table exactly as supplied, always as plain text. */
-export function SectionContent({ section }: { section: Section }) {
+export function SectionContent({ section, list = "plain" }: SectionContentProps) {
   const [header, ...rows] = section.rows;
+  const List = list === "numbered" ? "ol" : "ul";
   return (
     <>
       {section.text && <p>{section.text}</p>}
       {section.items.length > 0 && (
-        <ul>
+        <List className={`case-list case-list-${list}`}>
           {section.items.map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item}>{list === "questions" ? <Question text={item} /> : item}</li>
           ))}
-        </ul>
+        </List>
       )}
       {header && (
         <table>
@@ -35,6 +42,18 @@ export function SectionContent({ section }: { section: Section }) {
           </tbody>
         </table>
       )}
+    </>
+  );
+}
+
+/** Sets off a leading category such as "Urgency:". The wording stays as it is. */
+function Question({ text }: { text: string }) {
+  const category = /^[^\s:?]+:/.exec(text)?.[0];
+  if (!category) return text;
+  return (
+    <>
+      <strong>{category}</strong>
+      {text.slice(category.length)}
     </>
   );
 }

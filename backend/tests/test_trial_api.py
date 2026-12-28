@@ -235,7 +235,7 @@ def test_answers_hold_no_prompts_raw_replies_or_identities(client, site, reviewe
     finish(client, trial)
     for path in (f"/api/trials/{trial}", "/api/trials"):
         text = client.get(path).text
-        for private in ("RAW REPLY", "Synthetic", "kettle", str(reviewer), "First reviewer"):
+        for private in ("RAW REPLY", "Synthetic", str(reviewer), "First reviewer"):
             assert private not in text
 
 

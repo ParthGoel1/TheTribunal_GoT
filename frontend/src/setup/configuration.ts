@@ -1,6 +1,18 @@
 import { roleIds } from "./roles";
 
 export type Mode = "single_model" | "seven_models";
+export const versions: Record<Mode, { number: string; name: string; hint: string }> = {
+  single_model: {
+    number: "Version 1",
+    name: "Single-model Tribunal",
+    hint: "One model performs all seven roles independently.",
+  },
+  seven_models: {
+    number: "Version 2",
+    name: "Multi-model Tribunal",
+    hint: "Seven different models perform one role each.",
+  },
+};
 export type Assignments = Record<string, string>;
 export type Issue = { path: string; code: string; message: string };
 

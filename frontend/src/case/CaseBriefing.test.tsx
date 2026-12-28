@@ -32,7 +32,12 @@ test("shows the question, record, facts, open questions and evidence limits", as
   const { fetchMock } = await renderLoaded();
   expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/case");
   expect(screen.getByText("Was the kettle moved?")).toBeVisible();
-  expect(screen.getByRole("cell", { name: "Nobody" })).toBeVisible();
+  expect(screen.getAllByText("Was the kettle moved?")).toHaveLength(1);
+  expect(screen.getByText("Defendant").parentElement).toHaveTextContent("Nobody");
+  expect(screen.getByRole("link", { name: "Configure a trial" })).toHaveAttribute(
+    "href",
+    "/new-trial",
+  );
   expect(screen.getByRole("heading", { level: 3, name: "Agreed factual record" })).toBeVisible();
   expect(screen.getByText("Who saw it?")).toBeVisible();
   expect(screen.getByText("Rumors.")).toBeVisible();
@@ -55,17 +60,58 @@ test("groups advocates by side and gives every participant the same structure", 
   }
 });
 
-test("shows each opening and expands the full profile on request", async () => {
+test("shows each opening, and the full profile in a drawer on request", async () => {
   await renderLoaded();
   expect(screen.getByText("Judge two opening")).toBeVisible();
-  expect(screen.getByText("Judge two concession")).not.toBeVisible();
-  fireEvent.click(screen.getByText("Full profile of Judge two"));
-  expect(screen.getByText("Judge two concession")).toBeVisible();
+  expect(screen.queryByText("Judge two concession")).toBeNull();
+  const opener = screen.getByRole("button", { name: "Full profile of Judge two" });
+  opener.focus();
+  fireEvent.click(opener);
+  const drawer = screen.getByRole("dialog", { name: "Judge two" });
+  expect(within(drawer).getByText("Judge two opening")).toBeVisible();
+  expect(within(drawer).getByText("Judge two concession")).toBeVisible();
+  fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(opener).toHaveFocus();
+});
+
+test("links to every part of the case and moves the focus there", async () => {
+  await renderLoaded();
+  const parts = screen.getByRole("navigation", { name: "Parts of the case" });
+  expect(within(parts).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Overview",
+    "Agreed facts",
+    "Open questions",
+    "Evidence rules",
+    "Participants",
+  ]);
+  for (const link of within(parts).getAllByRole("link")) {
+    expect(document.querySelector(link.getAttribute("href")!)).toBeInTheDocument();
+  }
+  fireEvent.click(within(parts).getByRole("link", { name: "Open questions" }));
+  expect(screen.getByRole("heading", { name: "Open questions" })).toHaveFocus();
+});
+
+test("numbers the facts and sets off the category of a question without changing a word", async () => {
+  const [record, facts, , ...rest] = caseFixture.charge_sheet.sections;
+  const questions = { ...facts!, heading: "Open questions", items: ["Heat: Was it hot?"] };
+  const charge_sheet = {
+    ...caseFixture.charge_sheet,
+    sections: [record!, facts!, questions, ...rest],
+  };
+  stubFetch(async () => json({ ...caseFixture, charge_sheet }));
+  render(<CaseBriefing />);
+  const fact = await screen.findByText("The kettle was <b>warm</b>.");
+  expect(fact.closest("ol")).toBeInTheDocument();
+  expect(screen.getByText("Heat:").closest("li")).toHaveTextContent(/^Heat: Was it hot\?$/);
 });
 
 test("identifies the case version", async () => {
   await renderLoaded();
-  expect(screen.getByText(/SYNTHETIC-1/)).toHaveTextContent("abcdef012345");
+  const details = screen.getByText("Version details").closest("details");
+  expect(details).toHaveTextContent("SYNTHETIC-1");
+  expect(details).toHaveTextContent(caseFixture.snapshot_hash);
+  expect(details).not.toHaveAttribute("open");
 });
 
 test.each([

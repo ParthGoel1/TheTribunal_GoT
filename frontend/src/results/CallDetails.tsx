@@ -5,12 +5,12 @@ import type { Attempt, CallCost } from "./trial";
 type PaidAttempt = Attempt & { cost: CallCost };
 
 /** What was asked, used and charged in each paid call. Simulated calls have nothing to show. */
-export function CallDetails({ attempts }: { attempts: Attempt[] }) {
+export function CallDetails({ name, attempts }: { name: string; attempts: Attempt[] }) {
   const paid = attempts.filter((attempt): attempt is PaidAttempt => Boolean(attempt.cost));
   if (paid.length === 0) return null;
   return (
     <details className="calls">
-      <summary>Call details</summary>
+      <summary>Call details of {name}</summary>
       {paid.map((attempt) => (
         <dl key={attempt.number} aria-label={`Attempt ${attempt.number}`}>
           {paid.length > 1 && <Item name="Attempt">{attempt.number}</Item>}
@@ -56,6 +56,7 @@ export function foreseen(cost: { estimated_usd: string | null; maximum_usd: stri
 }
 
 const number = new Intl.NumberFormat("en-US");
+export const count = (value: number) => number.format(value);
 
 function tokens({ input_tokens, output_tokens, reasoning_tokens }: Attempt): string {
   if (input_tokens == null && output_tokens == null) return "Unknown";

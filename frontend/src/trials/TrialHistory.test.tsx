@@ -28,12 +28,13 @@ const foreseen = { estimated_usd: "0.02", maximum_usd: "0.15" };
 test("lists each trial with its state, version, time, cost and origin", async () => {
   open(async () =>
     page([
-      { ...entry, id: "a" },
+      { ...entry, id: "a", judged: true },
       { ...entry, id: "b", status: "completed_recovered", reused_arguments: 1 },
       {
         ...entry,
         id: "c",
         mode: "single_model",
+        models: ["synthetic/model-3"],
         status: "failed",
         error_category: "interrupted",
         duration_ms: null,
@@ -57,7 +58,13 @@ test("lists each trial with its state, version, time, cost and origin", async ()
     HTMLElement,
   ];
   expect(within(complete).getByRole("link")).toHaveAttribute("href", "/trials/a");
-  expect(within(complete).getByRole("link")).toHaveTextContent("28 December 2026");
+  expect(within(complete).getByRole("link")).toHaveTextContent("View trial");
+  expect(within(complete).getByRole("link")).toHaveAccessibleName(/^View trial of 28 December 2026/);
+  expect(within(complete).getByRole("heading")).toHaveTextContent(entry.case_title);
+  expect(complete).toHaveTextContent("Started28 December 2026 at 16:00 GMT+5:30");
+  expect(complete).toHaveTextContent("Models7 different models");
+  expect(complete).toHaveTextContent("Judgment recorded");
+  expect(recovered).not.toHaveTextContent("Judgment recorded");
   expect(complete).toHaveTextContent("Complete");
   expect(complete).toHaveTextContent("Simulated");
   expect(complete).toHaveTextContent("Version 2");
@@ -65,9 +72,12 @@ test("lists each trial with its state, version, time, cost and origin", async ()
   expect(recovered).toHaveTextContent("Recovered: 1 reused argument");
   expect(failed).toHaveTextContent("Failed: interrupted");
   expect(failed).toHaveTextContent("Version 1");
-  expect(failed).toHaveTextContent("Time unknown");
+  expect(failed).toHaveTextContent("Time takenUnknown");
+  expect(failed).toHaveTextContent("Modelsynthetic/model-3");
   expect(active).toHaveTextContent("In progress");
   expect(real).toHaveTextContent("At least $0.02");
+  expect(real).toHaveTextContent("Some costs are unknown.");
+  expect(real).toHaveTextContent("Live");
   expect(real).not.toHaveTextContent("Simulated");
 });
 
@@ -78,7 +88,9 @@ test("gives trials started in the same minute different link names", async () =>
       { ...entry, id: "b", created_at: "2026-12-28T10:30:41Z" },
     ]),
   );
-  const names = (await screen.findAllByRole("link")).map((link) => link.textContent);
+  const names = (await screen.findAllByRole("link")).map((link) =>
+    link.getAttribute("aria-label"),
+  );
   expect(new Set(names).size).toBe(2);
 });
 
@@ -112,7 +124,10 @@ test("keeps the list when older trials can't be loaded", async () => {
 test("says so when there are no trials, and offers the next step", async () => {
   open(async () => page([]));
   expect(await screen.findByText(/haven’t started a trial/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Set up a trial" })).toHaveAttribute("href", "/");
+  expect(screen.getByRole("link", { name: "Configure a trial" })).toHaveAttribute(
+    "href",
+    "/new-trial",
+  );
 });
 
 test("explains unavailable storage and lets the reviewer retry", async () => {

@@ -5,16 +5,19 @@ Reading a trial never calls a model. A trial that belongs to someone else looks 
 
 import asyncio
 from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import lru_cache
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from app.access import Reviewer
 from app.budget import refusal_for
+from app.case_api import CaseBriefing, case_briefing
 from app.case_assets import Case
 from app.contracts import AdvocateResult, JudgeResult
 from app.costs import trial_cost
@@ -27,11 +30,14 @@ from app.model_config import Allowlist, Mode, configuration_issues
 from app.pipeline import ConfigurationInvalid, ModelClient, Settings
 from app.roles import ROLES
 from app.sample import Behavior
+from app.snapshots import restore_case
 from app.store import (
+    UNSTORABLE,
     ActiveTrialExists,
     AttemptRecord,
     AttemptStatus,
     BudgetRefused,
+    HumanVerdict,
     InvalidTransition,
     PaidTrialActive,
     ReviewerNotAllowed,
@@ -65,6 +71,32 @@ class Estimate(BaseModel):
     maximum_usd: Decimal
     # Why it would be refused now. Starting the trial decides for certain.
     refusal: Literal["budget_refused", "trial_limit_reached"] | None
+
+
+def _storable(text: str) -> str | None:
+    """Reasoning exactly as written, or None if it says nothing."""
+    if UNSTORABLE.search(text):
+        raise ValueError("Contains a character that can't be saved")
+    return text if text.strip() else None
+
+
+class JudgmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verdict: HumanVerdict
+    # The same limit as in PostgreSQL.
+    reasoning: (
+        Annotated[str, StringConstraints(max_length=5000), AfterValidator(_storable)] | None
+    ) = None
+
+
+class JudgmentView(BaseModel):
+    """The reviewer's own judgment. Never include it in anything public."""
+
+    verdict: HumanVerdict
+    reasoning: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class CostView(BaseModel):
@@ -121,6 +153,8 @@ class RoleView(BaseModel):
 
 class TrialFacts(BaseModel):
     id: UUID
+    # From the trial's own snapshot, not from the case that is installed now.
+    case_title: str
     mode: Mode
     # True if a fake model wrote every result.
     simulated: bool
@@ -135,16 +169,22 @@ class TrialFacts(BaseModel):
 
 
 class TrialEntry(TrialFacts):
+    # Without repeats: one for Version 1, seven for Version 2.
+    models: list[str]
+    judged: bool
     reused_arguments: int
 
 
 class TrialView(TrialFacts):
+    question: str
     allowlist_version: str
     snapshot_hash: str
     recovery_allowed: bool
     # "verified" only if all seven results are. Others are no clean experiments. None until then.
     identity: Literal["simulated", "verified", "unverified"] | None
     roles: list[RoleView]
+    # None if the reviewer hasn't saved one. That is not the same as UNDECIDED.
+    human_judgment: JudgmentView | None
 
 
 class TrialPage(BaseModel):
@@ -169,6 +209,20 @@ def trial_router(
         if store is None:
             raise storage_problem()
         return store
+
+    @lru_cache(maxsize=16)  # Snapshots never change, and most trials share one.
+    def recorded_case(snapshot_hash: str) -> Case:
+        return restore_case(ready_store().get_snapshot(snapshot_hash))
+
+    def own_trial(trial_id: str, reviewer: Reviewer) -> TrialRecord:
+        try:
+            return ready_store().get_trial(UUID(trial_id), reviewer.id)
+        except (TrialNotFound, ValueError) as error:
+            raise _not_found() from error
+
+    def facts(trial: TrialRecord | TrialSummary) -> dict[str, object]:
+        title = recorded_case(trial.snapshot_hash).charge_sheet.title
+        return _facts(trial) | {"case_title": title}
 
     def model_client(behavior: Behavior | None) -> ModelClient:
         if allowlist.synthetic:
@@ -250,7 +304,12 @@ def trial_router(
         page = found[:limit]
         return TrialPage(
             trials=[
-                TrialEntry(**_facts(trial), reused_arguments=trial.reused_arguments)
+                TrialEntry(
+                    **facts(trial),
+                    models=list(trial.models),
+                    judged=trial.judged,
+                    reused_arguments=trial.reused_arguments,
+                )
                 for trial in page
             ],
             next=page[-1].id if len(found) > limit else None,
@@ -258,20 +317,45 @@ def trial_router(
 
     @router.get("/api/trials/{trial_id}")
     def get_trial(trial_id: str, reviewer: SignedIn) -> TrialView:
-        try:
-            trial = ready_store().get_trial(UUID(trial_id), reviewer.id)
-        except (TrialNotFound, ValueError) as error:
-            raise problem(404, "trial_not_found", "There is no such trial.") from error
+        trial = own_trial(trial_id, reviewer)
+        judgment = trial.human_judgment
         return TrialView(
-            **_facts(trial),
+            **facts(trial),
+            question=recorded_case(trial.snapshot_hash).question,
             allowlist_version=trial.allowlist_version,
             snapshot_hash=trial.snapshot_hash,
             recovery_allowed=trial.recovery_allowed,
             identity=trial.identity,
             roles=[_role(role, trial.synthetic) for role in trial.roles],
+            human_judgment=judgment and JudgmentView(**asdict(judgment)),
         )
 
+    @router.get("/api/trials/{trial_id}/case")
+    def get_trial_case(trial_id: str, reviewer: SignedIn) -> CaseBriefing:
+        """The case as this trial used it, even if another version is installed now."""
+        return case_briefing(recorded_case(own_trial(trial_id, reviewer).snapshot_hash))
+
+    @router.put("/api/trials/{trial_id}/human-judgment")
+    def save_judgment(trial_id: str, request: JudgmentRequest, reviewer: SignedIn) -> JudgmentView:
+        """Save or replace the reviewer's own judgment. This never calls a model."""
+        if storage_status(ready_store().engine) != "ready":
+            raise storage_problem()
+        try:
+            judgment = ready_store().save_judgment(
+                UUID(trial_id), reviewer.id, request.verdict, request.reasoning
+            )
+        except (TrialNotFound, ValueError) as error:
+            raise _not_found() from error
+        except InvalidTransition as error:
+            message = "Only a completed trial can be judged."
+            raise problem(409, "trial_not_completed", message) from error
+        return JudgmentView(**asdict(judgment))
+
     return router
+
+
+def _not_found() -> HTTPException:
+    return problem(404, "trial_not_found", "There is no such trial.")
 
 
 def _refusal(error: Exception) -> HTTPException:

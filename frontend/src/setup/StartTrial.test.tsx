@@ -82,11 +82,13 @@ test("starts the chosen setup and opens the trial", async () => {
 test("nothing starts by itself, and reuse is off until chosen", async () => {
   const { starts } = await open();
   expect(starts()).toHaveLength(0);
-  const reuse = screen.getByRole("checkbox", { name: /Reuse an earlier argument/ });
+  const reuse = screen.getByRole("checkbox", { name: /Reuse an earlier argument/, hidden: true });
   expect(reuse).not.toBeChecked();
+  expect(reuse.closest("details")).not.toHaveAttribute("open");
   expect(reuse).toHaveAccessibleDescription(/same participant.*labeled/);
   fireEvent.click(reuse);
-  fireEvent.change(screen.getByLabelText("What the fake model does"), {
+  expect(screen.getByText(/^Advanced options/)).toHaveTextContent("argument reuse is on");
+  fireEvent.change(screen.getByLabelText("Simulation scenario"), {
     target: { value: "advocate_failed" },
   });
   press();
@@ -173,12 +175,12 @@ test("reports an ended session", async () => {
 
 test("says plainly that the trial is simulated and free", async () => {
   await open();
-  expect(button()).toHaveAccessibleDescription(/fake model.*costs nothing/);
+  expect(button()).toHaveAccessibleDescription(/placeholder responses.*costs nothing/);
 });
 
 test("starts a trial with real models without any simulation control", async () => {
   const { starts } = await open([started], "signed_in", live);
-  expect(screen.queryByLabelText("What the fake model does")).toBeNull();
+  expect(screen.queryByLabelText("Simulation scenario")).toBeNull();
   const start = screen.getByRole("button", { name: "Start paid trial" });
   expect(start).toHaveAccessibleDescription(/real models.*costs money/i);
   fireEvent.click(start);
@@ -219,7 +221,7 @@ test("a new setup gets a new estimate, and a broken one none", async () => {
   fireEvent.click(screen.getByRole("radio", { name: /Version 2/ }));
   await vi.waitFor(() => expect(estimates()).toHaveLength(2));
   expect(JSON.parse(String(estimates()[1]![1]?.body)).mode).toBe("seven_models");
-  fireEvent.change(screen.getByLabelText("Judge A"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText(/^Judge A/), { target: { value: "" } });
   expect(screen.getByText(/once every role has a model/)).toBeVisible();
   expect(estimates()).toHaveLength(2);
 });
@@ -242,7 +244,48 @@ test("nobody is asked for an estimate without signing in", async () => {
 
 test("explains why nothing can start without storage", async () => {
   await open([], "unavailable");
-  const start = screen.getByRole("button", { name: "Start trial" });
-  expect(start).toBeDisabled();
-  expect(start).toHaveAccessibleDescription(/can’t save trials/);
+  expect(screen.queryByRole("button", { name: /^Start/ })).toBeNull();
+  expect(screen.getByText(/can’t save trials/)).toBeVisible();
+});
+
+// DEC-65: the approved assignments come from the server's registry.
+const roles = [
+  "jon_snow",
+  "tyrion_lannister",
+  "daenerys_targaryen",
+  "grey_worm",
+  "judge_a",
+  "judge_b",
+  "judge_c",
+];
+const model = (n: number) => `synthetic/model-${n}`;
+const defaults = {
+  single_model: Object.fromEntries(roles.map((role) => [role, model(3)])),
+  seven_models: Object.fromEntries(roles.map((role, index) => [role, model(8 - index)])),
+};
+
+test("starts with the approved model of every role, which can still be changed", async () => {
+  await open([], "signed_in", { ...live, default_assignments: defaults });
+  expect(screen.getByLabelText("Model for all seven roles")).toHaveValue(model(3));
+  fireEvent.click(screen.getByRole("radio", { name: /Version 2/ }));
+  expect(screen.getByLabelText("Jon Snow")).toHaveValue(model(8));
+  expect(screen.getByLabelText(/^Judge C/)).toHaveValue(model(2));
+  expect(screen.getByText(/starts with the approved model for each role/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Jon Snow"), { target: { value: model(1) } });
+  expect(screen.getByLabelText("Jon Snow")).toHaveValue(model(1));
+});
+
+test("doesn't start with an approved model that can't be used now", async () => {
+  const list = live.models.map((each, index) =>
+    index === 2 ? { ...each, problem: "unavailable" } : each,
+  );
+  await open([], "signed_in", { ...live, models: list, default_assignments: defaults });
+  expect(screen.getByLabelText("Model for all seven roles")).toHaveValue(model(1));
+});
+
+test("says in simulation mode that live trials can still be opened", async () => {
+  await open();
+  const notice = screen.getByText("Simulation mode.").closest("div");
+  expect(notice).toHaveTextContent(/No AI is used here.*spends no money/);
+  expect(notice).toHaveTextContent(/Live trials that were saved earlier can still be opened/);
 });

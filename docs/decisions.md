@@ -94,6 +94,19 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-61 | Show reviewers the estimate, the maximum and why a trial is refused, but no budget amounts. Set limits only from the owner's terminal, with 5 paid trials per reviewer in 24 hours unless chosen otherwise. | Show the remaining budget; an admin page | Reviewers can judge the cost, and there is no page to attack. | FR-02, NFR-02, NFR-03 |
 | DEC-62 | Use the seven models, providers and settings in [live-run-plan.md](live-run-plan.md). Replace `gpt-5-mini` with `gpt-oss-120b` in Version 1 and for Judge A, and `gpt-4.1-mini` with `gpt-6-luna`. | Send `max_completion_tokens` and drop `minItems` for Azure; keep `gpt-4.1-mini` until 14 January 2027 | `gpt-5-mini` is left only at Azure, which lists neither `max_tokens` nor support for `minItems`. `gpt-4.1-mini` is about to be retired. Our safeguards stay as they are. | FR-02, FR-03, NFR-03, AC-02, AC-03 |
 
+## Proposed in Turn 9
+
+**Proposed by the agent on 28 December 2026, for owner review.** The code already follows them.
+
+| ID | Choice | Alternatives | Reason | Affected |
+|---|---|---|---|---|
+| DEC-63 | Keep one current human judgment per trial, with the dates of its first and latest save. The latest save wins. PostgreSQL accepts it only for completed or recovered trials (migration `0008`). Only the trial's owner can read it. | A history of versions; warn about a second tab; allow judging failed trials | Meets FR-15 with the table that already existed. A history would store opinions that the person took back. | FR-15, AC-15 |
+| DEC-64 | A trial's owner can read the case and profiles from that trial's snapshot, and trials show the title and question from it. Prompts still have no endpoint. | Show the installed case beside old trials | After a case update, the installed text could differ from what the participants read. | FR-12, FR-18, NFR-07 |
+| DEC-65 | The registry of approved models also names the model of each role in both versions. The form starts with them if all can be used. The server checks them when it loads the list. | Write them into the frontend; keep "the first seven models" | One place to approve and change them. The assignments of DEC-62 are unchanged. | FR-02, FR-03 |
+| DEC-66 | Three pages for reviewers: `/`, `/new-trial` and `/trials`. The illustrated opening is only for visitors. | Keep case and setup on one page | Each task gets its own address and starts at the top of the page. Extends DEC-46. | NFR-05 |
+| DEC-67 | Show times in the reader's own time zone, always with its name. Execution details also give UTC. | UTC everywhere | Easier to recognize, and still exact where records are compared. | NFR-05 |
+| DEC-68 | While a trial runs, show that a judge is done, but no verdict until all three are in. | Show each verdict as it arrives | The first verdict would weigh more only because its model was fast. The API still returns each saved result to the trial's owner. | FR-11, AC-10 |
+
 ## Revisions in Turn 8A.1
 
 **Accepted by the owner on 28 December 2026, for offline implementation and verification.** Written as proposals earlier that day, after the review of Turn 8A. The rows above keep their original wording; where they differ, the text here applies. DEC-53 and DEC-57 are unchanged. None of this has been seen with a real provider.

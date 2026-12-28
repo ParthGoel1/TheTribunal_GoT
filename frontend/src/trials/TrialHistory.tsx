@@ -1,12 +1,13 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, isSignedOut } from "../api";
-import { formatCost, formatDuration, formatExactDate } from "../format";
+import { formatCost, formatDate, formatDuration, formatPrecisely } from "../format";
 import { Link } from "../router";
 import { SessionEnd } from "../session/session";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { StatusIcon, StatusMessage, type StatusKind } from "../ui/StatusMessage";
 import { useRequest } from "../useRequest";
-import { isActive, loadTrials, versionNames, type TrialEntry, type TrialPageData } from "./trials";
+import { isActive, loadTrials, versionName, type TrialEntry, type TrialPageData } from "./trials";
 import "./trials.css";
 
 const loadNewest = (signal: AbortSignal) => loadTrials(null, signal);
@@ -50,7 +51,7 @@ function Entries({ first }: { first: TrialPageData }) {
   if (page.trials.length === 0) {
     return (
       <p className="page-link">
-        You haven’t started a trial yet. <Link href="/">Set up a trial</Link>
+        You haven’t started a trial yet. <Link href="/new-trial">Configure a trial</Link>
       </p>
     );
   }
@@ -75,7 +76,7 @@ function Entries({ first }: { first: TrialPageData }) {
 
   return (
     <>
-      <ul className="history" ref={list}>
+      <ul className="docket" ref={list}>
         {page.trials.map((trial) => (
           <Entry key={trial.id} trial={trial} />
         ))}
@@ -97,24 +98,60 @@ function Entries({ first }: { first: TrialPageData }) {
 
 function Entry({ trial }: { trial: TrialEntry }) {
   const { kind, text } = outcome(trial);
-  const time =
-    trial.duration_ms === null
-      ? "Time unknown"
-      : `${isActive(trial) ? "Time so far" : "Time"}: ${formatDuration(trial.duration_ms)}`;
+  const [onlyModel, ...others] = trial.models;
   return (
     <li>
-      <div className="history-title">
-        <Link href={`/trials/${trial.id}`}>{formatExactDate(trial.created_at)}</Link>
-        {trial.simulated && <span className="tag">Simulated</span>}
+      <div className="docket-main">
+        <h3>{trial.case_title}</h3>
+        <p>{versionName(trial.mode)}</p>
+        <div className="docket-state">
+          <p>
+            <StatusIcon kind={kind} />
+            <span>{text}</span>
+          </p>
+          {trial.judged && (
+            <p>
+              <StatusIcon kind="success" />
+              <span>Judgment recorded</span>
+            </p>
+          )}
+          <span className={trial.simulated ? "tag" : "tag tag-live"}>
+            {trial.simulated ? "Simulated" : "Live"}
+          </span>
+        </div>
       </div>
-      <p className="history-outcome">
-        <StatusIcon kind={kind} />
-        <span>{text}</span>
-      </p>
-      <p className="note">
-        {versionNames[trial.mode]}. {time}. {formatCost(trial.cost)}.
-      </p>
+      <dl>
+        <Fact name="Started">
+          <time dateTime={trial.created_at}>{formatDate(trial.created_at)}</time>
+        </Fact>
+        <Fact name={isActive(trial) ? "Time so far" : "Time taken"}>
+          {trial.duration_ms === null ? "Unknown" : formatDuration(trial.duration_ms)}
+        </Fact>
+        <Fact name={others.length > 0 ? "Models" : "Model"}>
+          {others.length > 0 ? `${trial.models.length} different models` : (onlyModel ?? "Unknown")}
+        </Fact>
+        <Fact name="Cost">
+          {formatCost(trial.cost)}
+          {trial.cost && !trial.cost.complete && ". Some costs are unknown."}
+        </Fact>
+      </dl>
+      <ButtonLink
+        kind="secondary"
+        href={`/trials/${trial.id}`}
+        aria-label={`View trial of ${formatPrecisely(trial.created_at)}`}
+      >
+        View trial
+      </ButtonLink>
     </li>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
   );
 }
 

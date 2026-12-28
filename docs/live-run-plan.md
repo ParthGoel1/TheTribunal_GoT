@@ -20,7 +20,7 @@ Temperature stays 0.7, except for `gpt-6-luna`, which has no such setting. The t
 
 - **All seven** list `max_tokens`, `response_format` and `structured_outputs` for the chosen provider, and hold the prompts many times over. A local copy of the registry accepts them, and both configurations pass the server's checks.
 - **Seven different models:** each has its own canonical name. The open ones have separate model cards. `gpt-6-luna` and `gpt-oss-120b` share a developer, as do the two Gemini models.
-- **Data:** all seven endpoints are in OpenRouter's [list for zero data retention](https://openrouter.ai/api/v1/endpoints/zdr). It includes "safety retention", where text may be kept to prevent abuse but not for training.
+- **Data:** none of the seven endpoints trains on our text, according to OpenRouter's [list](https://openrouter.ai/api/v1/endpoints/zdr). Four promise zero retention: DeepInfra and the three at Parasail. OpenAI and Google Vertex are marked "safety retention" and may keep text to prevent abuse ([evidence](verification.md#zero-data-retention-results)).
 - **Reasoning must be set for `deepseek-v4-flash`.** Left out, it defaults to `high`, which could use up the whole output limit.
 - **Why Parasail:** DeepInfra also offers slower `flex` endpoints for these models. OpenRouter may choose them by itself for open models, and our request doesn't exclude them. Parasail has none for these three models.
 

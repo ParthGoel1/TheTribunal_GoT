@@ -1023,3 +1023,26 @@ One call to each model with the invented case, in its Version 2 role, 28 Decembe
 - **Pre-run commit:** the commit containing this heading, made on a clean tree at `ecf4f7d`.
 - **Owner's instructions (summary):** the course instructor supplied the key, and the owner doesn't control its account, limit or privacy settings. Don't try to change them or ask for another key. The ceiling of $0.80 includes everything already spent. Before the official case is run, find out whether the chosen endpoints support explicit zero-data-retention routing for each request, and report problems.
 - **Excluded:** the official case, account settings, and changes to what the app sends.
+
+### Zero data retention results
+
+Read on 28 December 2026 at 13:29 UTC from OpenRouter's [list](https://openrouter.ai/api/v1/endpoints/zdr) and [documentation](https://openrouter.ai/docs/guides/features/zdr). The live calls used the invented case and a temporary wrapper outside the repository that added `provider.zdr: true`. The app itself **doesn't send this yet**.
+
+| Model | Endpoint | Listed as | Call with `zdr: true` |
+|---|---|---|---|
+| `openai/gpt-oss-120b` | `deepinfra/bf16` | Zero retention | Passed |
+| `qwen/qwen3-235b-a22b-2507` | `parasail/fp8` | Zero retention | Passed |
+| `mistralai/mistral-small-3.2-24b-instruct` | `parasail/bf16` | Zero retention | Passed |
+| `deepseek/deepseek-v4-flash` | `parasail/fp8` | Zero retention | Passed |
+| `openai/gpt-6-luna` | `openai` | **Safety retention** | Passed |
+| `google/gemini-3.1-flash-lite` | `google-vertex/global` | **Safety retention** | Passed |
+| `google/gemini-3-flash-preview` | `google-vertex/global` | **Safety retention** | Passed |
+
+- **What the flag does:** it can only make routing stricter, without any change to the account. It excludes endpoints that OpenRouter classes as storing or training.
+- **What it doesn't do:** it still reaches safety retention endpoints if the account allows them. The last three calls show that this account does. No setting of a single request excludes them. That needs an account setting or a guardrail, which aren't ours to change.
+- **Version 1** can therefore run entirely on zero retention. **Version 2** can't, with three of its models.
+- **Strict alternatives for the three:** both Gemini models have none on the list. `gpt-6-luna` has one at Azure, which doesn't fit our request, for the same reasons as `gpt-5-mini`.
+- **Limits of this evidence:** a successful call shows that the endpoint is allowed, not that nothing was stored. That rests on what OpenRouter and the providers state. OpenRouter's own logging depends on the account, which the course instructor controls and we can't read.
+- **Correction:** the plan said that all seven are in the zero retention list. That is true, but the list includes safety retention, which applies to three of them.
+- **Cost:** seven calls for $0.00414627, equal to OpenRouter's records. The total is now $0.01350822 of $0.80.
+- **Not done:** no official case text, account change, code change or push.

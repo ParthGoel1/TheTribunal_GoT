@@ -72,7 +72,7 @@ test("groups the arguments by side", () => {
 
 test("shows model text as text, never as markup", () => {
   const [first, ...rest] = trialFixture.roles;
-  if (first?.kind !== "advocate") throw new Error("Unexpected fixture");
+  if (first?.kind !== "advocate" || !first.output) throw new Error("Unexpected fixture");
   const attack = '<img src=x onerror="alert(1)"><b>bold</b>';
   const trial = {
     ...trialFixture,

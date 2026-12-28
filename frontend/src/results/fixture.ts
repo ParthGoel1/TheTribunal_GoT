@@ -1,4 +1,7 @@
-import type { AdvocateRole, CompletedTrial, JudgeRole } from "./trial";
+import type { AdvocateRole, Attempt, JudgeRole, Judgment, RoleResult, Trial } from "./trial";
+import type { Issue } from "../setup/configuration";
+
+const fresh = { attempts: [{ number: 1, status: "succeeded", error: null }], recovered_from: null } satisfies Partial<RoleResult>;
 
 const advocate = (role_id: string, side: AdvocateRole["side"], model: number): AdvocateRole => ({
   role_id,
@@ -6,6 +9,7 @@ const advocate = (role_id: string, side: AdvocateRole["side"], model: number): A
   side,
   model: `synthetic/model-${model}`,
   status: "succeeded",
+  ...fresh,
   output: {
     position: `Position of ${role_id}`,
     arguments: [1, 2, 3].map((n) => ({
@@ -23,7 +27,7 @@ const advocate = (role_id: string, side: AdvocateRole["side"], model: number): A
 
 const judge = (
   role_id: string,
-  verdict: JudgeRole["output"]["verdict"],
+  verdict: Judgment["verdict"],
   model: number,
 ): JudgeRole => ({
   role_id,
@@ -31,6 +35,7 @@ const judge = (
   side: null,
   model: `synthetic/model-${model}`,
   status: "succeeded",
+  ...fresh,
   output: {
     verdict,
     main_principle: `Principle of ${role_id}`,
@@ -46,9 +51,10 @@ const judge = (
   },
 });
 
-export const trialFixture: CompletedTrial = {
+export const trialFixture: Trial = {
   mode: "seven_models",
   status: "completed",
+  error_category: null,
   roles: [
     advocate("jon_snow", "defence", 1),
     advocate("tyrion_lannister", "defence", 2),
@@ -59,3 +65,104 @@ export const trialFixture: CompletedTrial = {
     judge("judge_c", "JUSTIFIED", 7),
   ],
 };
+
+const failed = (number: number, category: string, issues: Issue[] = []): Attempt => ({
+  number,
+  status: "failed",
+  error: { category, issues },
+});
+const uncertain = (category: string): Attempt => ({
+  number: 1,
+  status: "uncertain",
+  error: { category, issues: [] },
+});
+const issues = [
+  { path: "arguments", code: "missing", message: "This field is required" },
+  { path: "closing", code: "missing", message: "This field is required" },
+];
+
+/** Changes some roles of the completed trial. A role without a result has no output. */
+function variant(trial: Partial<Trial>, changes: Record<string, Partial<RoleResult>>): Trial {
+  const roles = trialFixture.roles.map((role) => {
+    const change = changes[role.role_id];
+    if (!change) return role;
+    const kept = change.status === "succeeded" || change.status === "recovered";
+    return { ...role, ...change, output: kept ? role.output : null } as RoleResult;
+  });
+  return { ...trialFixture, ...trial, roles };
+}
+
+const notStarted: Partial<RoleResult> = { status: "pending", attempts: [] };
+const noJudges = { judge_a: notStarted, judge_b: notStarted, judge_c: notStarted };
+
+export const retriedTrial = variant(
+  {},
+  {
+    tyrion_lannister: {
+      status: "succeeded",
+      attempts: [
+        failed(1, "invalid_output", issues),
+        { number: 2, status: "succeeded", error: null },
+      ],
+    },
+  },
+);
+
+export const runningTrial = variant(
+  { status: "running_advocates" },
+  {
+    tyrion_lannister: {
+      status: "running",
+      attempts: [
+        failed(1, "invalid_output", issues),
+        { number: 2, status: "pending", error: null },
+      ],
+    },
+    grey_worm: { status: "running", attempts: [{ number: 1, status: "pending", error: null }] },
+    ...noJudges,
+  },
+);
+
+export const recoveredTrial = variant(
+  { status: "completed_recovered" },
+  {
+    grey_worm: {
+      status: "recovered",
+      attempts: [failed(1, "model_error"), failed(2, "model_error")],
+      recovered_from: {
+        trial_id: "7d0c4f7e-0000-4000-8000-000000000001",
+        attempt_id: "7d0c4f7e-0000-4000-8000-000000000002",
+        attempt_number: 1,
+        model: "synthetic/model-4",
+        returned_model: "synthetic/model-4-build-7",
+        completed_at: "2026-12-20T10:30:00Z",
+      },
+    },
+  },
+);
+
+export const advocateFailedTrial = variant(
+  { status: "failed", error_category: "role_failed" },
+  {
+    daenerys_targaryen: {
+      status: "failed",
+      attempts: [failed(1, "invalid_output", issues), failed(2, "model_error")],
+    },
+    ...noJudges,
+  },
+);
+
+export const judgeFailedTrial = variant(
+  { status: "failed", error_category: "role_failed" },
+  { judge_c: { status: "failed", attempts: [failed(1, "model_error"), failed(2, "model_error")] } },
+);
+
+export const unknownOutcomeTrial = variant(
+  { status: "failed", error_category: "role_failed" },
+  { jon_snow: { status: "uncertain", attempts: [uncertain("timeout")] }, ...noJudges },
+);
+
+export const interruptedTrial = variant(
+  { status: "failed", error_category: "interrupted" },
+  { jon_snow: { status: "uncertain", attempts: [uncertain("interrupted")] }, ...noJudges },
+);

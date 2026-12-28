@@ -2,7 +2,8 @@
   margin-top: var(--space-14);
 }
 
-.results > h3 {
+.results > h3,
+.progress > h3 {
   margin-top: var(--space-10);
   font-size: var(--text-subheading);
 }
@@ -18,6 +19,49 @@
   padding: var(--space-3) var(--space-4);
   border: 1px dashed var(--color-control);
   border-radius: var(--radius);
+}
+
+.results > .status {
+  max-width: 44em;
+  margin-top: var(--space-6);
+}
+
+.progress ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.progress strong {
+  display: block;
+  font-weight: 500;
+}
+
+.attempts,
+.provenance {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-control);
+}
+
+.attempts {
+  list-style: none;
+}
+
+.attempts li + li {
+  margin-top: var(--space-2);
+}
+
+.missing {
+  margin-top: var(--space-4);
 }
 
 .result {
@@ -39,7 +83,7 @@
   line-height: 1.2;
 }
 
-.sample-tag {
+.tag {
   padding: 0 var(--space-2);
   border: 1px dashed var(--color-control);
   border-radius: var(--radius);

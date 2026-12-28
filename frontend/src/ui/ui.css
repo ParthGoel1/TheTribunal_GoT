@@ -47,7 +47,7 @@
   gap: var(--space-3);
 }
 
-.status svg {
+.status-icon {
   flex: none;
   width: 1.5rem;
   height: 1.5rem;
@@ -63,7 +63,7 @@
   color: var(--color-ink-soft);
 }
 
-.status-loading svg {
+.status-icon.status-loading {
   animation: turn 1.2s linear infinite;
 }
 

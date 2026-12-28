@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { expect, test, vi } from "vitest";
-import { trialFixture } from "../results/fixture";
+import { recoveredTrial, trialFixture } from "../results/fixture";
 import { TrialSetup } from "./TrialSetup";
 
 const models = {
@@ -37,9 +37,18 @@ function stubFetch({
       fetchMock.mock.calls
         .filter(([url]) => url === "/api/configuration-checks")
         .map(([, init]) => JSON.parse(String(init?.body))),
+    samples: () =>
+      fetchMock.mock.calls
+        .filter(([url]) => url === "/api/sample-trials")
+        .map(([, init]) => JSON.parse(String(init?.body))),
     urls: () => fetchMock.mock.calls.map(([url]) => String(url)),
   };
 }
+
+const modelSelects = () =>
+  screen
+    .getAllByRole<HTMLSelectElement>("combobox")
+    .filter((select) => select !== screen.queryByLabelText("Sample to show"));
 
 async function renderSetup(options?: Parameters<typeof stubFetch>[0]) {
   const requests = stubFetch(options);
@@ -60,7 +69,7 @@ test("labels the models as placeholders", async () => {
 
 test("version 1 assigns one model to all seven roles", async () => {
   const { checks } = await renderSetup();
-  expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  expect(modelSelects()).toHaveLength(1);
   choose("Model for all seven roles", "synthetic/model-3");
   check();
   expect(await screen.findByText("This setup is valid.")).toBeVisible();
@@ -73,7 +82,7 @@ test("version 1 assigns one model to all seven roles", async () => {
 test("version 2 starts with seven different models, grouped by role", async () => {
   const { checks } = await renderSetup();
   chooseVersion2();
-  expect(screen.getAllByRole("combobox")).toHaveLength(7);
+  expect(modelSelects()).toHaveLength(7);
   for (const [group, count] of [
     ["Defence", 2],
     ["Prosecution", 2],
@@ -244,8 +253,31 @@ test.each([
   expect(results()).not.toBeInTheDocument();
 });
 
+test("asks for the chosen kind of sample", async () => {
+  const { samples } = await renderSetup({
+    sample: async () => json({ sample: true, trial: recoveredTrial }),
+  });
+  const picker = screen.getByLabelText("Sample to show");
+  expect(picker).toHaveDisplayValue("Completed trial");
+  fireEvent.change(picker, { target: { value: "recovered" } });
+  showSample();
+  expect(await screen.findByText(/^Recovered trial/)).toBeVisible();
+  expect(samples()).toEqual([expect.objectContaining({ scenario: "recovered" })]);
+
+  fireEvent.change(picker, { target: { value: "judge_failed" } });
+  expect(results()).not.toBeInTheDocument();
+});
+
+test("does not show a trial that hides a reused argument", async () => {
+  const hidden = { ...recoveredTrial, status: "completed" };
+  await renderSetup({ sample: async () => json({ sample: true, trial: hidden }) });
+  showSample();
+  expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t be loaded");
+});
+
 test("offers no sample beside real models", async () => {
   await renderSetup({ list: async () => json({ ...models, synthetic: false }) });
   expect(screen.queryByRole("button", { name: "Show sample results" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Sample to show")).not.toBeInTheDocument();
   expect(screen.queryByText(/placeholder models/)).not.toBeInTheDocument();
 });

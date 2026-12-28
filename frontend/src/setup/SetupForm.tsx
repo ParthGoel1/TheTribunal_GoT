@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { runSample, type CompletedTrial } from "../results/trial";
+import { runSample, scenarios, type Scenario, type Trial } from "../results/trial";
 import { Button } from "../ui/Button";
 import { StatusMessage } from "../ui/StatusMessage";
 import { checkConfiguration, type ModelList } from "./api";
@@ -19,7 +19,7 @@ const versions: Array<{ mode: Mode; name: string; hint: string }> = [
 type SetupFormProps = {
   list: ModelList;
   /** Receives sample results, or null when they no longer match the setup. */
-  onSample: (trial: CompletedTrial | null) => void;
+  onSample: (trial: Trial | null) => void;
 };
 
 export function SetupForm({ list, onSample }: SetupFormProps) {
@@ -28,6 +28,7 @@ export function SetupForm({ list, onSample }: SetupFormProps) {
   const [ownModels, setOwnModels] = useState<Assignments>(() =>
     Object.fromEntries(roleIds.map((role, index) => [role, list.models[index]?.id ?? ""])),
   );
+  const [scenario, setScenario] = useState<Scenario>("completed");
   const [check, setCheck] = useState<CheckState>({ status: "idle" });
   const form = useRef<HTMLFormElement>(null);
   const request = useRef<AbortController>(null);
@@ -91,7 +92,7 @@ export function SetupForm({ list, onSample }: SetupFormProps) {
     void send(
       { status: "sampling" },
       async (signal) => {
-        const trial = await runSample(mode, assignments, signal);
+        const trial = await runSample(mode, assignments, scenario, signal);
         if (!signal.aborted) onSample(trial);
         return { status: "idle" };
       },
@@ -154,6 +155,23 @@ export function SetupForm({ list, onSample }: SetupFormProps) {
               ))}
             </fieldset>
           ))}
+        </div>
+      )}
+
+      {list.synthetic && (
+        <div className="field">
+          <label htmlFor="sample-scenario">Sample to show</label>
+          <select
+            id="sample-scenario"
+            value={scenario}
+            onChange={(event) => change(() => setScenario(event.target.value as Scenario))}
+          >
+            {scenarios.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 

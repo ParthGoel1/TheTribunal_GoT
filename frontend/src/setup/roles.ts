@@ -23,4 +23,8 @@ export const roleGroups = [
   },
 ] as const;
 
+export const roleNames: Record<string, string> = Object.fromEntries(
+  roleGroups.flatMap((group) => group.roles.map((role) => [role.id, role.name])),
+);
+
 export const roleIds: string[] = roleGroups.flatMap((group) => group.roles.map((role) => role.id));

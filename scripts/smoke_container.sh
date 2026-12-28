@@ -35,6 +35,14 @@ expect /licenses/third-party.txt 200 'SIL OPEN FONT LICENSE'
 asset=$(curl -fsS "$base/" | grep -oE '/assets/[^"]+\.js' | head -1)
 expect "$asset" 200 'Service is running'
 
+assignments=$(for role in jon_snow tyrion_lannister daenerys_targaryen grey_worm judge_a judge_b judge_c; do
+  printf ',"%s":"synthetic/model-1"' "$role"
+done)
+sample=$(curl -fsS -m 10 -H 'Content-Type: application/json' "$base/api/sample-trials" \
+  -d "{\"mode\":\"single_model\",\"assignments\":{${assignments:1}}}")
+[[ "$sample" == '{"sample":true,'*'"status":"completed"'* ]] || { echo "FAIL sample: $sample" >&2; exit 1; }
+echo "ok   sample trial completes and is labeled"
+
 private=$(docker exec "$container" sh -c 'find /srv -name charge_sheet.json -o -name "*.docx"')
 [[ -z "$private" ]] || { echo "FAIL image contains private assets: $private" >&2; exit 1; }
 echo "ok   image contains no private case assets"

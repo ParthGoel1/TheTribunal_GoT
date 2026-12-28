@@ -1,5 +1,10 @@
 import type { ButtonHTMLAttributes } from "react";
 
-export function Button(props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className">) {
-  return <button type="button" {...props} className="button" />;
+type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & {
+  kind?: "primary" | "secondary";
+};
+
+export function Button({ kind = "primary", ...props }: ButtonProps) {
+  const className = kind === "secondary" ? "button button-secondary" : "button";
+  return <button type="button" {...props} className={className} />;
 }

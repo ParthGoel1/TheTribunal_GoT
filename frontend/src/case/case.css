@@ -34,17 +34,10 @@
   line-height: 1.4;
 }
 
-.case-sections,
-.sides,
-.judges {
+.case-sections {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
-}
-
-.sides,
-.judges {
-  margin-top: var(--space-6);
 }
 
 .case .panel ul {
@@ -82,25 +75,6 @@
   font-weight: 500;
 }
 
-.side {
-  display: grid;
-  align-content: start;
-  gap: var(--space-4);
-}
-
-.side > h3 {
-  padding-bottom: var(--space-2);
-  border-bottom: 3px solid;
-}
-
-.side-defence > h3 {
-  border-color: var(--color-defence);
-}
-
-.side-prosecution > h3 {
-  border-color: var(--color-prosecution);
-}
-
 .profile details {
   margin-top: var(--space-4);
   border-top: 1px solid var(--color-rule);
@@ -134,13 +108,5 @@
   .case-sections > .panel {
     break-inside: avoid;
     margin-bottom: var(--space-6);
-  }
-
-  .sides {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .judges {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

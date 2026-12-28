@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { expect, test, vi } from "vitest";
+import { trialFixture } from "../results/fixture";
 import { TrialSetup } from "./TrialSetup";
 
 const models = {
@@ -18,10 +19,16 @@ const valid = async () => json({ valid: true, issues: [] });
 function stubFetch({
   list = async () => json(models),
   check = valid,
-}: { list?: () => Promise<Response>; check?: () => Promise<Response> } = {}) {
+  sample = async () => json({ sample: true, trial: trialFixture }),
+}: {
+  list?: () => Promise<Response>;
+  check?: () => Promise<Response>;
+  sample?: () => Promise<Response>;
+} = {}) {
   const fetchMock = vi.fn<typeof fetch>(async (url) => {
     if (url === "/api/models") return list();
     if (url === "/api/configuration-checks") return check();
+    if (url === "/api/sample-trials") return sample();
     throw new Error(`Unexpected request: ${String(url)}`);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -185,4 +192,60 @@ test("has no detectable accessibility violations, including with errors", async 
     rules: { "color-contrast": { enabled: false } },
   });
   expect(violations).toEqual([]);
+});
+
+const showSample = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Show sample results" }));
+const results = () => screen.queryByRole("region", { name: "Sample results" });
+
+test("shows sample results only when asked", async () => {
+  const { urls } = await renderSetup();
+  expect(urls()).toEqual(["/api/models"]);
+  expect(results()).not.toBeInTheDocument();
+  showSample();
+  expect(await screen.findByRole("region", { name: "Sample results" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Start trial" })).toBeDisabled();
+});
+
+test("does not request a sample for an invalid setup", async () => {
+  const { urls } = await renderSetup();
+  chooseVersion2();
+  choose("Judge C", "synthetic/model-1");
+  showSample();
+  expect(screen.getByRole("alert")).toHaveTextContent("2 roles");
+  expect(screen.getByLabelText("Jon Snow")).toHaveFocus();
+  expect(urls()).not.toContain("/api/sample-trials");
+});
+
+test("removes sample results when the setup changes", async () => {
+  await renderSetup();
+  showSample();
+  await screen.findByRole("region", { name: "Sample results" });
+  chooseVersion2();
+  expect(results()).not.toBeInTheDocument();
+});
+
+test.each([
+  ["the request fails", async () => json({}, 500)],
+  ["the reply isn't marked as a sample", async () => json({ trial: trialFixture })],
+  [
+    "the trial didn't complete",
+    async () => json({ sample: true, trial: { ...trialFixture, status: "failed" } }),
+  ],
+  [
+    "a result is missing",
+    async () =>
+      json({ sample: true, trial: { ...trialFixture, roles: trialFixture.roles.slice(1) } }),
+  ],
+])("shows an error instead of results when %s", async (_case, sample) => {
+  await renderSetup({ sample });
+  showSample();
+  expect(await screen.findByRole("alert")).toHaveTextContent("sample results couldn’t be loaded");
+  expect(results()).not.toBeInTheDocument();
+});
+
+test("offers no sample beside real models", async () => {
+  await renderSetup({ list: async () => json({ ...models, synthetic: false }) });
+  expect(screen.queryByRole("button", { name: "Show sample results" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/placeholder models/)).not.toBeInTheDocument();
 });

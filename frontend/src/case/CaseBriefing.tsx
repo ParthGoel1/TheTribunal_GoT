@@ -2,6 +2,7 @@ import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { StatusMessage } from "../ui/StatusMessage";
 import { useRequest } from "../useRequest";
+import "../ui/layout.css";
 import "./case.css";
 import {
   CaseLoadError,

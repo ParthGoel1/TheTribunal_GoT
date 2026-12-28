@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { SampleResults } from "../results/SampleResults";
+import type { CompletedTrial } from "../results/trial";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { StatusMessage } from "../ui/StatusMessage";
@@ -8,6 +11,7 @@ import "./setup.css";
 
 export function TrialSetup() {
   const { state, retry, container } = useRequest<ModelList, HTMLElement>(loadModels);
+  const [sample, setSample] = useState<CompletedTrial | null>(null);
   return (
     <div className="setup">
       <Panel title="Set up a trial" ref={container}>
@@ -22,8 +26,9 @@ export function TrialSetup() {
             <Button onClick={retry}>Try again</Button>
           </>
         )}
-        {state.status === "ready" && <SetupForm list={state.data} />}
+        {state.status === "ready" && <SetupForm list={state.data} onSample={setSample} />}
       </Panel>
+      {sample && <SampleResults trial={sample} />}
     </div>
   );
 }

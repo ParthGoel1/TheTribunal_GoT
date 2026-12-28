@@ -1,0 +1,37 @@
+/* Equal-weight arrangements: neither side nor any judge gets more room than another. */
+.sides,
+.judges {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.side > :is(h3, h4) {
+  padding-bottom: var(--space-2);
+  border-bottom: 3px solid;
+}
+
+.side-defence > :is(h3, h4) {
+  border-color: var(--color-defence);
+}
+
+.side-prosecution > :is(h3, h4) {
+  border-color: var(--color-prosecution);
+}
+
+@media (min-width: 52rem) {
+  .sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .judges {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { runSample, type CompletedTrial } from "../results/trial";
 import { Button } from "../ui/Button";
 import { StatusMessage } from "../ui/StatusMessage";
 import { checkConfiguration, type ModelList } from "./api";
 import { configurationIssues, type Assignments, type Issue, type Mode } from "./configuration";
 import { ModelSelect } from "./ModelSelect";
-import { roleGroups, roleIds } from "./roles";
+import { roleGroups, roleIds, roleNames } from "./roles";
 
 type CheckState =
-  | { status: "idle" | "blocked" | "checking" | "valid" | "failed" }
+  | { status: "idle" | "blocked" | "checking" | "valid" | "failed" | "sampling" | "sample-failed" }
   | { status: "rejected"; issues: Issue[] };
 
 const versions: Array<{ mode: Mode; name: string; hint: string }> = [
@@ -15,7 +16,13 @@ const versions: Array<{ mode: Mode; name: string; hint: string }> = [
   { mode: "seven_models", name: "Version 2", hint: "Seven different models, one for each role." },
 ];
 
-export function SetupForm({ list }: { list: ModelList }) {
+type SetupFormProps = {
+  list: ModelList;
+  /** Receives sample results, or null when they no longer match the setup. */
+  onSample: (trial: CompletedTrial | null) => void;
+};
+
+export function SetupForm({ list, onSample }: SetupFormProps) {
   const [mode, setMode] = useState<Mode>("single_model");
   const [sharedModel, setSharedModel] = useState(list.models[0]?.id ?? "");
   const [ownModels, setOwnModels] = useState<Assignments>(() =>
@@ -39,11 +46,16 @@ export function SetupForm({ list }: { list: ModelList }) {
   const change = (apply: () => void) => {
     request.current?.abort();
     setCheck({ status: "idle" });
+    onSample(null);
     apply();
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  /** Runs a request for the current setup, unless the setup has a problem to fix first. */
+  const send = async (
+    pending: CheckState,
+    load: (signal: AbortSignal) => Promise<CheckState>,
+    failed: CheckState,
+  ) => {
     if (issues.length > 0) {
       setCheck({ status: "blocked" });
       form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -52,15 +64,39 @@ export function SetupForm({ list }: { list: ModelList }) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setCheck({ status: "checking" });
+    setCheck(pending);
     let result: CheckState;
     try {
-      const found = await checkConfiguration(mode, assignments, controller.signal);
-      result = found.length === 0 ? { status: "valid" } : { status: "rejected", issues: found };
+      result = await load(controller.signal);
     } catch {
-      result = { status: "failed" };
+      result = failed;
     }
     if (!controller.signal.aborted) setCheck(result);
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void send(
+      { status: "checking" },
+      async (signal) => {
+        const found = await checkConfiguration(mode, assignments, signal);
+        return found.length === 0 ? { status: "valid" } : { status: "rejected", issues: found };
+      },
+      { status: "failed" },
+    );
+  };
+
+  const showSample = () => {
+    onSample(null);
+    void send(
+      { status: "sampling" },
+      async (signal) => {
+        const trial = await runSample(mode, assignments, signal);
+        if (!signal.aborted) onSample(trial);
+        return { status: "idle" };
+      },
+      { status: "sample-failed" },
+    );
   };
 
   return (
@@ -123,6 +159,11 @@ export function SetupForm({ list }: { list: ModelList }) {
 
       <div className="setup-actions">
         <Button type="submit">Check setup</Button>
+        {list.synthetic && (
+          <Button kind="secondary" onClick={showSample}>
+            Show sample results
+          </Button>
+        )}
         <Button disabled aria-describedby="start-note">
           Start trial
         </Button>
@@ -147,6 +188,14 @@ function CheckResult({ check, issues }: { check: CheckState; issues: Issue[] }) 
           The setup couldn’t be checked. Check your connection, then try again.
         </StatusMessage>
       );
+    case "sampling":
+      return <StatusMessage kind="loading">Preparing sample results…</StatusMessage>;
+    case "sample-failed":
+      return (
+        <StatusMessage kind="error">
+          The sample results couldn’t be loaded. Check your connection, then try again.
+        </StatusMessage>
+      );
     case "blocked":
       return (
         <StatusMessage kind="error">
@@ -165,8 +214,6 @@ function CheckResult({ check, issues }: { check: CheckState; issues: Issue[] }) 
 }
 
 function roleName(path: string): string {
-  const role = roleGroups
-    .flatMap((group) => [...group.roles])
-    .find(({ id }) => path === `assignments.${id}`);
-  return role ? `${role.name}: ` : "";
+  const name = roleNames[path.replace("assignments.", "")];
+  return name ? `${name}: ` : "";
 }

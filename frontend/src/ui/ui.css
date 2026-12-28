@@ -25,6 +25,15 @@
   background: var(--color-damson-deep);
 }
 
+.button-secondary {
+  background: transparent;
+  color: var(--color-damson);
+}
+
+.button-secondary:hover:enabled {
+  color: var(--color-on-damson);
+}
+
 .button:disabled {
   border: 1px dashed var(--color-control);
   background: transparent;

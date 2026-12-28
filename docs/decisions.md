@@ -21,7 +21,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-31 to DEC-37 | Approved | 28 December 2026 | Turn 6, by number. DEC-48 changes when DEC-33 applies |
 | DEC-38 to DEC-46 | Approved | 28 December 2026 | Turn 7, by number. DEC-41 must be revisited before hosted sign-in (A7-08) |
 | DEC-47 | Decided by the owner | 28 December 2026 | Audit acceptance and Turn 7.5 request |
-| DEC-48 to DEC-52 | **Proposed** | Not reviewed yet | Turn 7.5 |
+| DEC-48 to DEC-52 | Approved | 28 December 2026 | Turn 7.5, by number, unless the checkpoint found a material discrepancy. It found none |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 

@@ -716,4 +716,12 @@ No requirement changes its status to complete, but the evidence is stronger:
 - The other limitations are listed for each finding in [remediation-turn-7-5.md](remediation-turn-7-5.md).
 
 - **Not done:** no live inference, purchase, push, deployment or Turn 8A work.
-- **Review status:** awaiting the owner's review, including DEC-48 to DEC-52.
+- **Review status:** accepted by the owner on 28 December 2026, including DEC-48 to DEC-52, subject to the checkpoint below. Pushing the work through Turn 7.5 was approved.
+
+## Turn 8A: offline OpenRouter integration (28 December 2026, started 11:37)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `627ba84` before any code changed.
+- **Checkpoint:** Git state as reported; 774 backend tests passed again; lint and format passed. Every file version in the repository was searched: no credentials, private files or restricted text, apart from the one known seven-word phrase in `spec.md`. No material discrepancy in Turn 7.5 was found.
+- **Task (summary of the owner's request):** build the OpenRouter client, model registry, call accounting, budget enforcement, retry and timeout policy, and the matching interface, entirely against simulated responses. Live execution stays off by default. No key, live call, purchase, hosted database or private case deployment, and no push of Turn 8A implementation commits.
+- **Scope:** A7-04, 05, 06, 07, 21 and 27; FR-02, FR-03, FR-08, FR-10, FR-11; NFR-01 to NFR-03; AC-03, AC-09, AC-11, AC-17, AC-27.
+- **Audit findings that stay open:** A7-08 to 12, 16, 17, 20, 22 to 26 and 28 (later turns), A7-18 (owner), and A7-14 until GitHub has run the workflow.

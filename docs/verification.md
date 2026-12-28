@@ -531,4 +531,27 @@ One mistake was in a check, not the app: the first smoke test for an interrupted
 
 - **Not done:** no purchase, live inference, private asset deployment or Turn 7 work.
 - **Later push and deployment:** the owner approved the push, and `main` moved from `8945ab7` to `b3882aa` on 28 December 2026. The preview served the new version within about 30 seconds. Checked there: health 200; case 503, as intended; storage `not_configured`; all seven samples labeled with the expected states; and in a browser, the reused-argument sample with seven **Sample** tags, one source note and **Start trial** disabled.
-- **Review status:** accepted by the owner on 28 December 2026, including DEC-31 to DEC-37. Turn 7 is not approved yet.
+- **Review status:** accepted by the owner on 28 December 2026, including DEC-31 to DEC-37, together with approval to start Turn 7 locally.
+
+## Turn 7: sign-in, trial API, background execution and history (28 December 2026, started 10:14)
+
+- **Scope:** FR-04, FR-08, FR-11, FR-12, FR-19, NFR-01, NFR-02, NFR-04, NFR-05, NFR-07; AC-05, AC-10 (part), AC-11 (part), AC-12, AC-17 (except budget checks), AC-18, AC-19 (part), AC-23, AC-26.
+- **Pre-run commit:** the commit that adds this entry, made on top of `78ec049` before any Turn 7 code.
+- **Task summary:** reviewer access codes, sessions and sign-in limits; case material only for signed-in reviewers; an API to start, watch, list and replay stored trials; trials that run apart from the request that started them; and screens for all of this, using only the fake model.
+- **Excluded by the owner:** live OpenRouter calls, paid hosting or databases, deploying private course material, pushing Turn 7 implementation commits, and Turn 8.
+
+### State confirmed before starting
+
+- `origin/main` is `b3882aa`; `78ec049` is local only; the tree was clean. The preview answered health 200 and case 503, as intended.
+- Baseline: 120 frontend tests, lint, format and the container smoke test passed. Backend: 572 passed and **1 failed** (`test_lasting_storage_failure_after_a_reply_stops_before_the_judges`). It passed in four repeats. The fault is in the test: four injected failures are shared by four simultaneous advocates, so nobody runs out of tries if each gets one. It is fixed first, in its own commit.
+
+### Contradictions found, and how they are settled
+
+| Found | Settled as |
+|---|---|
+| `GET /api/case` is public, and the smoke test expects its 503 without signing in | It requires sign-in and answers 401 first |
+| Without a database the briefing worked locally | Sign-in needs the database, so the briefing now does too. Samples stay public |
+| Samples avoid the real case because fake text beside it could mislead (DEC-23), but a simulated trial uses the installed case | Every stored simulated trial is labeled as simulated on the page and on each card, and its text never mentions the case |
+| The free preview has no database | Nobody can sign in there; it keeps offering samples |
+
+No blockers were found.

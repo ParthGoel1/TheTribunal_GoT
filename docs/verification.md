@@ -447,3 +447,87 @@ The first attempt at the crash check failed because of a mistake in the check sc
 - `main` moved from `cc2c419` to `8945ab7`. The Turn 6 checkpoint `d0c5748` was not pushed.
 - The preview served the new version within about 45 seconds. Checked there: health 200; case 503, as intended; storage `not_configured`; one-model sample completed with seven roles; and in a browser, the message that trials can't be saved without a database.
 - Baseline before Turn 6 code: 463 backend tests, 102 frontend tests and the container smoke test passed.
+
+### Test-first evidence
+
+Database tests ran against real PostgreSQL 17 in disposable containers; the model was always a fake.
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Database rules for retries, saved replies, reuse and the paid limit, in plain SQL | 15 failed, 54 passed (50 of them from Turn 5) | 69 passed |
+| Store: replies, exact originals, repeats, reuse, paid limit, claims, settling | 34 failed, 2 passed | Passed |
+| Pipeline, retry prompt and snapshot | 20 failed, 47 passed | 67 passed |
+| Stored execution with injected storage failures | 32 failed | 32 passed |
+| Killed app, killed database, restart | 3 failed, 1 passed | 4 passed |
+| Sample states | 9 failed, 7 passed | 16 passed |
+| Results view and sample choice | 18 failed, 102 passed | 120 passed |
+
+- New modules had placeholders at RED, so tests failed on missing behavior rather than missing names. At the stored-execution RED, the runner did nothing.
+- Tests that already passed at RED describe rules from Turn 5, or states that an absent feature also satisfies.
+- **Existing tests changed on purpose:** a timeout and an unexpected error are now `uncertain`, not `failed` (DEC-31); a role that fails now shows two attempts; the fake client returns a `Reply`; a trial result also has an error category; the expected migration is `0002`; and two form tests count only model choices, because the form gained a sample choice. No assertion in the Turn 5 store tests changed.
+- Written with the code, not before it: the smoke-test additions, the wording for a missing result after an unknown outcome, and the clear error when no database connection is free (not tested).
+
+### Requirement coverage
+
+| Requested test | Where and what |
+|---|---|
+| Selective retries, successful outputs preserved | `test_pipeline.py`, `test_execution.py`: only the failed role is asked again, once |
+| Judges wait for four arguments | Both files, and refused by PostgreSQL in `test_schema.py` |
+| Concurrent roles and trials | Four advocates at once; four reviewers' trials at once made exactly 28 calls |
+| No duplicate calls | Four runners for one trial made seven calls; a started or finished trial is never run again |
+| Persistence failure before a call | Nothing was sent |
+| Persistence failure after a call | Each kind of save failed twice, both unsaved and saved without confirmation; the save was repeated, never the call |
+| Application crash | A separate process was killed with three calls in progress; the restarted app settled the trial and kept the saved argument |
+| Database crash | A PostgreSQL container was killed between a call and its save: the trial still completed with seven calls. After a longer outage, the trial was settled once the database returned |
+| Deployment overlap | A newly started app left another live process's trial alone |
+| Incompatible reuse refused | Other reviewer, changed profile, other model, other role, failed source, source that itself reused an argument, no permission, and judgments |
+| Reviewer and paid limits | Six simultaneous paid starts by six reviewers gave one trial; the refusals don't name it |
+| Immutable history | `test_schema.py`, `test_recovery_schema.py` |
+| Preview without a database | `test_storage_api.py`, `test_crash.py`, smoke test |
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Backend tests | 573 passed, run as five parallel groups |
+| Frontend tests | 120 passed |
+| Lint, format, type check, build, `npm audit` | Passed; 0 vulnerabilities |
+| Container smoke test | Passed (23 checks), including all seven samples and an interrupted trial settled after a restart |
+| Browser, all seven samples | axe-core with contrast: no violations at 1280, 375 or 320 px; no horizontal scrolling; judges equal at 355 px |
+| Backup and restore | Three stored sample trials (24 attempts) restored into a new database with identical contents and working protections |
+| Restricted text and secrets in the new commits | Only the known phrase in `spec.md` and local placeholder passwords |
+
+One mistake was in a check, not the app: the first smoke test for an interrupted trial never created the trial, because its script did not reach the container. It was corrected and passed.
+
+### Result commits
+
+- `d0c5748` docs: record Turn 5 approval and start Turn 6
+- `2e81463` feat(db): bound retries, check reused arguments and limit paid trials
+- `bfd6604` feat(store): save replies first, reuse checked arguments and settle interrupted trials
+- `8201db4` feat(pipeline): retry a failed role once and never repeat an unknown outcome
+- `d76a3fb` feat(execution): run stored trials with every step saved to PostgreSQL
+- `16b4f98` feat(reconciliation): settle interrupted trials at startup and after outages
+- `d9b3a12` feat(sample): show retries, failures and reuse with labelled samples
+- `5b9a167` feat(results): show progress, retries, failures and reused arguments
+- `89ecea8` fix: word unknown outcomes accurately and report a full connection pool
+- `2d7e5b5` test(container): cover sample states and an interrupted trial
+- The commit containing this entry: documentation and evidence
+
+`2e81463` has one line in a test that is too long for the linter; the next commit fixes it.
+
+### Limitations
+
+- No feature starts a stored trial yet, so AC-05 and AC-17 are met only below the API. Sign-in, the trial API and the worker are Turn 7.
+- Exactly-once processing by a provider is not guaranteed. The cases are listed in [database.md](database.md).
+- One timeout by an advocate, without a reusable argument, fails the whole trial (DEC-31). The 90-second limit needs review with real models.
+- A reply is lost if storage stays down for about 30 seconds, or the app stops, before it is saved. Its attempt stays `uncertain`.
+- Reply details that break a database rule, such as a negative token count, would stop a reply from being saved. The Turn 8 adapter must clean them.
+- Budget checks before a call or a retry are not built (Turn 8). Only the number of active paid trials is limited.
+- There is no comparison feature yet. The rule that excludes recovered trials exists as a query (`comparable_trials`) for it to use.
+- Snapshots now include the retry rules, so arguments stored before Turn 6 are not compatible for reuse. Only test data existed.
+- The backup was tested locally, not with a hosted database.
+- Tested on PostgreSQL 17 only.
+- **Pending:** screen-reader and reduced-motion verification.
+
+- **Not done:** no push of Turn 6 commits, purchase, live inference, private asset deployment or Turn 7 work.
+- **Review status:** awaiting owner review.

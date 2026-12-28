@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** app shell, case briefing, trial setup and the seven-role pipeline, using placeholder models and a fake model. Real trials are not implemented yet.  
+**Status:** app shell, case briefing, trial setup and the seven-role pipeline, using placeholder models and a fake model. Trials can be stored, retried and recovered, but not started from the interface yet.  
 **Live application:** https://tribunal-6rzy.onrender.com (early preview, without the case text or trials; the first visit after a quiet period can be slow).
 
 ## How the Tribunal works
@@ -58,11 +58,11 @@ React + TypeScript (browser)
 All provider requests use the backend's shared OpenRouter adapter.
 ```
 
-The app deploys as one container serving both the built frontend and the API, with managed PostgreSQL to be added in Turn 5. The server owns execution, persistence and access control. The browser never receives the OpenRouter key. The inference workflow is fixed and uses native Python orchestration.
+The app deploys as one container serving both the built frontend and the API, with PostgreSQL for trial records. The server owns execution, persistence and access control. The browser never receives the OpenRouter key. The inference workflow is fixed and uses native Python orchestration.
 
 ## Running the project
 
-Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. **Show sample results** runs the seven-role pipeline with a fake model on an invented case; its text and verdicts mean nothing about the real case. Trial records can be stored in PostgreSQL, but no feature creates them yet. OpenRouter is not used yet.
+Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. **Show sample results** runs the seven-role pipeline with a fake model on an invented case; its text and verdicts mean nothing about the real case. **Sample to show** also offers retries, a trial in progress, a reused argument and three kinds of failure. The server can run stored trials with a fake model, but no feature starts one yet. OpenRouter is not used yet.
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 
@@ -110,7 +110,7 @@ Create or update its tables, and repeat this whenever a migration is added:
 cd backend && TRIBUNAL_DATABASE_URL=postgresql://tribunal:local-only@127.0.0.1:55432/tribunal uv run alembic upgrade head
 ```
 
-Set the same `TRIBUNAL_DATABASE_URL` when starting the API. **Service status** then shows "Trial storage is ready". The password above is only for a database on your own computer. Structure, rules and failure handling are described in [docs/database.md](docs/database.md).
+Set the same `TRIBUNAL_DATABASE_URL` when starting the API. **Service status** then shows "Trial storage is ready". The password above is only for a database on your own computer. Back up a database that matters before migrating it. Structure, rules, failure handling and backups are described in [docs/database.md](docs/database.md).
 
 ### Container
 
@@ -148,7 +148,7 @@ The official case asset pack is not included in this repository because redistri
 | [CLAUDE.md](CLAUDE.md) | Agent instructions, TDD, guardrails and current state |
 | [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
 | [docs/contracts.md](docs/contracts.md) | What is checked in model output, and what needs human review |
-| [docs/database.md](docs/database.md) | Trial records, database rules, migrations and failure handling |
+| [docs/database.md](docs/database.md) | Trial records, retries, interrupted trials, migrations, backup and recovery |
 | [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
 | [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |

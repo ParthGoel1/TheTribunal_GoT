@@ -34,6 +34,6 @@ The same rule decides whether a field contains text, so `...` counts as blank.
 
 Each problem has a `path` (such as `arguments[1].evidence`), a stable `code` and a `message`. All problems found are reported together. A response that isn't valid JSON, or repeats a field, gets that single error because its content can't be read reliably.
 
-Codes: `missing`, `blank`, `wrong_type`, `wrong_count`, `too_long`, `invalid_choice`, `unexpected_field`, `repeated_field`, `invalid_character` (a null character, which PostgreSQL can't store), `invalid_json`.
+Codes: `missing`, `blank`, `wrong_type`, `wrong_count`, `too_long`, `invalid_choice`, `unexpected_field`, `repeated_field`, `invalid_character` (a null character), `invalid_json`.
 
-Messages never repeat the response's own words, including field names it invented. They can therefore be sent back as retry feedback without passing on instructions hidden in the output.
+Messages never repeat the response's own words, including field names it invented. They can therefore be sent back as retry feedback without passing on instructions hidden in the output. The rejected reply itself is saved exactly as it arrived (see [database.md](database.md)).

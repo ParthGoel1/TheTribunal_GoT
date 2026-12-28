@@ -8,13 +8,13 @@ Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, 
 |---|---|---|
 | `GET /api/health` | No | The process is alive. It doesn't check the database. |
 | `GET /api/storage` | No | Whether trials can be saved. |
-| `GET /api/models`, `POST /api/configuration-checks` | No | The model list, and a check of a setup. |
+| `GET /api/models`, `POST /api/configuration-checks` | No | The model list, and a check of a setup. `underlying_model` is the same for every name of one model. |
 | `POST /api/sample-trials` | No | Sample results on an invented case. Nothing is saved. |
 | `GET /api/session` | No | Whether the caller is `signed_in` or `signed_out`, or sign-in is `unavailable`. |
 | `POST /api/session` | No | Sign in with `{"code": "…"}`. |
 | `DELETE /api/session` | No | Sign out. Harmless without a session. |
 | `GET /api/case` | **Yes** | The case, participant profiles and snapshot hash. |
-| `POST /api/trial-estimates` | **Yes** | The estimated and maximum cost of a setup, and whether it would be refused now. Starts and saves nothing. |
+| `POST /api/trial-estimates` | **Yes** | The estimated and reserved cost of a setup, and whether it would be refused now. Starts and saves nothing. |
 | `POST /api/trials` | **Yes** | Save a trial and start it. Answers 202 with `trial_id` before the trial finishes. |
 | `GET /api/trials?limit=20&before=ID` | **Yes** | The reviewer's own trials, newest first. `next` is the `before` value of the next page. |
 | `GET /api/trials/{id}` | **Yes** | Status, progress, results, attempts, model IDs, time and cost. Never calls a model. |
@@ -53,9 +53,22 @@ Errors have the form `{"detail": {"code": "…", "message": "…"}}`. The interf
 
 ### Costs in answers
 
-- A trial's `cost` has the known total, whether it is complete, the estimate and the maximum. An attempt's `cost` also has a `status`: `reported`, `corrected` or `unknown`. Both are `null` for a simulated trial.
+- A trial's `cost` has the known total, whether it is complete, the estimate and the reservation. An attempt's `cost` also has a `status`: `reported`, `corrected`, `not_sent` (it cost nothing) or `unknown`. Both are `null` for a simulated trial.
+- **`maximum_usd` is the reservation**, a cautious calculation. Despite its name, it is no guaranteed limit on the real cost. While a cost is unknown, this amount counts instead.
 - An estimate for synthetic models has `"synthetic": true`, because its prices are invented.
 - `budget_refused` never says how much is left. Only the owner sees the budget.
+
+### Who gave the answers
+
+`identity` says whether the approved model and provider are known to have answered.
+
+| Value | Role | Trial |
+|---|---|---|
+| `simulated` | A fake model answered | The same |
+| `verified` | The answer named the approved model and provider | All seven results are verified |
+| `unverified` | A name was missing or unusable, or nobody had reviewed the model's identity | At least one result isn't verified |
+| `conflicting` | Later information names another model or provider | Shown as `unverified` |
+| `null` | No result | Not all seven results exist |
 
 How real calls work and what they may cost is described in [inference.md](inference.md).
 

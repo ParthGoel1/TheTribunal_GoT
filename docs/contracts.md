@@ -30,6 +30,10 @@ A word is a piece of text between whitespace, en dashes (–) or em dashes (—)
 
 The same rule decides whether a field contains text, so `...` counts as blank.
 
+## Cut-off responses
+
+A response whose `finish_reason` is `length` is refused as `truncated`, even if it parses and meets the contract: the provider says that the model had more to write. This holds for advocates, judges and replies that are checked after a restart. The text, usage and cost are kept, and the call isn't repeated with the same limit. A result that was accepted before this rule stays on record, but it is neither reused nor compared.
+
 ## Errors
 
 Each problem has a `path` (such as `arguments[1].evidence`), a stable `code` and a `message`. All problems found are reported together. A response that isn't valid JSON, or repeats a field, gets that single error because its content can't be read reliably.

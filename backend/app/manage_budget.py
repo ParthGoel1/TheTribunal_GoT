@@ -79,6 +79,19 @@ def _count(value: str) -> int:
 
 
 def _show(engine: Engine) -> None:
+    _show_budget(engine)
+    if calls := unknown_costs(engine):
+        print("\nCalls of unknown cost. Look each one up at the provider, then settle it:")
+        for attempt, model, reserved, request_id, created in calls:
+            # Calls from before migration 0005 have no reservation, so they stop all paid work.
+            counted = "stops all paid work" if reserved is None else f"counts as ${reserved:.4f}"
+            print(
+                f"{attempt}  {created:%Y-%m-%d %H:%M} UTC  {model}  {counted}"
+                f"  request {request_id or 'unknown'}"
+            )
+
+
+def _show_budget(engine: Engine) -> None:
     budget = read_budget(engine)
     if budget is None:
         print("No budget is set, so nothing paid can start.")
@@ -90,13 +103,6 @@ def _show(engine: Engine) -> None:
         print(f"Committed  ${budget.committed_usd:.4f}")
         print(f"Left       ${max(Decimal(0), budget.limit_usd - budget.committed_usd):.4f}")
     print(f"Paid trials per reviewer in 24 hours: {budget.daily_trials_per_reviewer}")
-    if calls := unknown_costs(engine):
-        print("\nCalls of unknown cost, counted at their maximum:")
-        for attempt, model, reserved, request_id, created in calls:
-            print(
-                f"{attempt}  {created:%Y-%m-%d %H:%M} UTC  {model}  at most ${reserved:.4f}"
-                f"  request {request_id or 'unknown'}"
-            )
 
 
 def _problem(message: str) -> int:

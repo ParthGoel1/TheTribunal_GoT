@@ -62,8 +62,10 @@ def refusal_for(engine: Engine, reviewer_id: UUID, maximum_usd: Decimal) -> str 
         ).scalar_one()
 
 
-def unknown_costs(engine: Engine) -> list[tuple[UUID, str, Decimal, str | None, datetime]]:
-    """Ended paid calls that still hold their reservation because their cost is unknown."""
+def unknown_costs(engine: Engine) -> list[tuple[UUID, str, Decimal | None, str | None, datetime]]:
+    """Ended paid calls whose cost is unknown: each with its reservation, which counts until then.
+
+    A call from before migration 0005 has none. It stops all paid work until it is settled."""
     with transaction(engine) as connection:
         return run(
             connection,

@@ -955,3 +955,11 @@ Render deployed the merge by itself: the model list changed from `synthetic-1` t
 - **Not checked:** everything that needs a real call. The keychain commands were not run, because the key is the owner's. Whether the entries are true still needs the owner's own check.
 - **Not done:** no key, paid call, `live_models.json`, purchase, infrastructure or push.
 - **Review status:** waiting for the owner's decision on DEC-62 and spending.
+
+## Turn 8B, live tests with invented material (28 December 2026, started 18:48)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `d350368` on `main`, before any code changed or paid call was made.
+- **Owner's approval (summary):** DEC-62, the seven models, providers and provisional settings, subject to a check whether Google Vertex should serve `gpt-6-luna` instead of OpenAI. Authorized: `live_models.json`, a minimal tool for single calls that reuses the adapter, and live calls with invented material only, up to **$0.80 in total** on the dedicated $1 key in the owner's keychain.
+- **Scope:** FR-02, FR-03, FR-08, FR-10, NFR-02, NFR-03, AC-02, AC-03, AC-11, AC-27. One call to `gpt-oss-120b`, then one to each other model, then if practical one whole trial with an invented case.
+- **Stop if:** the next reservation could pass $0.80, another model or provider answers, costs disagree with OpenRouter's records, a key or private file could be exposed, or billing behaves unexpectedly.
+- **Excluded:** the official case and all course material, other models, account settings, production infrastructure, evaluation tooling and Turn 9.

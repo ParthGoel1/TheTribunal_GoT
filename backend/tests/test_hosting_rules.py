@@ -95,7 +95,14 @@ def test_a_header_that_never_arrives_is_reported_once_without_addresses(hosted, 
         attempt(hosted, X_Forwarded_For="192.0.2.77")
     warnings = [record.getMessage() for record in caplog.records if HEADER in record.getMessage()]
     assert len(warnings) == 1 and "together" in warnings[0]
+    assert "x-forwarded-for" in warnings[0] and "true-client-ip" not in warnings[0]
     assert "192.0.2" not in caplog.text
+
+
+def test_a_header_without_an_address_is_reported_too(hosted, caplog) -> None:
+    attempt(hosted, CF_Connecting_IP="PRIVATE")
+    assert any("together" in line for line in caplog.messages)
+    assert "PRIVATE" not in caplog.text
 
 
 @pytest.mark.parametrize(("header", "expected"), [(HEADER, "each visitor"), (None, "together")])

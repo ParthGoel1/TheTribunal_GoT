@@ -22,6 +22,12 @@ from app.store import StorageUnavailable
 
 logger = logging.getLogger(__name__)
 
+# Headers in which proxies name the visitor. Most of them can be invented by the visitor.
+ADDRESS_HEADERS = (
+    *("cf-connecting-ip", "cf-connecting-ipv6", "cf-pseudo-ipv4", "true-client-ip"),
+    *("x-forwarded-for", "x-real-ip", "forwarded"),
+)
+
 # The __Host- prefix makes browsers require Secure and this exact host.
 COOKIE = "__Host-tribunal_session"
 
@@ -58,6 +64,14 @@ def reviewer_gate(access: ReviewerAccess | None) -> Callable[[Request], Reviewer
         return session.reviewer
 
     return require_reviewer
+
+
+def _holds_address(request: Request, header: str) -> bool:
+    try:
+        ip_address(request.headers[header])
+    except (KeyError, ValueError):
+        return False
+    return True
 
 
 def client_address(request: Request, header: str | None) -> str:
@@ -101,11 +115,15 @@ def session_router(
     def sign_in(body: SignIn, request: Request, response: Response) -> SessionView:
         if access is None:
             raise storage_problem()
-        if address_header and address_header not in request.headers and not reported:
+        if address_header and not reported and not _holds_address(request, address_header):
             reported.add(address_header)
+            # Only names, because the values are personal data.
+            arrived = [name for name in ADDRESS_HEADERS if name in request.headers]
             logger.warning(
-                "The proxy sent no %s, so failed sign-ins of all visitors count together",
+                "No usable %s arrived, so failed sign-ins of all visitors count together."
+                " Address headers that arrived: %s",
                 address_header,
+                ", ".join(arrived) or "none",
             )
         client = client_address(request, address_header)
         if (wait := limiter.reserve(client)) is not None:

@@ -25,6 +25,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from app.case_assets import Case
 from app.contracts import (
+    TRUNCATED,
     AdvocateResult,
     JudgeResult,
     OutputInvalid,
@@ -35,7 +36,14 @@ from app.contracts import (
 from app.costs import trial_cost
 from app.issues import Issue
 from app.journal import NAMES, CallDetails, RecoverySource, Reply, RoleStatus, TrialStatus
-from app.model_config import Allowlist, Mode, RegisteredModel, configuration_issues
+from app.model_config import (
+    Allowlist,
+    Identity,
+    Mode,
+    RegisteredModel,
+    check_identity,
+    configuration_issues,
+)
 from app.pipeline import ConfigurationInvalid, Settings
 from app.prompts import MAX_ATTEMPTS
 from app.roles import ROLES
@@ -214,6 +222,8 @@ class RoleRecord:
     error_category: str | None
     accepted_attempt_id: UUID | None
     recovered_from: RecoverySource | None
+    # Who gave the accepted or reused answer. None without one.
+    identity: Identity | Literal["simulated"] | None
     started_at: datetime | None
     finished_at: datetime | None
     attempts: tuple[AttemptRecord, ...]
@@ -241,6 +251,18 @@ class TrialRecord:
     @property
     def duration(self) -> timedelta | None:
         return _duration(self)
+
+    @property
+    def identity(self) -> Literal["simulated", "verified", "unverified"] | None:
+        """Whether all seven results are known to come from the approved models and providers.
+
+        None until there are seven. Failed attempts don't matter: they gave no result."""
+        found = {role.identity for role in self.roles}
+        if None in found:
+            return None
+        if self.synthetic:
+            return "simulated"
+        return "verified" if found == {"verified"} else "unverified"
 
     @property
     def known_cost_usd(self) -> Decimal:
@@ -466,21 +488,35 @@ class TrialStore:
         )
 
     def comparable_trials(
-        self, reviewer_id: UUID, include_recovered: bool = False
+        self, reviewer_id: UUID, include_recovered: bool = False, simulated: bool = False
     ) -> tuple[UUID, ...]:
-        """Completed trials, newest first. Trials with reused arguments aren't fresh experiments,
-        so they are left out unless asked for."""
+        """Completed trials that can be compared as clean experiments, newest first.
+
+        Every one of the seven answers must be complete and known to come from its approved model
+        and provider. Trials with reused arguments aren't fresh, so they are left out unless asked
+        for. Simulated trials are listed only by themselves, never among real ones.
+        """
         statuses = ["completed", "completed_recovered"] if include_recovered else ["completed"]
+        clean = "simulated" if simulated else "verified"
         with self._transaction() as connection:
-            return tuple(
-                run(
-                    connection,
-                    "SELECT id FROM trials WHERE reviewer_id = :reviewer"
-                    " AND status = ANY(:statuses) ORDER BY created_at DESC",
-                    reviewer=reviewer_id,
-                    statuses=statuses,
-                ).scalars()
+            trials = run(
+                connection,
+                "SELECT id FROM trials WHERE reviewer_id = :reviewer AND synthetic = :simulated"
+                " AND status = ANY(:statuses) ORDER BY created_at DESC",
+                reviewer=reviewer_id,
+                simulated=simulated,
+                statuses=statuses,
+            ).scalars()
+            answers = _accepted_answers(connection, trials := list(trials))
+        return tuple(
+            trial
+            for trial in trials
+            if all(
+                _identity(answer) == clean and answer.finish_reason != TRUNCATED
+                for answer in answers
+                if answer.trial_id == trial
             )
+        )
 
     def list_trials(
         self, reviewer_id: UUID, limit: int = 20, before: UUID | None = None
@@ -546,7 +582,9 @@ class TrialStore:
                 " WHERE trial_id = :id ORDER BY position",
                 id=trial_id,
             ).all()
-        return _trial_record(trial, roles, attempts, addenda)
+            answers = _accepted_answers(connection, [trial_id])
+        identities = {answer.role_id: _identity(answer) for answer in answers}
+        return _trial_record(trial, roles, attempts, addenda, identities)
 
     def get_snapshot(self, content_hash: str) -> Snapshot:
         """Return a stored snapshot after checking that its content still matches its hash."""
@@ -715,7 +753,8 @@ class TrialStore:
 
         The source must be the same role and model with the same snapshot (which covers the case,
         profile, evidence rules, prompts, schema and settings), in a trial that completed without
-        reusing anything. PostgreSQL checks the same conditions again.
+        reusing anything. PostgreSQL checks the same conditions again. An argument that was cut
+        off, or that turned out to come from another model or provider, is not reused.
         """
         if role_id not in ADVOCATE_IDS:
             raise InvalidTransition("Only an advocate's argument can be reused")
@@ -733,7 +772,7 @@ class TrialStore:
                 return _parse_stored(role_id, role.output)
             candidates = run(
                 connection,
-                "SELECT source.accepted_attempt_id AS attempt_id, source.output"
+                "SELECT source.accepted_attempt_id AS attempt_id, source.output, origin.id"
                 " FROM trials current JOIN trials origin USING (reviewer_id, snapshot_hash,"
                 " synthetic) JOIN role_executions source ON source.trial_id = origin.id"
                 " WHERE current.id = :trial AND current.recovery_allowed"
@@ -743,8 +782,16 @@ class TrialStore:
                 trial=trial_id,
                 role=role_id,
                 model=role.model,
-            )
+            ).all()
+            answers = {
+                answer.trial_id: answer
+                for answer in _accepted_answers(connection, [source.id for source in candidates])
+                if answer.role_id == role_id
+            }
             for source in candidates:
+                answer = answers[source.id]
+                if answer.finish_reason == TRUNCATED or _identity(answer) == "conflicting":
+                    continue
                 try:
                     output = _parse_stored(role_id, source.output)
                 except OutputInvalid:
@@ -923,6 +970,41 @@ def _paid_trial_active(connection: Connection) -> bool:
         connection,
         f"SELECT EXISTS (SELECT FROM trials WHERE NOT synthetic AND status IN {ACTIVE})",
     ).scalar_one()
+
+
+def _accepted_answers(connection: Connection, trials: Sequence[UUID]) -> Sequence[Row[Any]]:
+    """The call behind each accepted or reused result, with its own trial's registry entry and
+    every name that was recorded for it later."""
+    return run(
+        connection,
+        "SELECT role_executions.trial_id, role_id, trials.synthetic, calls.finish_reason,"
+        " trials.model_configuration -> 'models' -> calls.requested_model AS registered,"
+        " calls.returned_model, calls.provider_name, later.models, later.providers"
+        " FROM role_executions"
+        " JOIN model_calls calls USING (role_id) JOIN trials ON trials.id = calls.trial_id"
+        " CROSS JOIN LATERAL (SELECT"
+        "  coalesce(array_agg(returned_model) FILTER (WHERE returned_model IS NOT NULL), '{}')"
+        "   AS models,"
+        "  coalesce(array_agg(provider_name) FILTER (WHERE provider_name IS NOT NULL), '{}')"
+        "   AS providers"
+        "  FROM call_addenda WHERE attempt_id = calls.id) later"
+        " WHERE role_executions.trial_id = ANY(:trials)"
+        " AND calls.id = coalesce(accepted_attempt_id, recovered_from_attempt_id)",
+        trials=list(trials),
+    ).all()
+
+
+def _identity(answer: Row[Any]) -> Identity | Literal["simulated"]:
+    """Later information can show that an answer came from elsewhere. It can't verify one that
+    didn't name its source when it arrived."""
+    if answer.synthetic:
+        return "simulated"
+    model = answer.registered and RegisteredModel.model_validate(answer.registered)
+    named_later = [check_identity(model, name, None) for name in answer.models]
+    named_later += [check_identity(model, None, name) for name in answer.providers]
+    if "conflicting" in named_later:
+        return "conflicting"
+    return check_identity(model, answer.returned_model, answer.provider_name)
 
 
 def _may_be_running(connection: Connection, trial_id: UUID) -> bool:
@@ -1140,6 +1222,7 @@ def _trial_record(
     roles: Sequence[Row[Any]],
     attempts: Sequence[Row[Any]],
     addenda: Sequence[Row[Any]],
+    identities: Mapping[str, Identity | Literal["simulated"]],
 ) -> TrialRecord:
     by_id = {role.role_id: role for role in roles}
     configuration = trial.model_configuration
@@ -1166,6 +1249,7 @@ def _trial_record(
                     for attempt in attempts
                     if attempt.role_id == role.id
                 ],
+                identities.get(role.id),
             )
             for role in ROLES
         ),
@@ -1176,7 +1260,11 @@ def _parse_stored(role_id: str, output: Any) -> Any:
     return PARSERS[role_id](json.dumps(output))
 
 
-def _role_record(role: Row[Any], attempts: Sequence[AttemptRecord]) -> RoleRecord:
+def _role_record(
+    role: Row[Any],
+    attempts: Sequence[AttemptRecord],
+    identity: Identity | Literal["simulated"] | None,
+) -> RoleRecord:
     output = None if role.output is None else _parse_stored(role.role_id, role.output)
     recovered_from = role.recovered_from_attempt_id and RecoverySource(
         trial_id=role.source_trial_id,
@@ -1194,6 +1282,7 @@ def _role_record(role: Row[Any], attempts: Sequence[AttemptRecord]) -> RoleRecor
         error_category=role.error_category,
         accepted_attempt_id=role.accepted_attempt_id,
         recovered_from=recovered_from,
+        identity=identity,
         started_at=role.started_at,
         finished_at=role.finished_at,
         attempts=tuple(attempts),

@@ -12,7 +12,7 @@ import {
   trialFixture,
   unknownOutcomeTrial,
 } from "./fixture";
-import type { Attempt, Trial } from "./trial";
+import type { Attempt, RoleResult, Trial } from "./trial";
 import { TrialView } from "./TrialView";
 import { attemptProblem, trialState } from "./wording";
 
@@ -51,6 +51,40 @@ test("explains an error that came after the provider had started", () => {
       "It may still have been charged, so it wasn’t repeated.",
   );
 });
+
+// R8A-02: whether the approved model and provider are known to have answered.
+const withIdentity = (identity: RoleResult["identity"], ids: string[]): Trial => ({
+  ...trialFixture,
+  identity: ids.length ? "unverified" : "verified",
+  roles: trialFixture.roles.map((role) => ({
+    ...role,
+    identity: ids.includes(role.role_id) ? identity : "verified",
+  })),
+});
+
+test("says which results have no confirmed source, and that the trial is no clean experiment", () => {
+  render(<TrialView trial={withIdentity("unverified", ["jon_snow", "judge_b"])} />);
+  expect(screen.getByText(/isn’t a verified experiment/)).toBeVisible();
+  for (const name of ["Jon Snow", "Judge B"]) {
+    expect(card(name)).toHaveTextContent(/isn’t confirmed which model and provider answered/i);
+  }
+  expect(card("Judge A")).not.toHaveTextContent(/confirmed/i);
+  expect(verdicts()).toHaveLength(3);
+});
+
+test("says when a source later turned out to be a different one", () => {
+  render(<TrialView trial={withIdentity("conflicting", ["jon_snow"])} />);
+  expect(card("Jon Snow")).toHaveTextContent(/didn’t come from the chosen model and provider/i);
+});
+
+test.each(["simulated", "verified", null, undefined] as const)(
+  "adds no doubt about sources when the identity is %s",
+  (identity) => {
+    const roles = trialFixture.roles.map((role) => ({ ...role, identity }));
+    render(<TrialView trial={{ ...trialFixture, identity, roles }} />);
+    expect(document.body).not.toHaveTextContent(/confirmed|verified/i);
+  },
+);
 
 test("shows a completed trial without failure wording", () => {
   render(<TrialView trial={trialFixture} />);

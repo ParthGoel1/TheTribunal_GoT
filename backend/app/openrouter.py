@@ -21,7 +21,7 @@ from pydantic import SecretStr
 
 from app.costs import requested_settings
 from app.journal import CallDetails, FailureCategory
-from app.model_config import RegisteredModel
+from app.model_config import RegisteredModel, check_identity
 from app.pipeline import ModelError, ModelRequest, OutcomeUnknown, Reply
 from app.roles import ROLES
 
@@ -186,12 +186,11 @@ def _reply(text: str, details: CallDetails) -> Reply:
 
 
 def _unacceptable(model: RegisteredModel, reply: Reply, refusal: Any) -> FailureCategory | None:
-    """Why a complete answer can't be used. What the provider left out stays unknown."""
-    assert model.provider is not None
-    if reply.returned_model not in {None, model.id, model.canonical_slug}:
+    """Why a complete answer can't be used. One that doesn't say who gave it can be used, but its
+    trial is no verified experiment (see `check_identity`)."""
+    if check_identity(model, reply.returned_model, None) == "conflicting":
         return "wrong_model"
-    names = {model.provider.slug.casefold(), model.provider.name.casefold()}
-    if reply.provider_name is not None and reply.provider_name.casefold() not in names:
+    if check_identity(model, None, reply.provider_name) == "conflicting":
         return "wrong_provider"
     if refusal or reply.finish_reason == "content_filter":
         return "content_refused"

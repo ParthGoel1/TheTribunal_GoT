@@ -90,6 +90,17 @@ export function missingResult(role: RoleResult, trial: Trial): string {
   return role.kind === "judge" ? "Waiting for all four arguments." : "Waiting to start.";
 }
 
+/** Why it isn't certain who gave a result, or null if there is nothing to explain. */
+export function sourceDoubt({ identity }: RoleResult): string | null {
+  if (identity === "unverified") {
+    return "It isn’t confirmed which model and provider answered.";
+  }
+  if (identity === "conflicting") {
+    return "Later information shows that this didn’t come from the chosen model and provider.";
+  }
+  return null;
+}
+
 /** Explains an attempt that gave no result, or returns null if there is nothing to explain. */
 export function attemptProblem(attempt: Attempt): string | null {
   if (!attempt.error) return null;

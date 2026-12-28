@@ -111,6 +111,8 @@ class RoleView(BaseModel):
     output: AdvocateResult | JudgeResult | None
     attempts: list[AttemptView]
     recovered_from: RecoverySource | None
+    # Whether the result is known to come from the approved model and provider. None without one.
+    identity: Literal["simulated", "verified", "unverified", "conflicting"] | None
     duration_ms: int | None
 
 
@@ -137,6 +139,8 @@ class TrialView(TrialFacts):
     allowlist_version: str
     snapshot_hash: str
     recovery_allowed: bool
+    # "verified" only if all seven results are. Others are no clean experiments. None until then.
+    identity: Literal["simulated", "verified", "unverified"] | None
     roles: list[RoleView]
 
 
@@ -260,6 +264,7 @@ def trial_router(
             allowlist_version=trial.allowlist_version,
             snapshot_hash=trial.snapshot_hash,
             recovery_allowed=trial.recovery_allowed,
+            identity=trial.identity,
             roles=[_role(role, trial.synthetic) for role in trial.roles],
         )
 
@@ -335,6 +340,7 @@ def _role(role: RoleRecord, simulated: bool) -> RoleView:
         output=role.output,
         attempts=[_attempt(attempt, simulated) for attempt in role.attempts],
         recovered_from=role.recovered_from,
+        identity=role.identity,
         duration_ms=_milliseconds(role.finished_at - role.started_at) if timed else None,
     )
 

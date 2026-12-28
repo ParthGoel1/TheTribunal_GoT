@@ -297,8 +297,11 @@ def test_recovered_trials_are_left_out_of_comparisons_by_default(
     store.advance_trial(trial, "running_judges")
     succeed(store, trial, *JUDGES)
     store.advance_trial(trial, "completed_recovered")
-    assert store.comparable_trials(reviewer) == (earlier,)
-    assert store.comparable_trials(reviewer, include_recovered=True) == (trial, earlier)
+    assert store.comparable_trials(reviewer, simulated=True) == (earlier,)
+    assert store.comparable_trials(reviewer, include_recovered=True, simulated=True) == (
+        trial,
+        earlier,
+    )
     assert store.comparable_trials(store.add_reviewer("Another")) == ()
 
 

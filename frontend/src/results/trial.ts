@@ -65,6 +65,8 @@ type RoleBase = {
   status: "pending" | "running" | "succeeded" | "recovered" | "failed" | "uncertain";
   attempts: Attempt[];
   recovered_from: RecoverySource | null;
+  /** Whether the chosen model and provider are known to have given this result. */
+  identity?: "simulated" | "verified" | "unverified" | "conflicting" | null;
   /** Only for a role that answered in a stored trial. */
   duration_ms?: number | null;
 };
@@ -86,6 +88,8 @@ export type Trial = {
     | "completed_recovered"
     | "failed";
   error_category: string | null;
+  /** "verified" only if all seven results are. Null until there are seven. */
+  identity?: "simulated" | "verified" | "unverified" | null;
   roles: RoleResult[];
 };
 

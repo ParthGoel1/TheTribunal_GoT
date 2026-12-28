@@ -118,6 +118,13 @@ class RegisteredModel(_Entry):
         """Every name that may stand for this model in a reply."""
         return frozenset({self.id, *self.aliases} | {self.canonical_slug} - {None})
 
+    def is_served_by(self, provider_name: str) -> bool:
+        """Whether this is its approved provider. OpenRouter may give the slug or the name."""
+        if self.provider is None:
+            return False
+        names = {self.provider.slug.casefold(), self.provider.name.casefold()}
+        return provider_name.casefold() in names
+
     @property
     def problem(self) -> Problem | None:
         """Why this model can't be used, or None if it can."""
@@ -147,6 +154,25 @@ class RegisteredModel(_Entry):
             and self.max_output_tokens >= limit
             and bounded
         )
+
+
+# Who gave an answer, compared with what was approved. "unverified" means that the provider didn't
+# say, or that nobody has reviewed what the model really is. It is never a guess.
+Identity = Literal["verified", "unverified", "conflicting"]
+
+
+def check_identity(
+    model: RegisteredModel | None, returned_model: str | None, provider_name: str | None
+) -> Identity:
+    if model is None:
+        return "unverified"
+    if returned_model is not None and returned_model not in model.names:
+        return "conflicting"
+    if provider_name is not None and not model.is_served_by(provider_name):
+        return "conflicting"
+    if None in {returned_model, provider_name, model.underlying_model}:
+        return "unverified"
+    return "verified"
 
 
 class Allowlist(BaseModel):

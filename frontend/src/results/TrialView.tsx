@@ -6,7 +6,7 @@ import { StatusIcon, StatusMessage } from "../ui/StatusMessage";
 import "./results.css";
 import type { AdvocateRole, JudgeRole, RecoverySource, RoleResult, Trial } from "./trial";
 import { CallDetails } from "./CallDetails";
-import { attemptProblem, missingResult, roleState, trialState } from "./wording";
+import { attemptProblem, missingResult, roleState, sourceDoubt, trialState } from "./wording";
 
 /** What every card needs to know. The tag marks each card, for example as a sample. */
 type CardContext = { trial: Trial; tag?: string };
@@ -20,6 +20,12 @@ export function TrialView({ trial, tag }: CardContext) {
   return (
     <>
       <StatusMessage kind={kind}>{text}</StatusMessage>
+      {trial.identity === "unverified" && (
+        <StatusMessage kind="unknown">
+          This isn’t a verified experiment: it isn’t certain who gave every result. Comparisons
+          leave it out. The cards below say which results are affected.
+        </StatusMessage>
+      )}
       <Progress trial={trial} />
 
       <h3>Judgments</h3>
@@ -142,6 +148,7 @@ function ResultCard({ role, level, trial, tag, children }: ResultCardProps) {
   const headingId = useId();
   const Heading = `h${level}` as const;
   const answeredBy = role.attempts.at(-1)?.returned_model;
+  const source = sourceDoubt(role);
   const problems = role.attempts.map(attemptProblem).filter((problem) => problem !== null);
   return (
     <article className="panel result" aria-labelledby={headingId}>
@@ -156,6 +163,7 @@ function ResultCard({ role, level, trial, tag, children }: ResultCardProps) {
       {role.duration_ms != null && (
         <p className="model">Time: {formatDuration(role.duration_ms)}</p>
       )}
+      {source && <p className="model">{source}</p>}
       {role.recovered_from && <Provenance source={role.recovered_from} />}
       {problems.length > 0 && (
         <ul className="attempts">

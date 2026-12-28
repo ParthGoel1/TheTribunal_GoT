@@ -1,5 +1,6 @@
 """Signing in and out, and the check that guards every private endpoint."""
 
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from ipaddress import IPv6Address, ip_address
@@ -18,6 +19,8 @@ from app.access import (
 )
 from app.http_rules import problem, storage_problem
 from app.store import StorageUnavailable
+
+logger = logging.getLogger(__name__)
 
 # The __Host- prefix makes browsers require Secure and this exact host.
 COOKIE = "__Host-tribunal_session"
@@ -80,6 +83,7 @@ def session_router(
     access: ReviewerAccess | None, limiter: SignInLimiter, address_header: str | None = None
 ) -> APIRouter:
     router = APIRouter()
+    reported: set[str] = set()
 
     @router.get("/api/session")
     def get_session(request: Request) -> SessionView:
@@ -97,6 +101,12 @@ def session_router(
     def sign_in(body: SignIn, request: Request, response: Response) -> SessionView:
         if access is None:
             raise storage_problem()
+        if address_header and address_header not in request.headers and not reported:
+            reported.add(address_header)
+            logger.warning(
+                "The proxy sent no %s, so failed sign-ins of all visitors count together",
+                address_header,
+            )
         client = client_address(request, address_header)
         if (wait := limiter.reserve(client)) is not None:
             refusal = problem(429, "too_many_attempts", "Too many failed attempts. Try later.")

@@ -109,7 +109,7 @@ Whole trials:
 
 If the Version 1 trial then really costs $0.017, the other $0.1376 is free again when it ends. If one advocate call timed out, that call keeps counting at its own reservation until its cost is known.
 
-**The reservation is about ten times the estimate.** For one model playing all roles, it is roughly 0.40 × the price per million tokens read plus 0.029 × the price per million written. At $3 and $15, that is about $1.63: such a model could never start under the $1 development budget, although a trial would probably cost about $0.19. Turn 8B has to choose models with this in mind.
+**The reservation is about ten times the estimate.** For one model playing all roles, it is roughly 0.40 × the price per million tokens read plus 0.029 × the price per million written. At $3 and $15, that is about $1.63: such a model could never start under the development budget, although a trial would probably cost about $0.19. Turn 8B has to choose models with this in mind.
 
 ## The budget
 
@@ -151,7 +151,9 @@ Paid calls from before migration `0005` have no reservation. If the cost of one 
 
 `settle` adds a record and never changes the original. A mistake is corrected by settling again.
 
-**Limits on the provider's key are still needed.** The app only knows the calls in its own database. The $1 development key and the $3 hosted key should each have a hard limit at OpenRouter, which also covers other databases, other programs and a leaked key. The last $1 gets no key.
+**One key serves every database (DEC-70).** The course instructor supplied it with a $5 limit, and its settings aren't the owner's to change. Each database knows only its own calls, so the shares are fixed: at most $0.80 for local development and $3.00 for hosted trials. The key's own limit is the last guard, also if the key leaks.
+
+**The hosted budget** is set with `uv run python -m tools.hosted budget`, which refuses more than $3.00. The running site can read it but not change it (see [hosting.md](hosting.md#who-can-do-what)).
 
 ## When a call fails
 

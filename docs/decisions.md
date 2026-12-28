@@ -25,7 +25,9 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-53 to DEC-61 | Approved as revised, for offline behavior | 28 December 2026 | Acceptance of Turn 8A and Turn 8A.1, by number. The revised text of DEC-54 to DEC-56 and DEC-58 to DEC-61 is [below](#revisions-in-turn-8a1). Behavior with a real provider is unverified |
 | DEC-62 | Accepted. First approved subject to a check of the provider for `gpt-6-luna`, which was done | 28 December 2026 | Turn 8B: live tests with invented material, then one official-case trial of each version. Covers technical execution, not the quality of the arguments |
 | DEC-63 to DEC-68 | Approved as proposed | 28 December 2026 | Acceptance of Turn 9, by number |
-| DEC-69 | Decided by the owner | 28 December 2026 | Acceptance of Turn 9. Nothing has been created yet |
+| DEC-69 | Decided by the owner | 28 December 2026 | Acceptance of Turn 9, confirmed in the approval of Turn 10 |
+| DEC-70, DEC-71 | Decided by the owner | 28 December 2026 | Approval of Turn 10 and a message during it. The exact sums in DEC-70 are the agent's, for review |
+| DEC-72 to DEC-75 | Proposed | 28 December 2026 | Turn 10, for owner review |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -114,6 +116,19 @@ Proposed by the agent and approved by the owner on 28 December 2026.
 | ID | Choice | Alternatives | Reason | Affected |
 |---|---|---|---|---|
 | DEC-69 | Host the finished application on the existing Render web service on its free plan, with Render's free PostgreSQL. No paid hosting, subscriptions or purchases. Accept cold starts and document the limits. The case stays behind sign-in. | Render, paid, as `hosting.md` recommended; Railway Hobby | The owner's decision: no cost. **Known conflict:** section 9 of the specification says the host must not suspend the worker during a trial, and a free service can sleep or restart. Turn 10 must show what happens then and document it. | NFR-06, NFR-07, AC-20 |
+
+### Decided and proposed in Turn 10
+
+DEC-70 and DEC-71 record the owner's decisions. DEC-72 to DEC-75 are proposed by the agent, and the code already follows them.
+
+| ID | Choice | Alternatives | Reason | Affected |
+|---|---|---|---|---|
+| DEC-70 | Use the one OpenRouter key that the course instructor supplied, with its $5 limit, instead of the separate keys of DEC-07. The shares stay apart in our own records: at most $0.80 for local development and $3.00 for hosted trials. $1.20 stays unused. PostgreSQL enforces the hosted share, and the running site can't raise it. **It is $0 until the owner approves an amount.** | Ask for more keys; one budget for everything | The owner can't change the key's settings. Neither database sees what the other spent, so fixed shares that together stay under $5 replace the separate limits. | NFR-03, FR-10, AC-11, AC-27 |
+| DEC-71 | Host the official case on the site, behind sign-in, for the intended course evaluation. It stays out of the public repository, the image and every page for visitors. | Wait for the instructor's confirmation; host only an invented case | The project owner's decision. **The course instructor hasn't explicitly confirmed it.** DEC-02 still applies to the repository. | FR-17, NFR-07, AC-22 |
+| DEC-72 | Keep counting failed sign-ins in memory (DEC-41), but for each real visitor, taken from `CF-Connecting-IP`. One IPv6 network counts as one visitor. | Count in PostgreSQL; trust `X-Forwarded-For` | Codes have 100 secret bits, so a restart that clears the counts helps nobody guess. Visitors can invent the other header. | NFR-02, AC-17 |
+| DEC-73 | The site uses a limited database account. Migrations, reviewers, codes and the budget are managed from the owner's computer with `tools/hosted.py`. Secrets go to the keychain and the clipboard, never to the screen. | One account for everything; an administration page | The free plan has no terminal. A page would let anyone who takes over the site create reviewers or raise the budget. | NFR-02, AC-20, AC-26 |
+| DEC-74 | Give the case to the host as one secret file. The recorded hashes are still checked. | Ten separate files; store it in the image or the database | One paste instead of ten, and a changed character is refused. | FR-01, NFR-07 |
+| DEC-75 | Backups are made by hand, and each one is proved by restoring it. Sign-ins are left out. | Scheduled backups to another service | Free, and no other service receives private records. It depends on the owner remembering. | NFR-01, AC-20 |
 
 ## Revisions in Turn 8A.1
 

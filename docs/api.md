@@ -90,7 +90,7 @@ How real calls work and what they may cost is described in [inference.md](infere
 
 A reviewer is a permanent record that owns trials. Codes and sessions only prove who someone is, so replacing a code or signing out never affects history.
 
-There is no web page for managing reviewers. Run these from `backend/`, with `TRIBUNAL_DATABASE_URL` set to the right database:
+There is no web page for managing reviewers. **For the hosted site, use the tool in [hosting.md](hosting.md#4-create-the-reviewers-terminal).** For a local database, run these from `backend/`, with `TRIBUNAL_DATABASE_URL` set to the right database:
 
 ```bash
 uv run python -m app.manage_reviewers add "Course reviewer"
@@ -121,13 +121,15 @@ uv run python -m app.manage_reviewers revoke REVIEWER_ID
 | Sessions | A random token in the cookie; only its SHA-256 hash is stored. They last 12 hours, however active the reviewer is. |
 | Cookie | `__Host-tribunal_session`: `Secure`, `HttpOnly`, `SameSite=Strict`. Scripts can't read it, and other sites can't send it. |
 | Requests from other sites | Every request that changes something is refused if `Sec-Fetch-Site` or `Origin` shows that another site sent it. |
-| Failed sign-ins | At most 10 per address and 100 in total in 15 minutes. |
+| Failed sign-ins | At most 10 per visitor and 100 in total in 15 minutes. A visitor is an IPv4 address or an IPv6 network (`/64`). |
+| Every answer | A content policy that allows only this site's own files, no framing, HTTPS only, and no content guessing. The automatic API pages are switched off. |
 | Ownership | Every query for a trial includes the reviewer's ID. |
 | Caching | Every API answer has `Cache-Control: no-store`. |
 
 Limits to know about:
 
-- **Behind a hosting proxy, all visitors can look like one address**, so ten failures could block everyone's sign-in for 15 minutes. Uvicorn uses the real address only if `FORWARDED_ALLOW_IPS` names the proxy. Set that when hosting is chosen, and never trust every address if the app can also be reached directly.
+- **Behind a hosting proxy, all visitors look like one address.** `TRIBUNAL_CLIENT_ADDRESS_HEADER` names the header that holds the real one. Use only a header that visitors can't set themselves. On Render that is `CF-Connecting-IP`; `X-Forwarded-For` and `True-Client-IP` can be invented. Without the setting, ten failures block everyone's sign-in for 15 minutes.
+- Someone with ten or more addresses can still reach the total of 100 and block new sign-ins for 15 minutes. People who are signed in aren't affected.
 - The counts are in memory. A restart clears them, and a second process would keep its own.
 - The cookie is always `Secure`. Chrome accepts that on `http://localhost`; Safari may not, and wasn't tested. A deployment needs HTTPS.
 

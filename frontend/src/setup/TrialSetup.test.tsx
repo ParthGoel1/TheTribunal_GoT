@@ -1,4 +1,4 @@
-// FR-02, FR-03, NFR-05: choosing a configuration, with trials still disabled.
+// FR-02, FR-03, NFR-05: choosing a configuration, and the public samples.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { expect, test, vi } from "vitest";
@@ -52,7 +52,7 @@ const modelSelects = () =>
 
 async function renderSetup(options?: Parameters<typeof stubFetch>[0]) {
   const requests = stubFetch(options);
-  const view = render(<TrialSetup />);
+  const view = render(<TrialSetup access="signed_out" />);
   await screen.findByRole("radio", { name: /Version 1/ });
   return { ...view, ...requests };
 }
@@ -171,13 +171,13 @@ test("ignores an answer about a setup that has since changed", async () => {
   expect(screen.queryByText("This setup is valid.")).not.toBeInTheDocument();
 });
 
-test("cannot start a trial, even with a valid setup", async () => {
+test("cannot start a trial without signing in, even with a valid setup", async () => {
   const { urls } = await renderSetup();
   check();
   await screen.findByText("This setup is valid.");
   const start = screen.getByRole("button", { name: "Start trial" });
   expect(start).toBeDisabled();
-  expect(start).toHaveAccessibleDescription(/isn’t available yet/);
+  expect(start).toHaveAccessibleDescription(/Sign in/);
   fireEvent.click(start);
   expect(new Set(urls())).toEqual(new Set(["/api/models", "/api/configuration-checks"]));
 });
@@ -185,7 +185,7 @@ test("cannot start a trial, even with a valid setup", async () => {
 test("explains when models cannot be loaded and lets the user retry", async () => {
   let attempts = 0;
   stubFetch({ list: async () => (attempts++ === 0 ? json({}, 500) : json(models)) });
-  render(<TrialSetup />);
+  render(<TrialSetup access="signed_out" />);
   expect(await screen.findByRole("alert")).toHaveTextContent("models couldn’t be loaded");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("radio", { name: /Version 1/ })).toBeVisible();

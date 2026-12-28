@@ -9,7 +9,10 @@ import { loadModels, type ModelList } from "./api";
 import { SetupForm } from "./SetupForm";
 import "./setup.css";
 
-export function TrialSetup() {
+/** Whether trials can be started here: only by a reviewer, and only if they can be saved. */
+export type Access = "signed_in" | "signed_out" | "unavailable";
+
+export function TrialSetup({ access }: { access: Access }) {
   const { state, retry, container } = useRequest<ModelList, HTMLElement>(loadModels);
   const [sample, setSample] = useState<Trial | null>(null);
   return (
@@ -26,7 +29,9 @@ export function TrialSetup() {
             <Button onClick={retry}>Try again</Button>
           </>
         )}
-        {state.status === "ready" && <SetupForm list={state.data} onSample={setSample} />}
+        {state.status === "ready" && (
+          <SetupForm list={state.data} access={access} onSample={setSample} />
+        )}
       </Panel>
       {sample && <SampleResults trial={sample} />}
     </div>

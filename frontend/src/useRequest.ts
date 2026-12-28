@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { isSignedOut } from "./api";
+import { SessionEnd } from "./session/session";
 
 export type RequestState<T> =
   { status: "loading" } | { status: "ready"; data: T } | { status: "error"; error: unknown };
@@ -8,6 +10,7 @@ export function useRequest<T, E extends HTMLElement>(load: (signal: AbortSignal)
   const [state, setState] = useState<RequestState<T>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const container = useRef<E>(null);
+  const endSession = useContext(SessionEnd);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -16,10 +19,13 @@ export function useRequest<T, E extends HTMLElement>(load: (signal: AbortSignal)
     };
     load(controller.signal).then(
       (data) => settle({ status: "ready", data }),
-      (error: unknown) => settle({ status: "error", error }),
+      (error: unknown) => {
+        if (isSignedOut(error) && !controller.signal.aborted) endSession();
+        else settle({ status: "error", error });
+      },
     );
     return () => controller.abort();
-  }, [load, attempt]);
+  }, [load, attempt, endSession]);
 
   const retry = () => {
     setState({ status: "loading" });

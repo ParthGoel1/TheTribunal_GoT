@@ -1,3 +1,5 @@
+import { ApiError, callApi, isSignedOut } from "../api";
+
 export type Section = {
   heading: string | null;
   text: string | null;
@@ -36,10 +38,12 @@ const problemsByCode: Record<string, CaseProblem> = {
 };
 
 export async function loadCase(signal: AbortSignal): Promise<CaseBriefingData> {
-  const response = await fetch("/api/case", { signal });
-  const body: unknown = await response.json();
-  if (!response.ok) {
-    const code = (body as { detail?: { code?: string } } | null)?.detail?.code ?? "";
+  let body: unknown;
+  try {
+    body = await callApi("/api/case", { signal });
+  } catch (error) {
+    if (isSignedOut(error)) throw error;
+    const code = error instanceof ApiError ? error.code : "";
     throw new CaseLoadError(problemsByCode[code] ?? "failed");
   }
   if (!isCaseBriefing(body)) throw new CaseLoadError("failed");

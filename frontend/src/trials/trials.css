@@ -1,0 +1,73 @@
+.page {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-14) var(--space-6) var(--space-18);
+}
+
+.page > .status,
+.page > .button,
+.page-link {
+  margin-top: var(--space-4);
+}
+
+.page a {
+  color: var(--color-damson);
+}
+
+.facts {
+  margin-top: var(--space-10);
+}
+
+.facts h3 {
+  font-size: var(--text-subheading);
+}
+
+.facts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: var(--space-4) 0 0;
+}
+
+.facts dt {
+  color: var(--color-ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.history {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history li {
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+  background: var(--color-sheet);
+}
+
+.history-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.history-title a {
+  padding: var(--space-2) 0;
+  font-weight: 500;
+}
+
+.history-outcome {
+  display: flex;
+  gap: var(--space-3);
+  margin-bottom: 0.25rem;
+}

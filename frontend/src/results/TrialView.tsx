@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { formatDate, formatDuration } from "../format";
 import { roleNames } from "../setup/roles";
 import "../ui/layout.css";
 import { StatusIcon, StatusMessage } from "../ui/StatusMessage";
@@ -139,6 +140,7 @@ type ResultCardProps = CardContext & { role: RoleResult; level: 4 | 5; children?
 function ResultCard({ role, level, trial, tag, children }: ResultCardProps) {
   const headingId = useId();
   const Heading = `h${level}` as const;
+  const answeredBy = role.attempts.at(-1)?.returned_model;
   const problems = role.attempts.map(attemptProblem).filter((problem) => problem !== null);
   return (
     <article className="panel result" aria-labelledby={headingId}>
@@ -147,6 +149,12 @@ function ResultCard({ role, level, trial, tag, children }: ResultCardProps) {
         {tag && <span className="tag">{tag}</span>}
       </div>
       <p className="model">Model: {role.model}</p>
+      {answeredBy && answeredBy !== role.model && !role.recovered_from && (
+        <p className="model">Answered by: {answeredBy}</p>
+      )}
+      {role.duration_ms != null && (
+        <p className="model">Time: {formatDuration(role.duration_ms)}</p>
+      )}
       {role.recovered_from && <Provenance source={role.recovered_from} />}
       {problems.length > 0 && (
         <ul className="attempts">
@@ -160,12 +168,6 @@ function ResultCard({ role, level, trial, tag, children }: ResultCardProps) {
   );
 }
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-
 function Provenance({ source }: { source: RecoverySource }) {
   return (
     <div className="provenance">
@@ -175,7 +177,7 @@ function Provenance({ source }: { source: RecoverySource }) {
       <p>
         Written on{" "}
         <time dateTime={source.completed_at}>
-          {dateFormat.format(new Date(source.completed_at))} UTC
+          {formatDate(source.completed_at)}
         </time>{" "}
         for trial {source.trial_id}, not for this one. Original model:{" "}
         {source.returned_model ?? source.model}.

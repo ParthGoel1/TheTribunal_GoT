@@ -1,14 +1,21 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, isSignedOut } from "../api";
 import { runSample, scenarios, type Scenario, type Trial } from "../results/trial";
+import { navigate } from "../router";
+import { SessionEnd } from "../session/session";
+import { behaviors, startTrial, type Behavior } from "../trials/trials";
 import { Button } from "../ui/Button";
 import { StatusMessage } from "../ui/StatusMessage";
 import { checkConfiguration, type ModelList } from "./api";
 import { configurationIssues, type Assignments, type Issue, type Mode } from "./configuration";
 import { ModelSelect } from "./ModelSelect";
 import { roleGroups, roleIds, roleNames } from "./roles";
+import type { Access } from "./TrialSetup";
 
 type CheckState =
   | { status: "idle" | "blocked" | "checking" | "valid" | "failed" | "sampling" | "sample-failed" }
+  | { status: "starting" }
+  | { status: "not-started"; reason: string }
   | { status: "rejected"; issues: Issue[] };
 
 const versions: Array<{ mode: Mode; name: string; hint: string }> = [
@@ -18,20 +25,26 @@ const versions: Array<{ mode: Mode; name: string; hint: string }> = [
 
 type SetupFormProps = {
   list: ModelList;
+  access: Access;
   /** Receives sample results, or null when they no longer match the setup. */
   onSample: (trial: Trial | null) => void;
 };
 
-export function SetupForm({ list, onSample }: SetupFormProps) {
+export function SetupForm({ list, access, onSample }: SetupFormProps) {
   const [mode, setMode] = useState<Mode>("single_model");
   const [sharedModel, setSharedModel] = useState(list.models[0]?.id ?? "");
   const [ownModels, setOwnModels] = useState<Assignments>(() =>
     Object.fromEntries(roleIds.map((role, index) => [role, list.models[index]?.id ?? ""])),
   );
   const [scenario, setScenario] = useState<Scenario>("completed");
+  const [reuse, setReuse] = useState(false);
+  const [behavior, setBehavior] = useState<Behavior>("completed");
   const [check, setCheck] = useState<CheckState>({ status: "idle" });
   const form = useRef<HTMLFormElement>(null);
   const request = useRef<AbortController>(null);
+  // Names one intended start. It is kept while its outcome is unknown, so a repeat is harmless.
+  const startId = useRef<string>(null);
+  const endSession = useContext(SessionEnd);
   useEffect(() => () => request.current?.abort(), []);
 
   const assignments =
@@ -45,6 +58,8 @@ export function SetupForm({ list, onSample }: SetupFormProps) {
 
   /** Applies a change and discards any answer about the previous setup. */
   const change = (apply: () => void) => {
+    if (check.status === "starting") return; // The page is about to show that trial.
+    startId.current = null;
     request.current?.abort();
     setCheck({ status: "idle" });
     onSample(null);
@@ -99,6 +114,50 @@ export function SetupForm({ list, onSample }: SetupFormProps) {
       { status: "sample-failed" },
     );
   };
+
+  const start = () => {
+    if (check.status === "starting") return;
+    void send(
+      { status: "starting" },
+      async (signal) => {
+        startId.current ??= crypto.randomUUID();
+        try {
+          const id = await startTrial({
+            request_id: startId.current,
+            mode,
+            assignments,
+            recovery_allowed: reuse,
+            behavior,
+          });
+          if (!signal.aborted) navigate(`/trials/${id}`);
+          return { status: "starting" };
+        } catch (error) {
+          // Without a code from the API itself, the trial may have started all the same.
+          if (!(error instanceof ApiError) || !error.code) throw error;
+          startId.current = null; // The API refused, so nothing is left to repeat.
+          if (signal.aborted) return { status: "idle" };
+          if (isSignedOut(error)) {
+            endSession();
+          } else if (error.code === "active_trial") {
+            navigate(`/trials/${String(error.detail.trial_id)}`, { redirected: true });
+          } else if (error.code === "configuration_invalid") {
+            return { status: "rejected", issues: error.detail.issues as Issue[] };
+          } else {
+            return { status: "not-started", reason: refusal(error.code) };
+          }
+          return { status: "idle" };
+        }
+      },
+      {
+        status: "not-started",
+        reason:
+          "It isn’t clear whether the trial started. Check your connection. It’s safe to try again: this can’t start two trials.",
+      },
+    );
+  };
+
+  const canStart = access === "signed_in" && list.synthetic;
+  const offersSamples = access !== "signed_in" && list.synthetic;
 
   return (
     <form ref={form} onSubmit={submit} noValidate>
@@ -158,7 +217,42 @@ export function SetupForm({ list, onSample }: SetupFormProps) {
         </div>
       )}
 
-      {list.synthetic && (
+      {canStart && (
+        <>
+          <div className="choice">
+            <input
+              id="reuse"
+              type="checkbox"
+              checked={reuse}
+              aria-describedby="reuse-note"
+              onChange={() => change(() => setReuse(!reuse))}
+            />
+            <div>
+              <label htmlFor="reuse">Reuse an earlier argument if an advocate fails</label>
+              <p id="reuse-note">
+                Only your latest complete trial counts, with the same participant, model and case
+                version. A reused argument is always labeled, and judgments are never reused.
+              </p>
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="behavior">What the fake model does</label>
+            <select
+              id="behavior"
+              value={behavior}
+              onChange={(event) => change(() => setBehavior(event.target.value as Behavior))}
+            >
+              {behaviors.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
+
+      {offersSamples && (
         <div className="field">
           <label htmlFor="sample-scenario">Sample to show</label>
           <select
@@ -176,20 +270,45 @@ export function SetupForm({ list, onSample }: SetupFormProps) {
       )}
 
       <div className="setup-actions">
-        <Button type="submit">Check setup</Button>
-        {list.synthetic && (
+        <Button type="submit" kind={canStart ? "secondary" : "primary"}>
+          Check setup
+        </Button>
+        {offersSamples && (
           <Button kind="secondary" onClick={showSample}>
             Show sample results
           </Button>
         )}
-        <Button disabled aria-describedby="start-note">
-          Start trial
+        <Button disabled={!canStart} aria-describedby="start-note" onClick={start}>
+          {canStart ? "Start simulated trial" : "Start trial"}
         </Button>
-        <p id="start-note">Starting a trial isn’t available yet.</p>
+        <p id="start-note">{startNote(access, canStart)}</p>
       </div>
       <CheckResult check={check} issues={issues} />
     </form>
   );
+}
+
+function startNote(access: Access, canStart: boolean): string {
+  if (canStart) return "A fake model writes placeholder text. It’s saved, and it costs nothing.";
+  if (access === "signed_out") return "Sign in to start a trial.";
+  if (access === "unavailable") return "This server can’t save trials, so none can be started.";
+  return "Real models can’t be used yet.";
+}
+
+function refusal(code: string): string {
+  switch (code) {
+    case "case_assets_missing":
+    case "case_assets_invalid":
+      return "The trial wasn’t started, because the approved case files aren’t available on this server.";
+    case "storage_unavailable":
+      return "The trial wasn’t started, because it can’t be saved right now. Try again in a moment.";
+    case "tribunal_busy":
+      return "Another trial is running. Try again when it has finished.";
+    case "try_again":
+      return "Your other trial has just finished. Start again if you still want a new one.";
+    default:
+      return "The trial wasn’t started, because of a problem on the server. Try again in a moment.";
+  }
 }
 
 function CheckResult({ check, issues }: { check: CheckState; issues: Issue[] }) {
@@ -206,6 +325,10 @@ function CheckResult({ check, issues }: { check: CheckState; issues: Issue[] }) 
           The setup couldn’t be checked. Check your connection, then try again.
         </StatusMessage>
       );
+    case "starting":
+      return <StatusMessage kind="loading">Starting the trial…</StatusMessage>;
+    case "not-started":
+      return <StatusMessage kind="error">{check.reason}</StatusMessage>;
     case "sampling":
       return <StatusMessage kind="loading">Preparing sample results…</StatusMessage>;
     case "sample-failed":

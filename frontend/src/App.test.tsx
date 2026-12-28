@@ -1,20 +1,39 @@
 // FR-17 (part), NFR-05: the shell reports real service health in every state.
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { caseFixture } from "./case/fixture";
 import { trialFixture } from "./results/fixture";
+import { entry, storedTrial, trialId } from "./trials/fixture";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const healthy = () => json({ status: "ok", service: "tribunal" });
 
 const models = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `synthetic/${n}`, label: `Model ${n}` }));
 
+const signedOut = { status: "signed_out", reviewer: null, expires_at: null };
+const signedIn = {
+  status: "signed_in",
+  reviewer: { label: "First reviewer", role: "reviewer" },
+  expires_at: "2026-12-28T22:00:00Z",
+};
+let session: unknown;
+beforeEach(() => {
+  session = signedOut;
+  window.history.replaceState(null, "", "/");
+});
+
 function stubFetch(...replies: Array<() => Promise<Response>>) {
   const fetchMock = vi.fn<typeof fetch>();
   const queue = [...replies];
-  fetchMock.mockImplementation(async (url) => {
+  fetchMock.mockImplementation(async (url, init) => {
+    if (url === "/api/session") {
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      return json(init?.method === "POST" ? signedIn : session);
+    }
+    if (url === "/api/trials") return json({ trials: [entry], next: null });
+    if (url === `/api/trials/${trialId}`) return json(storedTrial);
     if (url === "/api/storage") return json({ status: "not_configured" });
     if (url === "/api/case") return json(caseFixture);
     if (url === "/api/models") return json({ version: "t", synthetic: true, models });
@@ -116,6 +135,7 @@ test("shows the case only after the service is healthy", async () => {
     async () => json({}, 500),
     async () => healthy(),
   );
+  session = signedIn;
   render(<App />);
   const button = await screen.findByRole("button", { name: "Try again" });
   expect(fetchMock.mock.calls.some(([url]) => url === "/api/case")).toBe(false);
@@ -123,12 +143,131 @@ test("shows the case only after the service is healthy", async () => {
   expect(await screen.findByRole("heading", { name: "The missing kettle" })).toBeInTheDocument();
 });
 
-test("has no detectable accessibility violations with the case and sample results", async () => {
+test("has no detectable accessibility violations with sign-in and sample results", async () => {
+  stubFetch(async () => healthy());
+  const { container } = render(<App />);
+  await screen.findByLabelText("Access code");
+  fireEvent.click(await screen.findByRole("button", { name: "Show sample results" }));
+  await screen.findByRole("region", { name: "Sample results" });
+  const { violations } = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations.map((violation) => violation.id)).toEqual([]);
+});
+
+// Reviewers and pages (FR-12, FR-19, NFR-05; AC-17, AC-26)
+
+const urls = (fetchMock: ReturnType<typeof stubFetch>) =>
+  fetchMock.mock.calls.map(([url]) => String(url));
+
+test("offers samples and sign-in to visitors, without asking for the case", async () => {
+  const fetchMock = stubFetch(async () => healthy());
+  render(<App />);
+  expect(await screen.findByLabelText("Access code")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Show sample results" })).toBeEnabled();
+  expect(urls(fetchMock)).not.toContain("/api/case");
+  expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+});
+
+test("shows the case after signing in and removes it after signing out", async () => {
+  stubFetch(async () => healthy());
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("Access code"), { target: { value: "CODE" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { name: "The missing kettle" })).toBeVisible();
+  expect(screen.getByText(/Signed in as/)).toHaveTextContent("First reviewer");
+  expect(screen.queryByLabelText("Access code")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(await screen.findByLabelText("Access code")).toBeVisible();
+  expect(screen.getByText("You’ve signed out.")).toBeVisible();
+  expect(screen.queryByText("The missing kettle")).not.toBeInTheDocument();
+});
+
+test("does not claim a sign-out that failed", async () => {
+  session = signedIn;
+  const fetchMock = stubFetch(async () => healthy());
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "Sign out" });
+  fetchMock.mockImplementationOnce(async () => json({}, 503));
+  fireEvent.click(button);
+  expect(await screen.findByText(/still signed in/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
+});
+
+test("explains an expired session and returns to the same page after signing in", async () => {
+  session = signedIn;
+  window.history.replaceState(null, "", `/trials/${trialId}`);
+  const fetchMock = stubFetch(async () => healthy());
+  const usual = fetchMock.getMockImplementation()!;
+  let expired = true;
+  fetchMock.mockImplementation(async (url, init) =>
+    expired && String(url).startsWith("/api/trials/")
+      ? json({ detail: { code: "session_ended" } }, 401)
+      : usual(url, init),
+  );
+  render(<App />);
+  expect(await screen.findByText(/session has ended/)).toBeVisible();
+  expired = false;
+  fireEvent.change(screen.getByLabelText("Access code"), { target: { value: "CODE" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByText(/^Trial complete/)).toBeVisible();
+  expect(window.location.pathname).toBe(`/trials/${trialId}`);
+});
+
+test("moves between pages, updates the title and focuses each page's heading", async () => {
+  session = signedIn;
+  stubFetch(async () => healthy());
+  render(<App />);
+  fireEvent.click(await screen.findByRole("link", { name: "Your trials" }));
+  const heading = await screen.findByRole("heading", { level: 2, name: "Your trials" });
+  expect(heading).toHaveFocus();
+  expect(window.location.pathname).toBe("/trials");
+  expect(document.title).toBe("Your trials – Tribunal");
+  expect(screen.getByRole("link", { name: "Your trials" })).toHaveAttribute("aria-current", "page");
+
+  fireEvent.click(await screen.findByRole("link", { name: /28 December 2026/ }));
+  expect(await screen.findByText(/^Trial complete/)).toBeVisible();
+  expect(window.location.pathname).toBe(`/trials/${trialId}`);
+
+  act(() => {
+    window.history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(await screen.findByRole("heading", { name: "The missing kettle" })).toBeVisible();
+  expect(document.title).toBe("Tribunal");
+});
+
+test.each(["/trials", `/trials/${trialId}`])("asks visitors at %s to sign in first", async (path) => {
+  window.history.replaceState(null, "", path);
+  const fetchMock = stubFetch(async () => healthy());
+  render(<App />);
+  expect(await screen.findByLabelText("Access code")).toBeVisible();
+  expect(urls(fetchMock).filter((url) => url.startsWith("/api/trials"))).toEqual([]);
+});
+
+test("explains why nobody can sign in when storage is unavailable", async () => {
+  session = { status: "unavailable", reviewer: null, expires_at: null };
+  stubFetch(async () => healthy());
+  render(<App />);
+  expect(await screen.findByText(/Sign-in isn’t available on this server/)).toBeVisible();
+  expect(screen.queryByLabelText("Access code")).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Show sample results" })).toBeEnabled();
+});
+
+test("says when a page doesn't exist", async () => {
+  window.history.replaceState(null, "", "/nowhere");
+  stubFetch(async () => healthy());
+  render(<App />);
+  expect(await screen.findByRole("heading", { level: 2, name: "Page not found" })).toBeVisible();
+});
+
+test("has no detectable accessibility violations for a signed-in reviewer", async () => {
+  session = signedIn;
   stubFetch(async () => healthy());
   const { container } = render(<App />);
   await screen.findByRole("heading", { name: "The missing kettle" });
-  fireEvent.click(await screen.findByRole("button", { name: "Show sample results" }));
-  await screen.findByRole("region", { name: "Sample results" });
+  await screen.findByRole("button", { name: "Start simulated trial" });
   const { violations } = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
   });

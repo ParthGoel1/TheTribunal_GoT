@@ -79,7 +79,7 @@
   margin-top: var(--space-4);
 }
 
-.field select {
+.field :is(select, input) {
   display: block;
   width: 100%;
   min-height: var(--target-size);
@@ -92,7 +92,7 @@
   font: inherit;
 }
 
-.field select[aria-invalid="true"] {
+.field :is(select, input)[aria-invalid="true"] {
   border: 2px solid var(--color-danger);
 }
 
@@ -131,4 +131,27 @@
   .role-groups {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: 44em;
+}
+
+.choice input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--color-damson);
+}
+
+.choice label {
+  font-weight: 500;
+}
+
+.choice p {
+  color: var(--color-ink-soft);
 }

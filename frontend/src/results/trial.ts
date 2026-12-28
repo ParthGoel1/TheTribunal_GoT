@@ -23,6 +23,7 @@ export type Attempt = {
   number: number;
   status: "pending" | "received" | "succeeded" | "failed" | "uncertain";
   error: { category: string; issues: Issue[] } | null;
+  returned_model?: string | null;
 };
 
 /** Where a reused argument was first produced. */
@@ -41,6 +42,8 @@ type RoleBase = {
   status: "pending" | "running" | "succeeded" | "recovered" | "failed" | "uncertain";
   attempts: Attempt[];
   recovered_from: RecoverySource | null;
+  /** Only for a role that answered in a stored trial. */
+  duration_ms?: number | null;
 };
 export type AdvocateRole = RoleBase & {
   kind: "advocate";
@@ -96,7 +99,9 @@ export async function runSample(
   return body.trial;
 }
 
-function isConsistent({ status, roles }: Trial): boolean {
+/** Whether the state of a trial agrees with its results. */
+export function isConsistent({ status, roles }: Trial): boolean {
+  if (!Array.isArray(roles)) return false;
   const results = roles.filter((role) => role.output).length;
   const reused = roles.filter((role) => role.status === "recovered").length;
   return (
@@ -109,6 +114,6 @@ function isConsistent({ status, roles }: Trial): boolean {
     ) &&
     (status === "completed" || status === "completed_recovered"
       ? results === roles.length && reused > 0 === (status === "completed_recovered")
-      : results < roles.length)
+      : status !== "failed" || results < roles.length)
   );
 }

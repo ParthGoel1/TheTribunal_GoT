@@ -1,9 +1,25 @@
 import { callApi } from "../api";
 import { isConsistent, type Trial } from "../results/trial";
-import type { Assignments, Mode } from "../setup/configuration";
+import { isRunning } from "../results/wording";
+import { versions, type Assignments, type Mode } from "../setup/configuration";
+
+export const humanVerdicts = ["JUSTIFIED", "NOT JUSTIFIED", "UNDECIDED"] as const;
+export type HumanVerdict = (typeof humanVerdicts)[number];
+/** What the reviewer decided about a trial. It never becomes part of what the AI wrote. */
+export type HumanJudgment = {
+  verdict: HumanVerdict;
+  reasoning: string | null;
+  created_at: string;
+  updated_at: string;
+};
+/** The server counts characters like this too, so an emoji is one and not two. */
+export const MAX_REASONING = 5000;
+export const lengthOf = (text: string) => [...text].length;
 
 type Facts = {
   id: string;
+  /** From the version of the case that the trial used. */
+  case_title: string;
   mode: Mode;
   /** True if a fake model wrote every result. */
   simulated: boolean;
@@ -23,18 +39,25 @@ type Facts = {
   } | null;
 };
 
-export type TrialEntry = Facts & { reused_arguments: number };
+export type TrialEntry = Facts & {
+  reused_arguments: number;
+  /** Every model that was chosen, each one once. */
+  models: string[];
+  /** Whether the reviewer has saved a judgment. */
+  judged: boolean;
+};
 export type StoredTrial = Trial &
-  Facts & { allowlist_version: string; snapshot_hash: string; recovery_allowed: boolean };
+  Facts & {
+    allowlist_version: string;
+    snapshot_hash: string;
+    recovery_allowed: boolean;
+    question: string;
+    human_judgment: HumanJudgment | null;
+  };
 export type TrialPageData = { trials: TrialEntry[]; next: string | null };
 
-export const versionNames: Record<Mode, string> = {
-  single_model: "Version 1: one model",
-  seven_models: "Version 2: seven different models",
-};
-
-export const isActive = ({ status }: Pick<Trial, "status">) =>
-  status === "queued" || status === "running_advocates" || status === "running_judges";
+export const versionName = (mode: Mode) => `${versions[mode].number}: ${versions[mode].name}`;
+export const isActive = isRunning;
 
 /** Reads a stored trial. This never calls a model. */
 export async function loadTrial(id: string, signal: AbortSignal): Promise<StoredTrial> {
@@ -55,6 +78,17 @@ export async function loadTrials(
   const page = (await callApi(`/api/trials${query}`, { signal })) as TrialPageData | null;
   if (!Array.isArray(page?.trials)) throw new Error("Unexpected history");
   return page;
+}
+
+/** Saves the reviewer's one judgment of this trial, or replaces it. */
+export async function saveJudgment(
+  trialId: string,
+  judgment: { verdict: HumanVerdict; reasoning: string | null },
+): Promise<HumanJudgment> {
+  const path = `/api/trials/${encodeURIComponent(trialId)}/human-judgment`;
+  const saved = (await callApi(path, { method: "PUT", body: judgment })) as HumanJudgment | null;
+  if (saved?.verdict !== judgment.verdict) throw new Error("Unexpected judgment reply");
+  return saved;
 }
 
 /** What the fake model can be asked to do, to see how the app handles it. */

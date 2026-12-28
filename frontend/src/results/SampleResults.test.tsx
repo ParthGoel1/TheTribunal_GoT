@@ -5,7 +5,8 @@ import { expect, test } from "vitest";
 import { trialFixture } from "./fixture";
 import { SampleResults } from "./SampleResults";
 
-const card = (name: string) => screen.getByRole("article", { name });
+const card = (name: string) => screen.getByRole("article", { name, hidden: true });
+const seat = (name: string) => screen.getByRole("region", { name });
 const strings = (value: unknown): string[] =>
   typeof value === "object" && value !== null
     ? Object.values(value).flatMap(strings)
@@ -14,21 +15,24 @@ const strings = (value: unknown): string[] =>
 test("says plainly that no AI produced the results", () => {
   render(<SampleResults trial={trialFixture} />);
   const region = screen.getByRole("region", { name: "Sample results" });
-  expect(region).toHaveTextContent(/fake model/);
+  expect(region).toHaveTextContent(/placeholder text about an invented case/);
   expect(region).toHaveTextContent(/No AI was used/);
 });
 
 test("marks every participant's card as a sample", () => {
   render(<SampleResults trial={trialFixture} />);
-  const cards = screen.getAllByRole("article");
+  const cards = screen.getAllByRole("article", { hidden: true });
   expect(cards).toHaveLength(7);
-  for (const each of cards) expect(within(each).getByText("Sample")).toBeVisible();
+  for (const each of cards) expect(within(each).getByText("Sample")).toBeInTheDocument();
+  for (const name of ["Judge A", "Judge B", "Judge C"]) {
+    expect(within(seat(name)).getByText("Sample")).toBeVisible();
+  }
 });
 
 test("shows three separate verdicts with the same styling", () => {
   render(<SampleResults trial={trialFixture} />);
   const verdicts = ["Judge A", "Judge B", "Judge C"].map((name) =>
-    within(card(name)).getByText(/^(NOT )?JUSTIFIED$/),
+    within(seat(name)).getByText(/^(NOT )?JUSTIFIED$/),
   );
   expect(verdicts.map((verdict) => verdict.textContent)).toEqual([
     "JUSTIFIED",
@@ -42,8 +46,14 @@ test("offers no tally, majority or combined verdict", () => {
   render(<SampleResults trial={trialFixture} />);
   const region = screen.getByRole("region", { name: "Sample results" });
   expect(region).toHaveTextContent(/doesn’t combine them/);
-  expect(region).not.toHaveTextContent(/majority|unanimous|overall|2 of 3|2–1|two to one/i);
-  expect(within(region).getAllByText(/^(NOT )?JUSTIFIED$/)).toHaveLength(3);
+  expect(region).not.toHaveTextContent(/majority|unanimous|overall|2 of 3|(^|\s)2–1|two to one/i);
+  // Each verdict appears with its judge only: on the seat, on the tab and above the reasoning.
+  for (const name of ["Judge A", "Judge B", "Judge C"]) {
+    expect(within(seat(name)).getAllByText(/JUSTIFIED/)).toHaveLength(1);
+    expect(within(card(name)).getAllByText(/JUSTIFIED/)).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: new RegExp(name) })).toHaveTextContent(/JUSTIFIED$/);
+  }
+  expect(within(region).getAllByText(/JUSTIFIED/)).toHaveLength(9);
 });
 
 test.each(trialFixture.roles.map((role) => [role.role_id, role] as const))(
@@ -57,17 +67,16 @@ test.each(trialFixture.roles.map((role) => [role.role_id, role] as const))(
   },
 );
 
-test("groups the arguments by side", () => {
+test("names the side of every advocate", () => {
   render(<SampleResults trial={trialFixture} />);
-  for (const [side, names] of [
-    ["Defence arguments", ["Jon Snow", "Tyrion Lannister"]],
-    ["Prosecution arguments", ["Daenerys Targaryen", "Grey Worm"]],
-  ] as const) {
-    const group = screen.getByRole("region", { name: side });
-    const headings = within(group).getAllByRole("article");
-    expect(headings).toHaveLength(2);
-    names.forEach((name) => expect(within(group).getByRole("article", { name })).toBeVisible());
-  }
+  const tabs = within(screen.getByRole("tablist", { name: "Advocates" })).getAllByRole("tab");
+  expect(tabs.map((tab) => tab.textContent)).toEqual([
+    "DefenceJon Snow",
+    "DefenceTyrion Lannister",
+    "ProsecutionDaenerys Targaryen",
+    "ProsecutionGrey Worm",
+  ]);
+  expect(card("Grey Worm")).toHaveTextContent("Advocate for the prosecution");
 });
 
 test("shows model text as text, never as markup", () => {
@@ -90,7 +99,7 @@ test("moves focus to the results when they appear", () => {
 
 test("has no detectable accessibility violations", async () => {
   const { container } = render(<SampleResults trial={trialFixture} />);
-  expect(screen.getAllByRole("article")).toHaveLength(7);
+  expect(screen.getAllByRole("article", { hidden: true })).toHaveLength(7);
   const { violations } = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
   });

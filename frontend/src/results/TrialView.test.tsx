@@ -1,5 +1,5 @@
 // FR-08, FR-11, NFR-05; AC-09, AC-10, AC-23: progress, retries, failures and reused arguments.
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { expect, test } from "vitest";
 import {
@@ -13,20 +13,33 @@ import {
   unknownOutcomeTrial,
 } from "./fixture";
 import type { Attempt, RoleResult, Trial } from "./trial";
-import { TrialView } from "./TrialView";
+import { TrialStatus, TrialView } from "./TrialView";
 import { attemptProblem, trialState } from "./wording";
 
-const card = (name: string) => screen.getByRole("article", { name });
-const progress = () => screen.getByRole("region", { name: "Progress by role" });
+const card = (name: string) => screen.getByRole("article", { name, hidden: true });
+const seat = (name: string) => screen.getByRole("region", { name });
+const show = (trial: Trial) =>
+  render(
+    <>
+      <TrialStatus trial={trial} />
+      <TrialView trial={trial} />
+    </>,
+  );
+/** Progress is a list while the trial runs, and a row of the details afterwards. */
 const roleProgress = (name: string) =>
-  within(progress())
-    .getAllByRole("listitem")
-    .find((item) => item.textContent?.startsWith(name));
-const verdicts = () => screen.queryAllByText(/^(NOT )?JUSTIFIED$/);
+  screen.queryByRole("row", { name: new RegExp(`^${name}`), hidden: true }) ??
+  screen.getAllByRole("listitem").find((item) => item.textContent?.startsWith(name));
+const verdicts = () =>
+  screen
+    .queryAllByRole("region", { name: /^Judge [ABC]$/ })
+    .flatMap((judge) => within(judge).queryAllByText(/^(NOT )?JUSTIFIED$/));
 
 test("lists all seven roles with their progress", () => {
-  render(<TrialView trial={runningTrial} />);
-  expect(within(progress()).getAllByRole("listitem")).toHaveLength(7);
+  show(runningTrial);
+  const lists = ["The advocates argue", "The judges decide"].map((name) =>
+    within(screen.getByRole("list", { name })).getAllByRole("listitem"),
+  );
+  expect(lists.map((items) => items.length)).toEqual([4, 3]);
   expect(roleProgress("Jon Snow")).toHaveTextContent("Done");
   expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Trying again, attempt 2 of 2");
   expect(roleProgress("Grey Worm")).toHaveTextContent("Working");
@@ -34,10 +47,10 @@ test("lists all seven roles with their progress", () => {
 });
 
 test("says that judges wait for all four arguments", () => {
-  render(<TrialView trial={runningTrial} />);
+  show(runningTrial);
   expect(screen.getByRole("status")).toHaveTextContent(/judges start when all four are ready/);
   expect(verdicts()).toHaveLength(0);
-  expect(card("Judge A")).toHaveTextContent("Waiting for all four arguments");
+  expect(screen.getByText(/when all four arguments have been checked and saved/)).toBeVisible();
 });
 
 test("explains an error that came after the provider had started", () => {
@@ -63,7 +76,7 @@ const withIdentity = (identity: RoleResult["identity"], ids: string[]): Trial =>
 });
 
 test("says which results have no confirmed source, and that the trial is no clean experiment", () => {
-  render(<TrialView trial={withIdentity("unverified", ["jon_snow", "judge_b"])} />);
+  show(withIdentity("unverified", ["jon_snow", "judge_b"]));
   expect(screen.getByText(/isn’t a verified experiment/)).toBeVisible();
   for (const name of ["Jon Snow", "Judge B"]) {
     expect(card(name)).toHaveTextContent(/isn’t confirmed which model and provider answered/i);
@@ -73,7 +86,7 @@ test("says which results have no confirmed source, and that the trial is no clea
 });
 
 test("says when a source later turned out to be a different one", () => {
-  render(<TrialView trial={withIdentity("conflicting", ["jon_snow"])} />);
+  show(withIdentity("conflicting", ["jon_snow"]));
   expect(card("Jon Snow")).toHaveTextContent(/didn’t come from the chosen model and provider/i);
 });
 
@@ -81,7 +94,7 @@ test.each(["simulated", "verified", null, undefined] as const)(
   "adds no doubt about sources when the identity is %s",
   (identity) => {
     const roles = trialFixture.roles.map((role) => ({ ...role, identity }));
-    render(<TrialView trial={{ ...trialFixture, identity, roles }} />);
+    show({ ...trialFixture, identity, roles });
     expect(document.body).not.toHaveTextContent(/confirmed|verified/i);
   },
 );
@@ -110,25 +123,26 @@ test("says that a call was never sent, and doesn’t count it as an answer that 
       ...rest,
     ],
   } as Trial;
-  render(<TrialView trial={trial} />);
+  show(trial);
   expect(attemptProblem(unsent(1))).toBe(
     "Attempt 1 wasn’t sent, because too little time was left. It cost nothing.",
   );
   expect(roleProgress("Jon Snow")).toHaveTextContent("Not asked");
   expect(card("Jon Snow")).toHaveTextContent("The trial stopped before this participant was asked");
-  expect(roleProgress("Tyrion Lannister")).toHaveTextContent(/Failed$/);
+  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Failed");
+  expect(roleProgress("Tyrion Lannister")).not.toHaveTextContent("Failed after");
   expect(card("Tyrion Lannister")).toHaveTextContent("didn’t give a usable reply");
 });
 
 test("shows a completed trial without failure wording", () => {
-  render(<TrialView trial={trialFixture} />);
+  show(trialFixture);
   expect(screen.getByRole("status")).toHaveTextContent("Trial complete");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(document.body).not.toHaveTextContent(/attempt|reused|failed|unknown/i);
+  expect(document.body).not.toHaveTextContent(/attempt \d|reused|failed|unknown/i);
 });
 
 test("shows that a role succeeded on its second attempt, and why the first failed", () => {
-  render(<TrialView trial={retriedTrial} />);
+  show(retriedTrial);
   expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Done on attempt 2");
   expect(card("Tyrion Lannister")).toHaveTextContent(
     "Attempt 1 failed. The reply wasn’t in the required format (2 problems).",
@@ -138,14 +152,14 @@ test("shows that a role succeeded on its second attempt, and why the first faile
 });
 
 test("labels a recovered trial and shows where the argument came from", () => {
-  render(<TrialView trial={recoveredTrial} />);
+  show(recoveredTrial);
   expect(screen.getByRole("status")).toHaveTextContent(
     /Recovered trial.*1 argument.*earlier trial/,
   );
   expect(document.body).not.toHaveTextContent("Trial complete");
   expect(roleProgress("Grey Worm")).toHaveTextContent("Reused from an earlier trial");
   const reused = card("Grey Worm");
-  expect(within(reused).getByText("Reused argument")).toBeVisible();
+  expect(within(reused).getByText("Reused argument")).toBeInTheDocument();
   expect(reused).toHaveTextContent("7d0c4f7e-0000-4000-8000-000000000001");
   expect(reused).toHaveTextContent("synthetic/model-4-build-7");
   expect(within(reused).getByText(/20 December 2026/)).toHaveAttribute(
@@ -157,7 +171,7 @@ test("labels a recovered trial and shows where the argument came from", () => {
 });
 
 test("keeps the other arguments when an advocate fails, and shows no verdict", () => {
-  render(<TrialView trial={advocateFailedTrial} />);
+  show(advocateFailedTrial);
   expect(screen.getByRole("alert")).toHaveTextContent(
     /Trial failed.*argument is missing.*judges weren’t asked/,
   );
@@ -167,25 +181,27 @@ test("keeps the other arguments when an advocate fails, and shows no verdict", (
     "Attempt 2 failed. The model service refused the request or reported an error.",
   );
   for (const name of ["jon_snow", "tyrion_lannister", "grey_worm"]) {
-    expect(screen.getByText(`Position of ${name}`)).toBeVisible();
+    expect(screen.getByText(`Position of ${name}`)).toBeInTheDocument();
   }
   expect(verdicts()).toHaveLength(0);
   expect(roleProgress("Judge A")).toHaveTextContent("Not asked");
 });
 
 test("shows partial judgments as an incomplete set", () => {
-  render(<TrialView trial={judgeFailedTrial} />);
+  show(judgeFailedTrial);
   expect(screen.getByRole("alert")).toHaveTextContent(/Trial failed.*not a complete set/);
   expect(verdicts()).toHaveLength(2);
   expect(card("Judge C")).toHaveTextContent("No judgment");
   expect(within(card("Judge C")).queryByText(/JUSTIFIED/)).not.toBeInTheDocument();
+  expect(seat("Judge C")).toHaveTextContent("Failed after 2 attempts");
+  expect(screen.getByText(/no complete set of verdicts/)).toBeVisible();
 });
 
 test.each([
   ["a timeout", unknownOutcomeTrial, "No reply arrived in time."],
   ["an interruption", interruptedTrial, "The app stopped during this call."],
 ])("explains an unknown outcome after %s", (_case, trial, reason) => {
-  render(<TrialView trial={trial} />);
+  show(trial);
   expect(roleProgress("Jon Snow")).toHaveTextContent("Outcome unknown");
   expect(card("Jon Snow")).toHaveTextContent("No argument was received.");
   expect(card("Jon Snow")).toHaveTextContent(
@@ -194,26 +210,27 @@ test.each([
 });
 
 test("says when the app stopped before a trial finished", () => {
-  render(<TrialView trial={interruptedTrial} />);
+  show(interruptedTrial);
   expect(screen.getByRole("alert")).toHaveTextContent(/Trial failed.*app stopped/);
 });
 
-test.each<[string, Trial]>([
-  ["completed", trialFixture],
-  ["running", runningTrial],
-  ["recovered", recoveredTrial],
-  ["advocate failed", advocateFailedTrial],
-  ["judge failed", judgeFailedTrial],
-  ["unknown outcome", unknownOutcomeTrial],
-])("has seven cards and no accessibility violations when %s", async (_state, trial) => {
+test.each<[string, Trial, number]>([
+  ["completed", trialFixture, 7],
+  ["running", runningTrial, 2],
+  ["recovered", recoveredTrial, 7],
+  ["advocate failed", advocateFailedTrial, 7],
+  ["judge failed", judgeFailedTrial, 7],
+  ["unknown outcome", unknownOutcomeTrial, 7],
+])("shows every text and has no accessibility violations when %s", async (_state, trial, texts) => {
   const { container } = render(
     <main>
       <h1>Page</h1>
       <h2>Trial</h2>
+      <TrialStatus trial={trial} />
       <TrialView trial={trial} />
     </main>,
   );
-  expect(screen.getAllByRole("article")).toHaveLength(7);
+  expect(screen.getAllByRole("article", { hidden: true })).toHaveLength(texts);
   const { violations } = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
   });
@@ -245,4 +262,95 @@ test.each([
 ])("explains a trial that ended with %s", (error_category, reason) => {
   const trial = { ...judgeFailedTrial, error_category };
   expect(trialState(trial).text).toMatch(reason);
+});
+
+// Reading (Turn 9): one text at a time, or all of them beside each other.
+const tab = (name: RegExp) => screen.getByRole("tab", { name });
+
+test("shows three equal verdicts first, each with a way to its complete reasoning", () => {
+  show(trialFixture);
+  for (const [name, framework, basis] of [
+    ["Judge A", "Duty and Right", "Profile based on Kant"],
+    ["Judge B", "Harm and Liberty", "Profile based on Mill"],
+    ["Judge C", "Power and Responsibility", "Profile based on Arendt"],
+  ] as const) {
+    expect(seat(name)).toHaveTextContent(framework);
+    expect(seat(name)).toHaveTextContent(basis);
+    expect(seat(name).className).toBe(seat("Judge A").className);
+  }
+  expect(card("Judge C")).not.toBeVisible();
+  fireEvent.click(within(seat("Judge C")).getByRole("button", { name: /Read Judge C/ }));
+  expect(card("Judge C")).toBeVisible();
+  expect(card("Judge A")).not.toBeVisible();
+  expect(verdicts()).toHaveLength(3);
+});
+
+test("says beside a verdict that it took a second attempt", () => {
+  const roles = trialFixture.roles.map((role) =>
+    role.role_id === "judge_a"
+      ? { ...role, attempts: retriedTrial.roles.find(({ attempts }) => attempts.length > 1)!.attempts }
+      : role,
+  );
+  show({ ...trialFixture, roles });
+  expect(seat("Judge A")).toHaveTextContent("Answered on attempt 2");
+  expect(seat("Judge B")).not.toHaveTextContent("attempt");
+});
+
+test("moves between the advocates with the arrow keys", () => {
+  show(trialFixture);
+  const list = screen.getByRole("tablist", { name: "Advocates" });
+  tab(/Jon Snow/).focus();
+  fireEvent.keyDown(list, { key: "ArrowRight" });
+  expect(tab(/Tyrion Lannister/)).toHaveFocus();
+  expect(tab(/Tyrion Lannister/)).toHaveAttribute("aria-selected", "true");
+  expect(card("Tyrion Lannister")).toBeVisible();
+  expect(card("Jon Snow")).not.toBeVisible();
+  fireEvent.keyDown(list, { key: "End" });
+  expect(tab(/Grey Worm/)).toHaveFocus();
+  fireEvent.keyDown(list, { key: "ArrowRight" });
+  expect(tab(/Jon Snow/)).toHaveFocus();
+  expect(within(list).getAllByRole("tab").filter((each) => each.tabIndex === 0)).toHaveLength(1);
+});
+
+test("shows all three judgments together and returns to one", () => {
+  show(trialFixture);
+  fireEvent.click(screen.getByRole("button", { name: "All three together" }));
+  for (const name of ["Judge A", "Judge B", "Judge C"]) expect(card(name)).toBeVisible();
+  expect(screen.queryByRole("tablist", { name: "Complete reasoning" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "One judge at a time" }));
+  expect(card("Judge A")).toBeVisible();
+  expect(card("Judge B")).not.toBeVisible();
+});
+
+test("tells claims, evidence, objection and answer apart", () => {
+  show(trialFixture);
+  expect(within(card("Jon Snow")).getAllByText("Supporting evidence")).toHaveLength(3);
+  for (const label of ["Position", "Strongest opposing point", "Closing statement"]) {
+    expect(within(card("Jon Snow")).getByText(label)).toBeVisible();
+  }
+  for (const label of ["Main principle", "Strongest objection", "Answer to the objection"]) {
+    expect(within(card("Judge A")).getByText(label)).toBeVisible();
+  }
+  expect(screen.getByText(/AI wrote these arguments. Their claims can be wrong/)).toBeVisible();
+});
+
+test("keeps back the verdicts of a running trial until all three are in", () => {
+  const roles = trialFixture.roles.map((role) =>
+    role.role_id === "judge_c" ? { ...role, status: "running", output: null } : role,
+  ) as Trial["roles"];
+  show({ ...trialFixture, status: "running_judges", roles });
+  expect(document.body).not.toHaveTextContent(/JUSTIFIED/);
+  expect(roleProgress("Judge A")).toHaveTextContent("Done");
+  expect(roleProgress("Judge C")).toHaveTextContent("Working");
+  expect(card("Jon Snow")).toHaveTextContent("Position of jon_snow");
+});
+
+test("opens the execution details by itself only when a trial failed", () => {
+  const details = () => screen.getByText(/^Models, attempts, time/).closest("details");
+  const { unmount } = show(trialFixture);
+  expect(details()).not.toHaveAttribute("open");
+  unmount();
+  show(judgeFailedTrial);
+  expect(details()).toHaveAttribute("open");
+  expect(details()).toHaveTextContent("Judge C: Attempt 1 failed.");
 });

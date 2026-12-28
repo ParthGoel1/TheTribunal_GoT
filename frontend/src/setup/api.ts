@@ -14,6 +14,8 @@ export type ModelList = {
     underlying_model: string | null;
     problem: string | null;
   }>;
+  /** The approved model of each role in each version, or null if none have been chosen. */
+  default_assignments?: Record<Mode, Assignments> | null;
 };
 
 export type Estimate = {

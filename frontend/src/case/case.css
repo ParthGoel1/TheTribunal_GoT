@@ -1,63 +1,127 @@
-.case {
-  display: grid;
-  gap: var(--space-14);
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 0 var(--space-6) var(--space-18);
-}
-
-.case h3,
-.case h4 {
-  font-size: var(--text-subheading);
-}
-
-.case .profile h3 + *,
-.case .profile h4 + * {
-  margin-top: 0.25rem;
-}
-
-.case .profile :is(h4, h5):not(:first-child) {
-  margin-top: var(--space-4);
-  font-family: var(--font-body);
-  font-size: var(--text-body);
-}
-
-.case .subtitle {
+.subtitle {
   margin-top: 0.25rem;
   color: var(--color-ink-soft);
 }
 
-.case .question {
-  max-width: 34em;
-  margin-top: var(--space-4);
+.case-opening {
+  display: grid;
+  gap: var(--space-6) var(--space-14);
+}
+
+.question {
+  max-width: 28em;
+  margin: var(--space-6) 0;
   font-size: var(--text-lead);
   line-height: 1.4;
 }
 
-.case-sections {
+.case-context {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  margin: 0;
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--color-control);
+}
+
+.case-context dt {
+  color: var(--color-ink-soft);
+}
+
+.case-context dd {
+  margin: 0;
+}
+
+/* Parts are set apart by rules and space instead of boxes, like the sections of a printed record. */
+.case-record {
+  container-type: inline-size;
+}
+
+.case-part {
+  padding-top: var(--space-10);
+  scroll-margin-top: var(--section-nav);
+}
+
+.case-part + .case-part {
+  margin-top: var(--space-10);
+  border-top: 1px solid var(--color-control);
+}
+
+.case-part > h3 {
+  margin-bottom: var(--space-4);
+  font-size: 1.75rem;
+}
+
+.case-part h4 {
+  margin-bottom: var(--space-2);
+  font-size: 1.3125rem;
+}
+
+.case-split {
+  display: grid;
+  gap: var(--space-6) var(--space-14);
+}
+
+.case-record p,
+.case-record li {
+  max-width: var(--measure);
+}
+
+.case-list {
+  display: grid;
+  gap: var(--space-3) var(--space-14);
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.case-list-numbered {
+  padding-left: 2em;
+}
+
+.case-list-numbered li {
+  padding-left: 0.25em;
+}
+
+.case-list-numbered li::marker {
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.case-list-questions {
   gap: var(--space-6);
+  padding: 0;
+  list-style: none;
 }
 
-.case .panel ul {
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-3) 0 0;
-  padding-left: 1.2em;
+.case-list-questions li {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-control);
 }
 
-.case .panel > p:not(.subtitle, .status),
-.case .panel table {
-  margin-top: var(--space-3);
+.case-list-questions strong {
+  display: block;
+  font: 700 1.3125rem/1.3 var(--font-display);
 }
 
-.case table {
+.case-excluded {
+  align-self: start;
+  padding: var(--space-4) var(--space-6) var(--space-6);
+  border: 2px solid var(--color-ink);
+  background: var(--color-sheet);
+}
+
+.case-excluded h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.case-record table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.case :is(th, td) {
+.case-record :is(th, td) {
   padding: var(--space-2) var(--space-4) var(--space-2) 0;
   border-bottom: 1px solid var(--color-rule);
   text-align: left;
@@ -65,48 +129,134 @@
   overflow-wrap: anywhere;
 }
 
-.case th {
+.case-record th {
   color: var(--color-ink-soft);
   font-weight: 500;
 }
 
-.case td:first-child {
-  width: 34%;
+.case-record td:first-child {
+  width: 32%;
   font-weight: 500;
+}
+
+.case-judges {
+  margin-top: var(--space-10);
+}
+
+.case-record :is(.sides, .judges) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.profile > :is(h4, h5) {
+  font: 700 1.3125rem/1.2 var(--font-display);
+}
+
+.profile-section {
+  margin-top: var(--space-4);
+}
+
+.profile-section > :is(h5, h6) {
+  margin: 0;
+  font: 500 var(--text-body) / 1.4 var(--font-body);
+}
+
+.profile .button {
+  margin-top: auto;
+}
+
+.profile .profile-section:has(+ .button) {
+  margin-bottom: var(--space-4);
 }
 
 .profile details {
-  margin-top: var(--space-4);
-  border-top: 1px solid var(--color-rule);
-}
-
-.profile summary {
-  min-height: var(--target-size);
-  padding: var(--space-3) 0;
-  color: var(--color-damson);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.profile-section + .profile-section {
-  margin-top: var(--space-4);
+  align-self: stretch;
+  margin-top: var(--space-3);
 }
 
 .case-version {
+  margin-top: var(--space-10);
+}
+
+.case-version dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.case-version dt {
   color: var(--color-ink-soft);
 }
 
-@media (min-width: 52rem) {
-  /* Panels differ greatly in length, so let them pack instead of sharing row heights. */
-  .case-sections {
-    display: block;
-    columns: 2;
-    column-gap: var(--space-6);
-    margin-bottom: calc(-1 * var(--space-6));
+.case-version dd {
+  margin: 0;
+}
+
+.full-profile .profile-section {
+  max-width: var(--measure);
+  margin-top: var(--space-6);
+}
+
+.full-profile h3 {
+  margin-bottom: var(--space-2);
+  font-size: 1.3125rem;
+}
+
+.drawer-lead {
+  font: 700 var(--text-subheading) / 1.2 var(--font-display);
+}
+
+.drawer-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.drawer-jumps button {
+  min-height: var(--target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-damson);
+  font: 500 var(--text-body) var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.drawer .case-part {
+  scroll-margin-top: 0;
+}
+
+/* The record adapts to its own width, because it is also shown in the narrow drawer. */
+@container (min-width: 48rem) {
+  .case-split,
+  .case-list-numbered,
+  .case-record .sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .case-sections > .panel {
-    break-inside: avoid;
-    margin-bottom: var(--space-6);
+  .case-split > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .case-list-questions,
+  .case-record .judges {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .case-list-questions {
+    gap: var(--space-10) var(--space-10);
+  }
+}
+
+@media (min-width: 52rem) {
+  .case-opening:has(.case-context) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   }
 }

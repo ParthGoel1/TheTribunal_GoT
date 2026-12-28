@@ -60,13 +60,17 @@ async function renderSetup(options?: Parameters<typeof stubFetch>[0]) {
 }
 
 const chooseVersion2 = () => fireEvent.click(screen.getByRole("radio", { name: /Version 2/ }));
+/** The name of a judge is followed by what they judge by. */
+const field = (role: string) => screen.getByLabelText(new RegExp(`^${role}`));
 const choose = (role: string, model: string) =>
-  fireEvent.change(screen.getByLabelText(role), { target: { value: model } });
+  fireEvent.change(field(role), { target: { value: model } });
 const check = () => fireEvent.click(screen.getByRole("button", { name: "Check setup" }));
 
 test("labels the models as placeholders", async () => {
   await renderSetup();
-  expect(screen.getByText(/placeholder models/)).toBeVisible();
+  expect(screen.getByText("Simulation mode.").closest("div")).toHaveTextContent(
+    /No AI is used here.*placeholder responses/,
+  );
 });
 
 test("version 1 assigns one model to all seven roles", async () => {
@@ -88,7 +92,7 @@ test("version 2 starts with seven different models, grouped by role", async () =
   for (const [group, count] of [
     ["Defence", 2],
     ["Prosecution", 2],
-    ["Judges", 3],
+    ["Judiciary", 3],
   ] as const) {
     const fields = screen.getByRole("group", { name: group });
     expect(within(fields).getAllByRole("combobox")).toHaveLength(count);
@@ -103,19 +107,19 @@ test("marks both roles that share a model and sends nothing until fixed", async 
   chooseVersion2();
   choose("Judge C", "synthetic/model-1");
   for (const role of ["Jon Snow", "Judge C"]) {
-    expect(screen.getByLabelText(role)).toBeInvalid();
-    expect(screen.getByLabelText(role)).toHaveAccessibleDescription(/different model/);
+    expect(field(role)).toBeInvalid();
+    expect(field(role)).toHaveAccessibleDescription(/different model/);
   }
-  expect(screen.getByLabelText("Judge A")).toBeValid();
+  expect(field("Judge A")).toBeValid();
 
   check();
   expect(screen.getByRole("alert")).toHaveTextContent("2 roles");
-  expect(screen.getByLabelText("Jon Snow")).toHaveFocus();
+  expect(field("Jon Snow")).toHaveFocus();
   expect(checks()).toHaveLength(0);
 
   choose("Judge C", "synthetic/model-8");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Jon Snow")).toBeValid();
+  expect(field("Jon Snow")).toBeValid();
   check();
   expect(await screen.findByText("This setup is valid.")).toBeVisible();
 });
@@ -125,7 +129,7 @@ test("requires a model for every role", async () => {
   chooseVersion2();
   choose("Grey Worm", "");
   check();
-  expect(screen.getByLabelText("Grey Worm")).toBeInvalid();
+  expect(field("Grey Worm")).toBeInvalid();
   expect(screen.getByRole("alert")).toHaveTextContent("1 role");
   expect(checks()).toHaveLength(0);
 });
@@ -136,7 +140,7 @@ test("keeps each version's choices when switching", async () => {
   choose("Judge C", "synthetic/model-8");
   fireEvent.click(screen.getByRole("radio", { name: /Version 1/ }));
   chooseVersion2();
-  expect(screen.getByLabelText("Judge C")).toHaveValue("synthetic/model-8");
+  expect(field("Judge C")).toHaveValue("synthetic/model-8");
 });
 
 test("shows the server's reasons when it disagrees", async () => {
@@ -177,10 +181,8 @@ test("cannot start a trial without signing in, even with a valid setup", async (
   const { urls } = await renderSetup();
   check();
   await screen.findByText("This setup is valid.");
-  const start = screen.getByRole("button", { name: "Start trial" });
-  expect(start).toBeDisabled();
-  expect(start).toHaveAccessibleDescription(/Sign in/);
-  fireEvent.click(start);
+  expect(screen.queryByRole("button", { name: /^Start/ })).toBeNull();
+  expect(screen.getByText("Sign in to start a trial.")).toBeVisible();
   expect(new Set(urls())).toEqual(new Set(["/api/models", "/api/configuration-checks"]));
 });
 
@@ -190,12 +192,12 @@ test("two names of one model are not offered as two different models", async () 
   stubFetch({ list: async () => json(list) });
   render(<TrialSetup access="signed_out" />);
   fireEvent.click(await screen.findByRole("radio", { name: /Version 2/ }));
-  expect(screen.getByLabelText("Tyrion Lannister")).toHaveValue("synthetic/model-2");
+  expect(field("Tyrion Lannister")).toHaveValue("synthetic/model-2");
   choose("Judge C", "synthetic/model-1-dated");
-  expect(screen.getByLabelText("Judge C")).toHaveAccessibleDescription(
+  expect(field("Judge C")).toHaveAccessibleDescription(
     "Each role needs a different model",
   );
-  expect(screen.getByLabelText("Jon Snow")).toBeInvalid();
+  expect(field("Jon Snow")).toBeInvalid();
 });
 
 test("says why a model without a reviewed identity can’t be chosen", async () => {
@@ -238,7 +240,6 @@ test("shows sample results only when asked", async () => {
   expect(results()).not.toBeInTheDocument();
   showSample();
   expect(await screen.findByRole("region", { name: "Sample results" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Start trial" })).toBeDisabled();
 });
 
 test("does not request a sample for an invalid setup", async () => {
@@ -247,7 +248,7 @@ test("does not request a sample for an invalid setup", async () => {
   choose("Judge C", "synthetic/model-1");
   showSample();
   expect(screen.getByRole("alert")).toHaveTextContent("2 roles");
-  expect(screen.getByLabelText("Jon Snow")).toHaveFocus();
+  expect(field("Jon Snow")).toHaveFocus();
   expect(urls()).not.toContain("/api/sample-trials");
 });
 
@@ -304,7 +305,7 @@ test("offers no sample beside real models", async () => {
   await renderSetup({ list: async () => json({ ...models, synthetic: false }) });
   expect(screen.queryByRole("button", { name: "Show sample results" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Sample to show")).not.toBeInTheDocument();
-  expect(screen.queryByText(/placeholder models/)).not.toBeInTheDocument();
+  expect(screen.queryByText("Simulation mode.")).not.toBeInTheDocument();
 });
 
 // FR-02; AC-03: models that can't be used.

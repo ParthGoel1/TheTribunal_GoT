@@ -3,7 +3,7 @@ import type { Attempt, RoleResult, Trial } from "./trial";
 
 type State = { kind: StatusKind; text: string };
 
-const isRunning = (trial: Trial) =>
+export const isRunning = (trial: Pick<Trial, "status">) =>
   trial.status === "queued" ||
   trial.status === "running_advocates" ||
   trial.status === "running_judges";
@@ -87,7 +87,17 @@ export function roleState(role: RoleResult, trial: Trial): State {
   }
 }
 
-/** Why a card has no argument or judgment to show. */
+/** One short line beside a verdict, or nothing if everything went as usual. */
+export function outcomeNote(role: RoleResult): string {
+  if (role.identity === "unverified" || role.identity === "conflicting") {
+    return "Source not confirmed";
+  }
+  if (role.status !== "succeeded") return "";
+  const asked = role.attempts.filter((attempt) => !wasNotSent(attempt)).length;
+  return asked > 1 ? `Answered on attempt ${asked}` : "";
+}
+
+/** Why there is no argument or judgment to show. */
 export function missingResult(role: RoleResult, trial: Trial): string {
   const result = role.kind === "judge" ? "judgment" : "argument";
   if (role.status === "uncertain") return `No ${result} was received.`;

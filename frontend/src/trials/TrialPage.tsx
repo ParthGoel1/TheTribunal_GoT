@@ -1,13 +1,18 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, isSignedOut } from "../api";
-import { formatCost, formatDate, formatDuration } from "../format";
+import { CaseDrawer } from "../case/CaseDrawer";
+import { formatCost, formatDate, formatDuration, formatUtc } from "../format";
 import { foreseen } from "../results/CallDetails";
-import { TrialView } from "../results/TrialView";
+import { trialParts } from "../results/trialParts";
+import { TrialStatus, TrialView } from "../results/TrialView";
 import { Link } from "../router";
 import { SessionEnd } from "../session/session";
+import { Button } from "../ui/Button";
+import { SectionNav } from "../ui/SectionNav";
 import { StatusMessage } from "../ui/StatusMessage";
-import { isActive, loadTrial, versionNames, type StoredTrial } from "./trials";
+import { isActive, loadTrial, versionName, type StoredTrial } from "./trials";
 import "./trials.css";
+import { YourJudgment } from "./YourJudgment";
 
 const POLL_MS = 1500;
 const RETRY_MS = 5000;
@@ -52,84 +57,139 @@ function useTrial(id: string) {
 
 export function TrialPage({ id }: { id: string }) {
   const { trial, problem } = useTrial(id);
+  const [showsCase, setShowsCase] = useState(false);
+  const casePosition = useRef(0);
   const redirected = (window.history.state as { redirected?: boolean } | null)?.redirected;
+  const title = trial?.case_title;
+  useEffect(() => {
+    if (title) document.title = `${title} – Tribunal`;
+  }, [title]);
+  const openCase = () => setShowsCase(true);
+  const tag = trial?.simulated ? "Simulated" : undefined;
 
-  if (!trial) {
-    return (
-      <section className="results page">
-        <h2>Trial</h2>
-        {problem === null && <StatusMessage kind="loading">Loading the trial…</StatusMessage>}
-        {problem === "unreachable" && (
-          <StatusMessage kind="error">
-            The trial couldn’t be loaded. Trying again every few seconds.
-          </StatusMessage>
-        )}
-        {problem === "missing" && (
-          <>
-            <StatusMessage kind="error">There’s no trial here that you can open.</StatusMessage>
-            <p className="page-link">
-              <Link href="/trials">Your trials</Link>
-            </p>
-          </>
-        )}
-      </section>
-    );
-  }
   return (
-    <section className="results page">
-      <h2>{trial.simulated ? "Simulated trial" : "Trial"}</h2>
-      {redirected && isActive(trial) && (
-        <StatusMessage kind="waiting">
-          You already have this trial in progress, so no new one was started.
-        </StatusMessage>
+    <section className="page trial" aria-labelledby="trial-title">
+      <div className="trial-heading">
+        <h2 id="trial-title">{title ?? "Trial"}</h2>
+        {trial && <span className={tag ? "tag" : "tag tag-live"}>{tag ?? "Live"}</span>}
+      </div>
+      {!trial && problem === null && (
+        <StatusMessage kind="loading">Loading the trial…</StatusMessage>
       )}
-      {trial.simulated && (
-        <p className="sample-notice">
-          A fake model wrote this placeholder text. No AI was used, and the verdicts mean nothing
-          about the case.
-        </p>
-      )}
-      {problem && (
+      {!trial && problem === "unreachable" && (
         <StatusMessage kind="error">
-          This page isn’t up to date, because the server can’t be reached. The trial goes on without
-          it. Trying again every few seconds.
+          The trial couldn’t be loaded. Trying again every few seconds.
         </StatusMessage>
       )}
-      <TrialView trial={trial} tag={trial.simulated ? "Simulated" : undefined} />
-      <TrialFacts trial={trial} />
+      {!trial && problem === "missing" && (
+        <>
+          <StatusMessage kind="error">There’s no trial here that you can open.</StatusMessage>
+          <p className="page-link">
+            <Link href="/trials">Your trials</Link>
+          </p>
+        </>
+      )}
+      {trial && (
+        <>
+          <p className="page-lead">{versionName(trial.mode)}</p>
+          {redirected && isActive(trial) && (
+            <StatusMessage kind="waiting">
+              You already have this trial in progress, so no new one was started.
+            </StatusMessage>
+          )}
+          {problem && (
+            <StatusMessage kind="error">
+              This page isn’t up to date, because the server can’t be reached. The trial goes on
+              without it. Trying again every few seconds.
+            </StatusMessage>
+          )}
+          <TrialStatus trial={trial} />
+          <Overview trial={trial} />
+          {trial.simulated && (
+            <p className="sample-notice">
+              A fake model wrote this placeholder text. No AI was used, and the verdicts mean
+              nothing about the case.
+            </p>
+          )}
+          {!isActive(trial) && (
+            <SectionNav
+              label="Parts of this trial"
+              sections={trialParts}
+              action={
+                <Button kind="secondary" onClick={openCase}>
+                  View case record
+                </Button>
+              }
+            />
+          )}
+          <TrialView
+            trial={trial}
+            tag={tag}
+            onShowCase={openCase}
+            judgment={<YourJudgment trial={trial} />}
+            facts={<TrialFacts trial={trial} />}
+          />
+          {showsCase && (
+            <CaseDrawer trialId={id} onClose={() => setShowsCase(false)} position={casePosition} />
+          )}
+        </>
+      )}
     </section>
   );
 }
 
-function TrialFacts({ trial }: { trial: StoredTrial }) {
-  const unknownCosts = trial.cost && !trial.cost.complete;
+/** What someone needs to know before reading: when it was, how far it got and what it cost. */
+function Overview({ trial }: { trial: StoredTrial }) {
+  const done = trial.roles.filter((role) => role.output).length;
+  const unknown = trial.roles
+    .flatMap((role) => role.attempts)
+    .filter((attempt) => attempt.cost && attempt.cost.usd === null).length;
   return (
-    <section className="facts" aria-labelledby="facts-title">
-      <h3 id="facts-title">About this trial</h3>
-      <dl>
-        <Fact name="Setup">{versionNames[trial.mode]}</Fact>
-        <Fact name="Started">
-          <time dateTime={trial.created_at}>{formatDate(trial.created_at)}</time>
-        </Fact>
-        <Fact name={isActive(trial) ? "Time so far" : "Time taken"}>
-          {trial.duration_ms === null ? "Unknown" : formatDuration(trial.duration_ms)}
-        </Fact>
-        <Fact name={trial.cost ? "Actual cost" : "Cost"}>
-          {formatCost(trial.cost)}
-          {unknownCosts && ". Some costs are unknown."}
-        </Fact>
-        {trial.cost && <Fact name="Estimated before the start">{foreseen(trial.cost)}</Fact>}
-        <Fact name="Reusing earlier arguments">
-          {trial.recovery_allowed ? "Allowed for this trial" : "Not allowed for this trial"}
-        </Fact>
-        <Fact name="Case and prompt version">
-          <code>{trial.snapshot_hash.slice(0, 12)}</code>
-        </Fact>
-        <Fact name="Trial ID">
-          <code>{trial.id}</code>
-        </Fact>
-      </dl>
+    <section aria-label="About this trial">
+    <dl className="overview">
+      <Fact name="Started">
+        <time dateTime={trial.created_at}>{formatDate(trial.created_at)}</time>
+      </Fact>
+      <Fact name={isActive(trial) ? "Time so far" : "Time taken"}>
+        {trial.duration_ms === null ? "Unknown" : formatDuration(trial.duration_ms)}
+      </Fact>
+      <Fact name="Participants with a result">
+        {done} of {trial.roles.length}
+      </Fact>
+      <Fact name={trial.cost ? "Actual cost" : "Cost"}>
+        {formatCost(trial.cost)}
+        {trial.cost && !trial.cost.complete && (
+          <>. {unknown > 0 ? costUnknown(unknown) : "Some costs are unknown."}</>
+        )}
+      </Fact>
+      {!trial.simulated && trial.identity === "verified" && (
+        <Fact name="Source of the results">Every model and provider is confirmed</Fact>
+      )}
+    </dl>
     </section>
+  );
+}
+
+const costUnknown = (calls: number) =>
+  calls === 1 ? "The cost of 1 call is unknown." : `The cost of ${calls} calls is unknown.`;
+
+function TrialFacts({ trial }: { trial: StoredTrial }) {
+  return (
+    <dl className="facts">
+      <Fact name="Trial ID">
+        <code>{trial.id}</code>
+      </Fact>
+      <Fact name="Snapshot of the case and prompts">
+        <code>{trial.snapshot_hash}</code>
+      </Fact>
+      <Fact name="List of approved models">{trial.allowlist_version}</Fact>
+      <Fact name="Started">{formatUtc(trial.created_at)}</Fact>
+      {trial.finished_at && <Fact name="Finished">{formatUtc(trial.finished_at)}</Fact>}
+      {trial.cost && <Fact name="Estimated before the start">{foreseen(trial.cost)}</Fact>}
+      <Fact name="Reusing earlier arguments">
+        {trial.recovery_allowed ? "Allowed for this trial" : "Not allowed for this trial"}
+      </Fact>
+    </dl>
   );
 }
 

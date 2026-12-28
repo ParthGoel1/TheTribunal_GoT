@@ -3,18 +3,23 @@ import type { ModelList } from "./api";
 
 type ModelSelectProps = {
   label: string;
+  /** Says more about the label, such as what a judge judges by. */
+  detail?: string;
   models: ModelList["models"];
   value: string;
   problem?: string;
   onChange: (model: string) => void;
 };
 
-export function ModelSelect({ label, models, value, problem, onChange }: ModelSelectProps) {
+export function ModelSelect({ label, detail, models, value, problem, onChange }: ModelSelectProps) {
   const id = useId();
   const problemId = `${id}-problem`;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>
+        {label}
+        {detail && <span className="field-detail"> {detail}</span>}
+      </label>
       <select
         id={id}
         value={value}

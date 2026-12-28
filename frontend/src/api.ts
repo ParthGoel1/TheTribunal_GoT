@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: "GET" | "POST" | "DELETE"; body?: unknown; signal?: AbortSignal };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal };
 
 /** Calls the API. A refusal becomes an ApiError; a lost connection stays another error. */
 export async function callApi(path: string, options: Options = {}): Promise<unknown> {

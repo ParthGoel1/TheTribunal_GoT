@@ -1,11 +1,27 @@
-const dateFormat = (timeStyle: "short" | "medium") =>
-  new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle, timeZone: "UTC" });
-const toTheMinute = dateFormat("short");
-const toTheSecond = dateFormat("medium");
+/** In the reader's own time zone, which is always named. */
+const local = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+const exact = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "long",
+  timeStyle: "medium",
+  timeZone: "UTC",
+});
 
-export const formatDate = (iso: string) => `${toTheMinute.format(new Date(iso))} UTC`;
-/** Tells apart trials that started in the same minute. */
-export const formatExactDate = (iso: string) => `${toTheSecond.format(new Date(iso))} UTC`;
+export const formatDate = (iso: string) => local.format(new Date(iso));
+const precise = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "long",
+  timeStyle: "medium",
+});
+/** With seconds, to tell trials apart that started in the same minute. */
+export const formatPrecisely = (iso: string) => precise.format(new Date(iso));
+/** The same moment for everyone, to compare with other records. */
+export const formatUtc = (iso: string) => `${exact.format(new Date(iso))} UTC`;
 
 const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? "" : "s"}`;
 

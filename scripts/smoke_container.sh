@@ -83,10 +83,10 @@ found=$(docker run --rm --env "OPENROUTER_API_KEY=$fake_key" "$image" \
   python -c "from app.main import app, load_live; import os; print(load_live(os.environ))")
 [[ "$found" == None ]] || { echo "FAIL a key alone enabled live inference" >&2; exit 1; }
 if refused=$(docker run --rm --env "OPENROUTER_API_KEY=$fake_key" --env TRIBUNAL_LIVE_INFERENCE=enabled \
-  --env TRIBUNAL_DATABASE_URL=postgresql://unused "$image" python -c "import app.main" 2>&1); then
-  echo "FAIL live inference started without approved models" >&2; exit 1
+  "$image" python -c "import app.main" 2>&1); then
+  echo "FAIL live inference started without a database" >&2; exit 1
 fi
-[[ "$refused" == *"no usable list of real models"* && "$refused" != *"$fake_key"* ]] ||
+[[ "$refused" == *"needs TRIBUNAL_DATABASE_URL"* && "$refused" != *"$fake_key"* ]] ||
   { echo "FAIL unexpected refusal" >&2; exit 1; }
 echo "ok   live inference is off by default and refuses to start half-ready"
 

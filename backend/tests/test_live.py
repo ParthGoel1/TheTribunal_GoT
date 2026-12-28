@@ -94,11 +94,10 @@ def test_a_complete_configuration_is_accepted(registry) -> None:
     assert KEY not in repr(found)
 
 
-def test_no_real_models_are_registered_yet() -> None:
-    """Approving them is a decision of its own, for a later turn."""
-    assert not live.LIVE_MODELS.exists()
-    with pytest.raises(LiveInferenceMisconfigured):
-        load_live(ON)
+def test_the_approved_models_alone_switch_nothing_on() -> None:
+    assert live.LIVE_MODELS.exists()
+    assert load_live({}) is None
+    assert load_live({"OPENROUTER_API_KEY": KEY}) is None
 
 
 # A signed-in reviewer with real models, up to the edge of the network

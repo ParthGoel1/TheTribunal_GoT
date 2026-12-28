@@ -1256,3 +1256,7 @@ It runs the image as Render would: with the limited account, and a case file tha
 - both versions, history, replay, judgments and recovery on the hosted site
 - waking up, a deployment during a trial, and records after a restart
 
+### Merge of the code (28 December 2026)
+
+- **Owner's approval:** DEC-72 to DEC-75 and the merge. This doesn't accept the turn as a whole, because the hosted checks above are still open.
+- **Merge:** [pull request 4](https://github.com/ParthGoel1/TheTribunal_GoT/pull/4) was merged as `855b26e`, with its commits kept. Its head was the reviewed `48fa25a`, `main` hadn't moved, and all three checks had passed.

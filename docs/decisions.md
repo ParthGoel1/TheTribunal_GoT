@@ -26,8 +26,8 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-62 | Accepted. First approved subject to a check of the provider for `gpt-6-luna`, which was done | 28 December 2026 | Turn 8B: live tests with invented material, then one official-case trial of each version. Covers technical execution, not the quality of the arguments |
 | DEC-63 to DEC-68 | Approved as proposed | 28 December 2026 | Acceptance of Turn 9, by number |
 | DEC-69 | Decided by the owner | 28 December 2026 | Acceptance of Turn 9, confirmed in the approval of Turn 10 |
-| DEC-70, DEC-71 | Decided by the owner | 28 December 2026 | Approval of Turn 10 and a message during it. The exact sums in DEC-70 are the agent's, for review |
-| DEC-72 to DEC-75 | Proposed | 28 December 2026 | Turn 10, for owner review |
+| DEC-70, DEC-71 | Decided by the owner | 28 December 2026 | Approval of Turn 10 and a message during it. The agent worked out the exact sums in DEC-70, and showed them to the owner before the merge |
+| DEC-72 to DEC-75 | Approved as proposed | 28 December 2026 | Approval of the Turn 10 pull request, by number |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -119,7 +119,7 @@ Proposed by the agent and approved by the owner on 28 December 2026.
 
 ### Decided and proposed in Turn 10
 
-DEC-70 and DEC-71 record the owner's decisions. DEC-72 to DEC-75 are proposed by the agent, and the code already follows them.
+DEC-70 and DEC-71 record the owner's decisions. DEC-72 to DEC-75 were proposed by the agent and approved by the owner.
 
 | ID | Choice | Alternatives | Reason | Affected |
 |---|---|---|---|---|

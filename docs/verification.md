@@ -529,5 +529,6 @@ One mistake was in a check, not the app: the first smoke test for an interrupted
 - Tested on PostgreSQL 17 only.
 - **Pending:** screen-reader and reduced-motion verification.
 
-- **Not done:** no push of Turn 6 commits, purchase, live inference, private asset deployment or Turn 7 work.
-- **Review status:** awaiting owner review.
+- **Not done:** no purchase, live inference, private asset deployment or Turn 7 work.
+- **Later push and deployment:** the owner approved the push, and `main` moved from `8945ab7` to `b3882aa` on 28 December 2026. The preview served the new version within about 30 seconds. Checked there: health 200; case 503, as intended; storage `not_configured`; all seven samples labeled with the expected states; and in a browser, the reused-argument sample with seven **Sample** tags, one source note and **Start trial** disabled.
+- **Review status:** accepted by the owner on 28 December 2026, including DEC-31 to DEC-37. Turn 7 is not approved yet.

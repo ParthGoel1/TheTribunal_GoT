@@ -121,8 +121,8 @@ def cost(**changes: Any) -> CostRange:
 def test_cost_of_a_call() -> None:
     # Estimate: 4,000 bytes / 4 = 1,000 input tokens, and half of the output limit.
     assert cost().estimated == Decimal("0.00200000")
-    # Maximum: 4,000 + 500 input tokens, and all 2,000 output tokens.
-    assert cost().maximum == Decimal("0.00500000")
+    # Maximum: 4,000 + 500 input tokens, and 2,000 + 50 output tokens.
+    assert cost().maximum == Decimal("0.00508000")
 
 
 def test_text_is_measured_in_bytes_because_a_token_never_covers_less_than_one() -> None:
@@ -149,8 +149,8 @@ def test_the_dearest_applicable_rate_is_reserved() -> None:
         "cache_write_usd_per_million": "0.80",
         "request_usd": "0.01",
     }
-    # 4,500 × 0.80 + 2,000 × 3.20 per million, and the fee.
-    assert cost(pricing=pricing).maximum == Decimal("0.02000000")
+    # 4,500 × 0.80 + 2,050 × 3.20 per million, and the fee.
+    assert cost(pricing=pricing).maximum == Decimal("0.02016000")
     assert cost(pricing=pricing).estimated == Decimal("0.01200000")
 
 
@@ -211,7 +211,7 @@ def test_each_role_is_priced_with_its_own_model(case) -> None:
     models[-1] = paid_model(models[-1].id, pricing=dear)
     listed = Allowlist(version="1", synthetic=False, models=tuple(models))
     more = trial(case, OWN, listed).maximum - trial(case, OWN, paid_list()).maximum
-    assert more == Decimal("0.39360000")  # Two attempts of 2,000 tokens at 98.40 more per million.
+    assert more == Decimal("0.40344000")  # Two attempts of 2,050 tokens at 98.40 more per million.
 
 
 def test_both_versions_cost_the_same_with_the_same_prices(case) -> None:

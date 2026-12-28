@@ -1,8 +1,8 @@
 """What model calls are expected to cost, and the most they can cost.
 
 The estimate is a rough guide for people. The maximum decides whether a call may be sent, so it
-rests on limits rather than guesses: a token covers at least one byte of text, and a provider can't
-write more tokens than the request allows. All amounts are exact decimals, rounded up.
+rests on limits rather than guesses: a token covers at least one byte of text, and a provider stops
+writing at the requested limit, give or take a few tokens. Amounts are exact decimals, rounded up.
 """
 
 import json
@@ -24,6 +24,8 @@ MILLION = 1_000_000
 BYTES_PER_TOKEN = 4
 # What a provider adds around the messages of one request.
 OVERHEAD_TOKENS = 500
+# OpenRouter's documentation shows an answer that ended two tokens after its limit.
+OVERSHOOT_TOKENS = 50
 # More than the ten problems of a retry prompt can take up.
 RETRY_FEEDBACK_BYTES = 3000
 # Role names and layout around one argument in a judge's prompt.
@@ -42,13 +44,15 @@ def output_limit(model: RegisteredModel, settings: Settings) -> int:
 
 def requested_settings(model: RegisteredModel | None, settings: Settings) -> dict[str, Any]:
     """What is asked of the provider. A model that has no temperature setting isn't sent one."""
-    reasoning = model.reasoning if model else None
+    reasoning = {}
+    if model and model.reasoning:
+        reasoning = model.reasoning.model_dump(include={"effort", "max_tokens"}, exclude_none=True)
     adjustable = model is None or "temperature" in model.parameters
     return {
         "max_output_tokens": output_limit(model, settings) if model else settings.max_output_tokens,
         "temperature": settings.temperature if adjustable else None,
         "timeout_seconds": settings.timeout_seconds,
-        "reasoning": reasoning.model_dump(exclude_none=True) if reasoning else None,
+        "reasoning": reasoning or None,
         "provider": model.provider.slug if model and model.provider else None,
     }
 
@@ -123,7 +127,7 @@ def _expected(model: RegisteredModel, size: int, limit: int) -> Decimal:
 def _most(model: RegisteredModel, size: int, limit: int) -> Decimal:
     pricing, reasoning = model.pricing, model.reasoning
     assert pricing is not None
-    written = limit
+    written = limit + OVERSHOOT_TOKENS
     if reasoning and not reasoning.within_output_limit:
         written += reasoning.max_tokens or 0
     # Reasoning is part of the output, so the dearer rate covers both without adding them up.

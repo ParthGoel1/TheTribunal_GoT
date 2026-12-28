@@ -43,6 +43,10 @@ ACTIVE = "('queued', 'running_advocates', 'running_judges')"
 INTERRUPTED = "interrupted"
 # A new trial waits briefly before its runner claims it, so don't mistake that for an interruption.
 QUEUE_GRACE = timedelta(minutes=1)
+# How long a healthy runner may take to save a step, with repeats (execution.SAVE_SECONDS). A trial
+# without a claim is left alone for this long after its last step, and for its call timeout as well
+# while a call has no result.
+SETTLE_MARGIN = timedelta(minutes=1)
 # PostgreSQL text cannot hold these characters.
 UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
 # Nothing was saved, or it is unclear: lost connection, deadlock, no resources, a lock or statement
@@ -217,6 +221,7 @@ class TrialStore:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
         self._claimed: set[UUID] = set()
+        self._calls_over: set[UUID] = set()
 
     # Reviewers
 
@@ -665,11 +670,21 @@ class TrialStore:
             ).scalars()
             return tuple(trial for trial in found if trial not in self._claimed)
 
-    def reconcile_trial(self, trial_id: UUID) -> TrialStatus | None:
-        """Settle a trial whose runner is gone. Returns its final status, or None if it is still
-        running or already finished. This never calls a model."""
+    def mark_calls_over(self, trial_id: UUID) -> None:
+        """Note that a trial this process gave up on has no call left, so it needs no waiting."""
+        self._calls_over.add(trial_id)
+
+    def reconcile_trial(self, trial_id: UUID, calls_are_over: bool = False) -> TrialStatus | None:
+        """Settle a trial whose runner is gone. Returns its final status, or None if it is already
+        finished or may still be running. This never calls a model.
+
+        A free claim is not enough: a healthy runner loses it with its connection, and calls may go
+        on after a runner has died. Until they must have ended, the trial stays active, which also
+        keeps other paid trials from starting.
+        """
         if trial_id in self._claimed:
             return None
+        calls_are_over = calls_are_over or trial_id in self._calls_over
         with self._transaction() as connection:
             if not run(
                 connection, f"SELECT pg_try_advisory_xact_lock({CLAIM_KEY})", id=str(trial_id)
@@ -683,6 +698,8 @@ class TrialStore:
                 " ORDER BY model_calls.id FOR UPDATE OF model_calls",
                 id=trial_id,
             ).all()
+            if not calls_are_over and _may_be_running(connection, trial_id):
+                return None
             for attempt in unresolved:
                 if attempt.status == "received":
                     _settle_saved_reply(connection, attempt)
@@ -766,6 +783,31 @@ def _paid_trial_active(connection: Connection) -> bool:
         connection,
         f"SELECT EXISTS (SELECT FROM trials WHERE NOT synthetic AND status IN {ACTIVE})",
     ).scalar_one()
+
+
+def _may_be_running(connection: Connection, trial_id: UUID) -> bool:
+    """Judge by what was saved and when, using only PostgreSQL's clock."""
+    trial = run(
+        connection,
+        "SELECT snapshots.content, now() AS now,"
+        " greatest(trials.created_at, trials.started_at, calls.last_step) AS last_step,"
+        " calls.last_open_call FROM trials"
+        " JOIN snapshots ON snapshots.content_hash = trials.snapshot_hash"
+        " CROSS JOIN LATERAL (SELECT max(greatest(created_at, finished_at)) AS last_step,"
+        "  max(created_at) FILTER (WHERE status = 'pending') AS last_open_call"
+        "  FROM model_calls WHERE trial_id = trials.id) calls"
+        " WHERE trials.id = :id",
+        id=trial_id,
+    ).first()
+    if trial is None:
+        return False
+    if trial.now < trial.last_step + SETTLE_MARGIN:
+        return True
+    if trial.last_open_call is None:
+        return False
+    settings = Settings.model_validate(json.loads(bytes(trial.content))["settings"])
+    longest_call = timedelta(seconds=settings.timeout_seconds)
+    return trial.now < trial.last_open_call + longest_call + SETTLE_MARGIN
 
 
 def _attempt_count(connection: Connection, trial_id: UUID, role_id: str) -> int:

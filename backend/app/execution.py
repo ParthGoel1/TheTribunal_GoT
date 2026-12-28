@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable, Sequence
+from time import monotonic
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -21,6 +22,8 @@ logger = logging.getLogger(__name__)
 
 # About 30 seconds in all. An unsaved reply exists only in memory while these run.
 SAVE_DELAYS = (0.25, 0.5, 1, 2, 4, 8, 15)
+# No repeat begins later than this, however slowly each one fails. store.SETTLE_MARGIN relies on it.
+SAVE_SECONDS = 40
 
 
 class StoreJournal:
@@ -77,11 +80,13 @@ class StoreJournal:
 
     async def _save(self, operation: Callable[..., Any], *values: Any) -> Any:
         """Repeat only what may work next time. A refusal by PostgreSQL is raised at once."""
+        give_up = monotonic() + SAVE_SECONDS
         for delay in (*self.save_delays, None):
             try:
                 return await asyncio.to_thread(operation, *values)
             except StorageUnavailable as error:
-                if delay is None or isinstance(error, StorageNotMigrated):
+                too_late = delay is None or monotonic() + delay > give_up
+                if too_late or isinstance(error, StorageNotMigrated):
                     raise
                 # The message can name the host or user, so record only the type.
                 logger.warning("Saving failed (%s); repeating the save", type(error).__name__)
@@ -113,7 +118,11 @@ async def run_stored_trial(
             # The requests would not match the record of what this trial used.
             await journal.finish("failed", "case_changed")
         else:
-            await conduct_trial(case, plan.assignments, client, settings, journal)
+            try:
+                await conduct_trial(case, plan.assignments, client, settings, journal)
+            except (StorageUnavailable, DBAPIError):
+                store.mark_calls_over(trial_id)  # The pipeline waits for every call it sent.
+                raise
         return (await asyncio.to_thread(store.trial_plan, trial_id)).status
     finally:
         await asyncio.to_thread(claim.__exit__, None, None, None)

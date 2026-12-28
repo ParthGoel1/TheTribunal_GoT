@@ -24,6 +24,7 @@ from tests.synthetic_case import write_case
 from tests.test_execution import statuses
 from tests.test_pipeline import ADVOCATES, JUDGES, QUICK, RecordingClient
 from tests.test_store import count
+from tests.test_store_recovery import age
 
 
 def url(engine: Engine) -> str:
@@ -68,12 +69,17 @@ def test_restarted_app_settles_a_killed_trial(store, reviewer, start, running_wo
     worker.kill()
     worker.wait()
 
-    with TestClient(create_app(database_url=url(store.engine))) as client:
+    app = create_app(database_url=url(store.engine), reconcile_seconds=0.2)
+    with TestClient(app) as client:
+        time.sleep(1)
+        assert store.active_trial(reviewer) == trial, "its calls may still be answered"
+        age(store, 1000)
         wait_until(lambda: store.active_trial(reviewer) is None)
         assert client.get("/api/health").status_code == 200
     record = store.get_trial(trial, reviewer)
     assert (record.status, record.error_category) == ("failed", "interrupted")
-    assert record.roles[0] == saved
+    assert record.roles[0].output == saved.output
+    assert record.roles[0].accepted_attempt_id == saved.accepted_attempt_id
     assert statuses(record) == {
         "jon_snow": "succeeded",
         **dict.fromkeys(ADVOCATES[1:], "uncertain"),
@@ -167,6 +173,7 @@ def test_killed_database_loses_no_result_and_repeats_no_call(crashable_database,
     with TestClient(app):
         _docker("start", container)
         _wait_until_ready(engine)
+        age(store, 1000)  # Another process can't know that the calls have ended.
         wait_until(lambda: store.active_trial(reviewer) is None)
     record = store.get_trial(trial, reviewer)
     assert record.error_category == "interrupted"

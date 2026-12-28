@@ -33,7 +33,7 @@ from tests.test_pipeline import (
     provider_failure,
 )
 from tests.test_store import count, reply
-from tests.test_store_recovery import PAID_SETUP
+from tests.test_store_recovery import PAID_SETUP, age
 
 FINISHED = {"completed", "completed_recovered", "failed"}
 
@@ -466,6 +466,10 @@ def test_stopping_the_app_ends_a_trial_honestly(site, store, reviewer) -> None:
     site.model.opened.set()
     with site.running(reconcile_seconds=0.1) as client:
         client.post("/api/session", json={"code": code})
+        threading.Event().wait(0.5)
+        running = client.get(f"/api/trials/{trial}").json()
+        assert running["status"] == "running_advocates", "its calls may still be answered"
+        age(store, 1000)
         result = finish(client, trial)
         assert result["error_category"] == "interrupted"
         assert finish(client, begin(client))["status"] == "completed"

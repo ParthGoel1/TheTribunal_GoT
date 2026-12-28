@@ -257,7 +257,7 @@ def test_nothing_is_sent_when_the_attempt_cannot_be_saved(store, begin, run) -> 
     with pytest.raises(Exception, match="injected failure"):
         run(trial, client)
     assert client.requests == []
-    assert store.reconcile_trial(trial) == "failed"
+    assert store.reconcile_trial(trial, calls_are_over=True) == "failed"
 
 
 def test_lasting_storage_failure_after_a_reply_stops_before_the_judges(
@@ -267,7 +267,7 @@ def test_lasting_storage_failure_after_a_reply_stops_before_the_judges(
     with pytest.raises(StorageUnavailable):
         run(trial, client, using=FlakyStore(database, "record_reply", times=13))
     assert sorted(client.called()) == sorted(ADVOCATES)
-    assert store.reconcile_trial(trial) == "failed"
+    assert store.reconcile_trial(trial, calls_are_over=True) == "failed"
     record = store.get_trial(trial, reviewer)
     kinds = list(statuses(record).values())
     # Four advocates with four tries each: 13 failures always exhaust at least one of them.
@@ -295,7 +295,7 @@ def test_saved_reply_survives_when_its_outcome_cannot_be_saved(store, reviewer, 
     assert (saved.status, saved.original_text) == ("received", valid_reply("jon_snow"))
 
     execute(store, "DROP TRIGGER zz_broken ON role_executions")
-    assert store.reconcile_trial(trial) == "failed"
+    assert store.reconcile_trial(trial, calls_are_over=True) == "failed"
     record = store.get_trial(trial, reviewer)
     assert statuses(record) == dict.fromkeys(ADVOCATES, "succeeded") | dict.fromkeys(
         JUDGES, "pending"
@@ -356,7 +356,9 @@ def test_runner_stops_when_its_trial_was_settled_elsewhere(
             reply = await super().complete(request)
             if request.role_id == "grey_worm":
                 await asyncio.to_thread(disconnect_everyone, store)
-                settled = await asyncio.to_thread(TrialStore(database).reconcile_trial, trial)
+                settled = await asyncio.to_thread(
+                    TrialStore(database).reconcile_trial, trial, calls_are_over=True
+                )
                 assert settled == "failed"
             return reply
 
@@ -393,7 +395,7 @@ def test_cancelled_run_is_settled_without_a_new_call(store, reviewer, case, begi
             await task
 
     asyncio.run(cancel_midway())
-    assert store.reconcile_trial(trial) == "failed"
+    assert store.reconcile_trial(trial, calls_are_over=True) == "failed"
     record = store.get_trial(trial, reviewer)
     assert statuses(record)["jon_snow"] == "uncertain"
     assert statuses(record)["grey_worm"] == "succeeded"

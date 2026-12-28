@@ -319,10 +319,10 @@ def test_claimed_trial_cannot_be_claimed_or_reconciled_by_anyone_else(
         begin(store, trial)
         with pytest.raises(TrialAlreadyRunning), other.claim(trial):
             pass
-        assert other.reconcile_trial(trial) is None
-        assert store.reconcile_trial(trial) is None
+        assert other.reconcile_trial(trial, calls_are_over=True) is None
+        assert store.reconcile_trial(trial, calls_are_over=True) is None
         assert store.get_trial(trial, reviewer).status == "running_advocates"
-    assert other.reconcile_trial(trial) == "failed"
+    assert other.reconcile_trial(trial, calls_are_over=True) == "failed"
 
 
 def test_same_process_keeps_its_trial_when_the_database_drops_the_claim(
@@ -332,7 +332,7 @@ def test_same_process_keeps_its_trial_when_the_database_drops_the_claim(
     with store.claim(trial):
         store.advance_trial(trial, "running_advocates")
         disconnect_everyone(store)
-        assert store.reconcile_trial(trial) is None
+        assert store.reconcile_trial(trial, calls_are_over=True) is None
 
 
 def disconnect_everyone(store: TrialStore) -> None:
@@ -345,6 +345,19 @@ def disconnect_everyone(store: TrialStore) -> None:
         )
 
 
+def age(store: TrialStore, seconds: float) -> None:
+    """Move every trial into the past. Only a superuser can switch the protecting triggers off."""
+    with store.engine.begin() as connection:
+        connection.execute(text("SET LOCAL session_replication_role = replica"))
+        for table, columns in (
+            ("trials", ("created_at", "started_at", "finished_at")),
+            ("role_executions", ("started_at", "finished_at")),
+            ("model_calls", ("created_at", "finished_at")),
+        ):
+            changes = ", ".join(f"{name} = {name} - make_interval(secs => :s)" for name in columns)
+            connection.execute(text(f"UPDATE {table} SET {changes}"), {"s": seconds})
+
+
 def test_reconciliation_tells_the_kinds_of_call_apart(store, reviewer, start) -> None:
     trial = start(reviewer)
     store.advance_trial(trial, "running_advocates")
@@ -353,7 +366,7 @@ def test_reconciliation_tells_the_kinds_of_call_apart(store, reviewer, start) ->
     begin(store, trial, "daenerys_targaryen")
     saved = store.get_trial(trial, reviewer).roles[0]
 
-    assert store.reconcile_trial(trial) == "failed"
+    assert store.reconcile_trial(trial, calls_are_over=True) == "failed"
     record = store.get_trial(trial, reviewer)
     assert (record.status, record.error_category) == ("failed", "interrupted")
     assert [role.status for role in record.roles] == [
@@ -366,7 +379,7 @@ def test_reconciliation_tells_the_kinds_of_call_apart(store, reviewer, start) ->
     assert record.roles[2].attempts[0].error_category == "interrupted"
     assert record.duration is None  # When it really stopped is not known.
     assert count(store, "model_calls") == 3
-    assert store.reconcile_trial(trial) is None
+    assert store.reconcile_trial(trial, calls_are_over=True) is None
     start(reviewer)
 
 
@@ -376,7 +389,7 @@ def test_saved_reply_is_checked_during_reconciliation(store, reviewer, start, va
     store.advance_trial(trial, "running_advocates")
     attempt = begin(store, trial)
     store.record_reply(attempt, reply("jon_snow") if valid else Reply(text="not\x00valid"))
-    assert store.reconcile_trial(trial) == "failed"
+    assert store.reconcile_trial(trial, calls_are_over=True) == "failed"
     role = role_of(store, trial, reviewer)
     [saved] = role.attempts
     assert role.status == saved.status == ("succeeded" if valid else "failed")
@@ -396,7 +409,7 @@ def test_trial_with_every_result_saved_is_completed(store, reviewer, start, reco
     store.advance_trial(trial, "running_judges")
     succeed(store, trial, *JUDGES)
     expected = "completed_recovered" if recovered else "completed"
-    assert store.reconcile_trial(trial) == expected
+    assert store.reconcile_trial(trial, calls_are_over=True) == expected
     record = store.get_trial(trial, reviewer)
     assert record.status == expected
     assert record.finished_at == max(role.finished_at for role in record.roles)
@@ -409,7 +422,7 @@ def test_failure_during_reconciliation_changes_nothing(store, reviewer, start) -
     before = store.get_trial(trial, reviewer)
     break_writes(store, "trials", "UPDATE")
     with pytest.raises(Exception, match="injected failure"):
-        store.reconcile_trial(trial)
+        store.reconcile_trial(trial, calls_are_over=True)
     assert store.get_trial(trial, reviewer) == before
 
 
@@ -418,7 +431,9 @@ def test_simultaneous_reconciliations_agree(store, reviewer, start) -> None:
     store.advance_trial(trial, "running_advocates")
     begin(store, trial)
     stores = [TrialStore(store.engine) for _ in range(5)]
-    results = simultaneously([lambda s=s: s.reconcile_trial(trial) for s in stores])
+    results = simultaneously(
+        [lambda s=s: s.reconcile_trial(trial, calls_are_over=True) for s in stores]
+    )
     assert sorted(results, key=str) == [None] * 4 + ["failed"]
 
 
@@ -428,7 +443,7 @@ def test_new_queued_trials_are_left_for_their_runner(store, reviewer, start) -> 
     assert store.interrupted_trials(queued_for=timedelta(0)) == (trial,)
     store.advance_trial(trial, "running_advocates")
     assert store.interrupted_trials() == (trial,)
-    store.reconcile_trial(trial)
+    store.reconcile_trial(trial, calls_are_over=True)
     assert store.interrupted_trials() == ()
 
 

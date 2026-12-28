@@ -12,7 +12,7 @@ the model again to get a result that may already have been paid for.
 import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -47,6 +47,8 @@ QUEUE_GRACE = timedelta(minutes=1)
 UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
 # Nothing was saved, or it is unclear: lost connection, no resources, shutdown, deadlock.
 REPEATABLE_STATES = ("08", "40", "53", "57P")
+# A table or column is missing, so the migrations have not been applied.
+UNMIGRATED_STATES = {"42P01", "42703"}
 PARSERS = {
     role.id: parse_advocate_result if role.kind == "advocate" else parse_judge_result
     for role in ROLES
@@ -202,7 +204,7 @@ class TrialStore:
     def add_reviewer(self, label: str, role: Literal["owner", "reviewer"] = "reviewer") -> UUID:
         reviewer_id = uuid4()
         with self._transaction() as connection:
-            _run(
+            run(
                 connection,
                 "INSERT INTO reviewers (id, label, role) VALUES (:id, :label, :role)",
                 id=reviewer_id,
@@ -241,21 +243,21 @@ class TrialStore:
         }
         trial_id = uuid4()
         with self._transaction() as connection:
-            allowed = _run(
+            allowed = run(
                 connection,
                 "SELECT 1 FROM reviewers WHERE id = :id AND revoked_at IS NULL FOR SHARE",
                 id=reviewer_id,
             ).first()
             if allowed is None:
                 raise ReviewerNotAllowed("Unknown or revoked reviewer")
-            _run(
+            run(
                 connection,
                 "INSERT INTO snapshots (content_hash, content) VALUES (:hash, :content)"
                 " ON CONFLICT DO NOTHING",
                 hash=snapshot.content_hash,
                 content=snapshot.content,
             )
-            _run(
+            run(
                 connection,
                 "INSERT INTO trials (id, reviewer_id, snapshot_hash, mode, model_configuration,"
                 " synthetic, recovery_allowed) VALUES (:id, :reviewer, :snapshot, :mode,"
@@ -278,7 +280,7 @@ class TrialStore:
             if active != trial_id:
                 raise ActiveTrialExists(active)
             for role in ROLES:
-                _run(
+                run(
                     connection,
                     "INSERT INTO role_executions (trial_id, role_id, model)"
                     " VALUES (:trial, :role, :model)",
@@ -306,7 +308,7 @@ class TrialStore:
 
     def _set_trial_status(self, trial_id: UUID, status: str, error_category: str | None) -> None:
         with self._transaction() as connection:
-            trial = _run(
+            trial = run(
                 connection,
                 "SELECT status, error_category FROM trials WHERE id = :id FOR UPDATE",
                 id=trial_id,
@@ -318,7 +320,7 @@ class TrialStore:
                 if trial.error_category != error_category:
                     raise RecordConflict("This trial already failed for another reason")
                 return
-            _run(
+            run(
                 connection,
                 "UPDATE trials SET status = :status, error_category = :error,"
                 " started_at = CASE WHEN CAST(:status AS text) = 'running_advocates'"
@@ -333,7 +335,7 @@ class TrialStore:
 
     def trial_plan(self, trial_id: UUID) -> TrialPlan:
         with self._transaction() as connection:
-            trial = _run(connection, "SELECT * FROM trials WHERE id = :id", id=trial_id).first()
+            trial = run(connection, "SELECT * FROM trials WHERE id = :id", id=trial_id).first()
         if trial is None:
             raise TrialNotFound("Trial not found")
         return TrialPlan(
@@ -351,7 +353,7 @@ class TrialStore:
         statuses = ["completed", "completed_recovered"] if include_recovered else ["completed"]
         with self._transaction() as connection:
             return tuple(
-                _run(
+                run(
                     connection,
                     "SELECT id FROM trials WHERE reviewer_id = :reviewer"
                     " AND status = ANY(:statuses) ORDER BY created_at DESC",
@@ -363,8 +365,8 @@ class TrialStore:
     def get_trial(self, trial_id: UUID, reviewer_id: UUID) -> TrialRecord:
         with self._transaction() as connection:
             # One view of the data, even if the trial changes while it is being read.
-            _run(connection, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            trial = _run(
+            run(connection, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            trial = run(
                 connection,
                 "SELECT * FROM trials WHERE id = :id AND reviewer_id = :reviewer",
                 id=trial_id,
@@ -372,7 +374,7 @@ class TrialStore:
             ).first()
             if trial is None:
                 raise TrialNotFound("Trial not found")
-            roles = _run(
+            roles = run(
                 connection,
                 "SELECT role_executions.*, source.trial_id AS source_trial_id,"
                 " source.attempt_number AS source_attempt_number,"
@@ -384,7 +386,7 @@ class TrialStore:
                 " WHERE role_executions.trial_id = :id",
                 id=trial_id,
             ).all()
-            attempts = _run(
+            attempts = run(
                 connection,
                 "SELECT * FROM model_calls WHERE trial_id = :id ORDER BY attempt_number",
                 id=trial_id,
@@ -394,7 +396,7 @@ class TrialStore:
     def get_snapshot(self, content_hash: str) -> Snapshot:
         """Return a stored snapshot after checking that its content still matches its hash."""
         with self._transaction() as connection:
-            content = _run(
+            content = run(
                 connection,
                 "SELECT content FROM snapshots WHERE content_hash = :hash",
                 hash=content_hash,
@@ -416,7 +418,7 @@ class TrialStore:
         The caller chooses the ID, so repeating this after an unclear commit is safe.
         """
         with self._transaction() as connection:
-            role = _run(
+            role = run(
                 connection,
                 "SELECT status, model FROM role_executions"
                 " WHERE trial_id = :trial AND role_id = :role FOR UPDATE",
@@ -425,7 +427,7 @@ class TrialStore:
             ).first()
             if role is None:
                 raise TrialNotFound("Trial or role not found")
-            existing = _run(
+            existing = run(
                 connection, "SELECT * FROM model_calls WHERE id = :id", id=attempt_id
             ).first()
             if existing is not None:
@@ -441,7 +443,7 @@ class TrialStore:
                 raise InvalidTransition("This role already has an accepted result")
             if _attempt_count(connection, trial_id, role_id) >= MAX_ATTEMPTS:
                 raise InvalidTransition("This role has used its one retry")
-            _run(
+            run(
                 connection,
                 "UPDATE role_executions SET status = 'running', error_category = NULL,"
                 " finished_at = NULL, started_at = coalesce(started_at, now())"
@@ -449,7 +451,7 @@ class TrialStore:
                 trial=trial_id,
                 role=role_id,
             )
-            return _run(
+            return run(
                 connection,
                 "INSERT INTO model_calls (id, trial_id, role_id, attempt_number, requested_model,"
                 " estimated_cost_usd, reserved_cost_usd) SELECT :id, :trial, :role,"
@@ -519,7 +521,7 @@ class TrialStore:
         if role_id not in ADVOCATE_IDS:
             raise InvalidTransition("Only an advocate's argument can be reused")
         with self._transaction() as connection:
-            role = _run(
+            role = run(
                 connection,
                 "SELECT status, model, output FROM role_executions"
                 " WHERE trial_id = :trial AND role_id = :role FOR UPDATE",
@@ -530,7 +532,7 @@ class TrialStore:
                 raise TrialNotFound("Trial or role not found")
             if role.status == "recovered":
                 return _parse_stored(role_id, role.output)
-            candidates = _run(
+            candidates = run(
                 connection,
                 "SELECT source.accepted_attempt_id AS attempt_id, source.output"
                 " FROM trials current JOIN trials origin USING (reviewer_id, snapshot_hash,"
@@ -548,7 +550,7 @@ class TrialStore:
                     output = _parse_stored(role_id, source.output)
                 except OutputInvalid:
                     continue  # Accepted under older rules, so no longer compatible.
-                _run(
+                run(
                     connection,
                     "UPDATE role_executions SET status = 'recovered', error_category = NULL,"
                     " output = (SELECT output FROM role_executions"
@@ -579,7 +581,7 @@ class TrialStore:
                 connection = self.engine.connect()
                 connection.execution_options(isolation_level="AUTOCOMMIT")
                 connection.detach()  # Closing it then ends the session and releases the claim.
-                claimed = _run(
+                claimed = run(
                     connection, f"SELECT pg_try_advisory_lock({CLAIM_KEY})", id=str(trial_id)
                 ).scalar_one()
             except DBAPIError as error:
@@ -598,7 +600,7 @@ class TrialStore:
     def interrupted_trials(self, queued_for: timedelta = QUEUE_GRACE) -> tuple[UUID, ...]:
         """Unfinished trials that may have no runner. reconcile_trial checks each claim."""
         with self._transaction() as connection:
-            found = _run(
+            found = run(
                 connection,
                 f"SELECT id FROM trials WHERE status IN {ACTIVE}"
                 " AND NOT (status = 'queued' AND created_at > now() - CAST(:grace AS interval))"
@@ -613,11 +615,11 @@ class TrialStore:
         if trial_id in self._claimed:
             return None
         with self._transaction() as connection:
-            if not _run(
+            if not run(
                 connection, f"SELECT pg_try_advisory_xact_lock({CLAIM_KEY})", id=str(trial_id)
             ).scalar_one():
                 return None
-            unresolved = _run(
+            unresolved = run(
                 connection,
                 "SELECT model_calls.* FROM model_calls JOIN trials ON trials.id = trial_id"
                 f" WHERE trial_id = :id AND trials.status IN {ACTIVE}"
@@ -631,7 +633,7 @@ class TrialStore:
                 else:
                     # It may never have been sent, or it may have been answered and billed.
                     _doubt(connection, attempt, INTERRUPTED)
-            return _run(
+            return run(
                 connection,
                 "UPDATE trials SET status = ending.status,"
                 " error_category = CASE ending.status WHEN 'failed' THEN :reason END,"
@@ -647,18 +649,23 @@ class TrialStore:
                 reason=INTERRUPTED,
             ).scalar_one_or_none()
 
-    @contextmanager
-    def _transaction(self) -> Iterator[Connection]:
-        try:
-            with self.engine.begin() as connection:
-                yield connection
-        except DBAPIError as error:
-            raise _translate(error) from error
-        except PoolTimeout as error:
-            raise StorageUnavailable("Every database connection is in use") from error
+    def _transaction(self) -> AbstractContextManager[Connection]:
+        return transaction(self.engine)
 
 
-def _run(connection: Connection, sql: str, **values: Any) -> Any:
+@contextmanager
+def transaction(engine: Engine) -> Iterator[Connection]:
+    """Save everything or nothing, and report problems as application errors."""
+    try:
+        with engine.begin() as connection:
+            yield connection
+    except DBAPIError as error:
+        raise _translate(error) from error
+    except PoolTimeout as error:
+        raise StorageUnavailable("Every database connection is in use") from error
+
+
+def run(connection: Connection, sql: str, **values: Any) -> Any:
     return connection.execute(text(sql), values)
 
 
@@ -674,11 +681,13 @@ def _translate(error: DBAPIError) -> Exception:
     lost = isinstance(error, (OperationalError, InterfaceError)) and state is None
     if lost or (state or "").startswith(REPEATABLE_STATES) or error.connection_invalidated:
         return StorageUnavailable("The database could not be reached")
+    if state in UNMIGRATED_STATES:
+        return StorageUnavailable("The database is not migrated")
     return error
 
 
 def _active_trial(connection: Connection, reviewer_id: UUID) -> UUID | None:
-    return _run(
+    return run(
         connection,
         f"SELECT id FROM trials WHERE reviewer_id = :reviewer AND status IN {ACTIVE}",
         reviewer=reviewer_id,
@@ -686,14 +695,14 @@ def _active_trial(connection: Connection, reviewer_id: UUID) -> UUID | None:
 
 
 def _paid_trial_active(connection: Connection) -> bool:
-    return _run(
+    return run(
         connection,
         f"SELECT EXISTS (SELECT FROM trials WHERE NOT synthetic AND status IN {ACTIVE})",
     ).scalar_one()
 
 
 def _attempt_count(connection: Connection, trial_id: UUID, role_id: str) -> int:
-    return _run(
+    return run(
         connection,
         "SELECT count(*) FROM model_calls WHERE trial_id = :trial AND role_id = :role",
         trial=trial_id,
@@ -702,7 +711,7 @@ def _attempt_count(connection: Connection, trial_id: UUID, role_id: str) -> int:
 
 
 def _lock_attempt(connection: Connection, attempt_id: UUID) -> Row[Any]:
-    attempt = _run(
+    attempt = run(
         connection, "SELECT * FROM model_calls WHERE id = :id FOR UPDATE", id=attempt_id
     ).first()
     if attempt is None:
@@ -802,7 +811,7 @@ def _finish_attempt(
     )
     if attempt.status != "received":
         columns += ", finished_at = now()"
-    _run(connection, f"UPDATE model_calls SET {columns} WHERE id = :id", id=attempt.id, **outcome)
+    run(connection, f"UPDATE model_calls SET {columns} WHERE id = :id", id=attempt.id, **outcome)
 
 
 def _finish_role(
@@ -813,7 +822,7 @@ def _finish_role(
     accepted: UUID | None = None,
     error: str | None = None,
 ) -> None:
-    _run(
+    run(
         connection,
         "UPDATE role_executions SET status = :status, output = CAST(:output AS jsonb),"
         " accepted_attempt_id = :accepted, error_category = :error, finished_at = now()"

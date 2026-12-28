@@ -168,14 +168,16 @@ def test_migrations_build_a_new_database_and_can_be_repeated(empty_database: Eng
     upgrade(empty_database)
     upgrade(empty_database)
     with empty_database.connect() as connection:
-        assert MigrationContext.configure(connection).get_current_revision() == "0002"
+        assert MigrationContext.configure(connection).get_current_revision() == "0003"
         tables = set(connection.execute(text(TABLE_NAMES)).scalars())
     assert tables == {
+        "access_codes",
         "alembic_version",
         "human_judgments",
         "model_calls",
         "reviewers",
         "role_executions",
+        "sessions",
         "snapshots",
         "trials",
     }

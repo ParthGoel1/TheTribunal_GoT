@@ -30,6 +30,19 @@ class CaseBriefing(BaseModel):
     profiles: list[Profile]
 
 
+def case_briefing(case: Case) -> CaseBriefing:
+    return CaseBriefing(
+        case_id=case.case_id,
+        snapshot_hash=snapshot_case(case).content_hash,
+        question=case.question,
+        charge_sheet=case.charge_sheet,
+        profiles=[
+            Profile(role_id=role.id, kind=role.kind, side=role.side, asset=case.profiles[role.id])
+            for role in ROLES
+        ],
+    )
+
+
 def approved_case(asset_dir: Path | None, manifest_path: Path) -> Case:
     """Load and verify the case, or say why it can't be used."""
     try:
@@ -51,18 +64,6 @@ def case_router(get_approved_case: Callable[[], Case], gate: Callable[..., Revie
 
     @router.get("/api/case", dependencies=[Depends(gate)])
     def get_case() -> CaseBriefing:
-        case = get_approved_case()
-        return CaseBriefing(
-            case_id=case.case_id,
-            snapshot_hash=snapshot_case(case).content_hash,
-            question=case.question,
-            charge_sheet=case.charge_sheet,
-            profiles=[
-                Profile(
-                    role_id=role.id, kind=role.kind, side=role.side, asset=case.profiles[role.id]
-                )
-                for role in ROLES
-            ],
-        )
+        return case_briefing(get_approved_case())
 
     return router

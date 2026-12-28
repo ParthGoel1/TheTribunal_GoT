@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Self
 
 from app import prompts
-from app.case_assets import Case
+from app.case_assets import Asset, Case, find_question
 from app.pipeline import OUTPUT_SCHEMAS, Settings
 from app.roles import ROLES
 
@@ -50,6 +50,25 @@ def snapshot_trial(case: Case, settings: Settings) -> Snapshot:
             "output_schemas": OUTPUT_SCHEMAS,
             "settings": settings.model_dump(mode="json"),
         }
+    )
+
+
+def restore_case(snapshot: Snapshot) -> Case:
+    """The case exactly as a snapshot of it, or of a trial, recorded it."""
+    payload = json.loads(snapshot.content)
+    payload = payload.get("case", payload)
+    charge_sheet = Asset.model_validate(payload["charge_sheet"])
+    return Case(
+        case_id=payload["case_id"],
+        source_sha256=payload["source_sha256"],
+        guide=Asset.model_validate(payload["guide"]),
+        charge_sheet=charge_sheet,
+        profiles={
+            profile["role_id"]: Asset.model_validate(profile["asset"])
+            for profile in payload["profiles"]
+        },
+        sources=Asset.model_validate(payload["sources"]),
+        question=find_question(charge_sheet),
     )
 
 

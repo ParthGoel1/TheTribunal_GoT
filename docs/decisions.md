@@ -23,6 +23,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-47 | Decided by the owner | 28 December 2026 | Audit acceptance and Turn 7.5 request |
 | DEC-48 to DEC-52 | Approved | 28 December 2026 | Turn 7.5, by number, unless the checkpoint found a material discrepancy. It found none |
 | DEC-53 to DEC-61 | Approved as revised, for offline behavior | 28 December 2026 | Acceptance of Turn 8A and Turn 8A.1, by number. The revised text of DEC-54 to DEC-56 and DEC-58 to DEC-61 is [below](#revisions-in-turn-8a1). Behavior with a real provider is unverified |
+| DEC-62 | **Proposed** | 28 December 2026 | Turn 8B, preparation. Waits for the owner |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -91,6 +92,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-59 | End a trial after 540 seconds: send no call that could still be running then. Keep the 90-second call timeout as provisional. | No deadline; cancelling running calls | Covers the slowest allowed trial. Cancelling would leave paid calls with unknown outcomes. | FR-08, NFR-01, AC-18 |
 | DEC-60 | Real models need a switch, a key, a database, a separate file of approved models and a budget. An incomplete live setup stops the app from starting. | Enable them when a key exists; fall back to simulated trials | A forgotten key can't cause spending, and a half-ready server can't be mistaken for a live one. | NFR-02, NFR-03 |
 | DEC-61 | Show reviewers the estimate, the maximum and why a trial is refused, but no budget amounts. Set limits only from the owner's terminal, with 5 paid trials per reviewer in 24 hours unless chosen otherwise. | Show the remaining budget; an admin page | Reviewers can judge the cost, and there is no page to attack. | FR-02, NFR-02, NFR-03 |
+| DEC-62 | **Proposed.** Use the seven models, providers and settings in [live-run-plan.md](live-run-plan.md). Replace `gpt-5-mini` with `gpt-oss-120b` in Version 1 and for Judge A, and `gpt-4.1-mini` with `gpt-6-luna`. | Send `max_completion_tokens` and drop `minItems` for Azure; keep `gpt-4.1-mini` until 14 January 2027 | `gpt-5-mini` is left only at Azure, which lists neither `max_tokens` nor support for `minItems`. `gpt-4.1-mini` is about to be retired. Our safeguards stay as they are. | FR-02, FR-03, NFR-03, AC-02, AC-03 |
 
 ## Revisions in Turn 8A.1
 

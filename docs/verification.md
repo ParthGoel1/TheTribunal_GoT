@@ -936,3 +936,22 @@ Render deployed the merge by itself: the model list changed from `synthetic-1` t
 - **Task (summary of the owner's request):** check seven proposed models against OpenRouter's public metadata and documentation, propose replacements where needed, calculate reservations and expected costs offline with the real case sizes, and prepare key setup, an isolated development database and a minimal live test plan. Then report and stop.
 - **Scope:** FR-02, FR-03, FR-10, NFR-02, NFR-03, AC-03, AC-27. Research and offline calculation only.
 - **Excluded:** paid inference, any API key, sending course material anywhere, switching live inference on, `live_models.json`, purchases, infrastructure, evaluation tooling and another audit.
+
+### Result
+
+- **Changed:** documentation only: `docs/live-run-plan.md` (new), `docs/decisions.md` (DEC-62, proposed), `docs/inference.md` (a link), `CLAUDE.md` and this file. No application code changed, so the test suites were not run again.
+- **Sources:** OpenRouter's public model, endpoint, provider and zero-retention lists and its documentation, read without a key; the deprecation and structured output pages of OpenAI, Google and Microsoft; DeepInfra's documentation; the model card of Qwen3. Findings are in the [plan](live-run-plan.md).
+
+| Check | Observed |
+|---|---|
+| Registry entries for the proposal, built in a temporary file outside the repository | All seven usable. No configuration issue for either version |
+| `gpt-5-mini` with the parameters Azure lists | `incompatible` |
+| Costs with the real case, read locally | Version 1: $0.00307819 estimated, $0.02563232 reserved. Version 2: $0.01390257 and $0.11586368. The seven roles add up exactly to each trial |
+| Migrations on an empty, disposable PostgreSQL 17 | `0007 (head)` |
+| `manage_budget show`, `set 0.20`, `show` there | No budget at first, then $0.20 with $0 committed. The container was removed |
+| Starting with live inference on, a placeholder key and no model list | Refused: "There is no usable list of real models" |
+
+- **Privacy:** requests went only to public pages and named only models. No case text was sent.
+- **Not checked:** everything that needs a real call. The keychain commands were not run, because the key is the owner's. Whether the entries are true still needs the owner's own check.
+- **Not done:** no key, paid call, `live_models.json`, purchase, infrastructure or push.
+- **Review status:** waiting for the owner's decision on DEC-62 and spending.

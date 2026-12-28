@@ -208,6 +208,8 @@ No call is sent that could still be running at the deadline. This is checked bef
 
 ## Proposed evaluation for Turn 8B
 
+The concrete proposal is now in [live-run-plan.md](live-run-plan.md), which replaces the steps below.
+
 **Not approved.** Every step needs the owner's go-ahead for models and spending first.
 
 1. **Choose candidates without cost.** Read the public model list and record prices, limits, providers and parameters for about ten models from different developers, with the date. Check which model each one really is (see [approved models](#approved-models)). Exclude any whose reservation doesn't fit. The owner approves a shortlist.

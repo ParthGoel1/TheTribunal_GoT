@@ -137,6 +137,11 @@ test("an unknown cost is neither zero nor an estimate", async () => {
   expect(details).toHaveTextContent("TokensUnknown");
 });
 
+test("a call that was never sent cost nothing, and nobody had to report that", async () => {
+  const details = await openCall({ cost: { ...call.cost, usd: "0.00000000", status: "not_sent" } });
+  expect(details).toHaveTextContent("Actual costNothing, because it was never sent");
+});
+
 test("a corrected cost says so", async () => {
   const details = await openCall({ cost: { ...call.cost, usd: "0.005", status: "corrected" } });
   expect(details).toHaveTextContent("Actual cost$0.005, corrected later");

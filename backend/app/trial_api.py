@@ -79,7 +79,7 @@ class CostView(BaseModel):
 class CallCostView(BaseModel):
     # None if the provider didn't say. It is never assumed to be zero.
     usd: Decimal | None
-    status: Literal["reported", "corrected", "unknown"]
+    status: Literal["reported", "corrected", "not_sent", "unknown"]
     estimated_usd: Decimal | None
     maximum_usd: Decimal | None
 

@@ -54,8 +54,18 @@ function failureReason(trial: Trial): string {
   return "A judgment is missing, so this is not a complete set of verdicts.";
 }
 
+/** Whether a call was recorded but never sent, because the trial's time was up. */
+const wasNotSent = (attempt: Attempt) => attempt.error?.category === "not_sent";
+
+/** Whether a role has attempts on record, although nobody was ever asked. */
+const wasNeverAsked = ({ status, attempts }: RoleResult) =>
+  status === "pending" || (attempts.length > 0 && attempts.every(wasNotSent));
+
 export function roleState(role: RoleResult, trial: Trial): State {
-  const attempts = role.attempts.length;
+  const attempts = role.attempts.filter((attempt) => !wasNotSent(attempt)).length;
+  if (role.status === "failed" && wasNeverAsked(role)) {
+    return { kind: "skipped", text: "Not asked" };
+  }
   switch (role.status) {
     case "pending":
       return isRunning(trial)
@@ -82,7 +92,7 @@ export function missingResult(role: RoleResult, trial: Trial): string {
   const result = role.kind === "judge" ? "judgment" : "argument";
   if (role.status === "uncertain") return `No ${result} was received.`;
   if (!isRunning(trial)) {
-    return role.status === "pending"
+    return wasNeverAsked(role)
       ? `No ${result}. The trial stopped before this participant was asked.`
       : `No ${result}. This participant didn’t give a usable reply.`;
   }
@@ -105,6 +115,9 @@ export function sourceDoubt({ identity }: RoleResult): string | null {
 export function attemptProblem(attempt: Attempt): string | null {
   if (!attempt.error) return null;
   const { category, issues } = attempt.error;
+  if (wasNotSent(attempt)) {
+    return `Attempt ${attempt.number} wasn’t sent, because too little time was left. It cost nothing.`;
+  }
   if (attempt.status === "uncertain") {
     return (
       `Attempt ${attempt.number} has an unknown outcome. ${unknownReason(category)} ` +

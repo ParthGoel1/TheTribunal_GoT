@@ -45,6 +45,7 @@ function actualCost({ usd, status, maximum_usd }: CallCost): string {
     if (maximum_usd === null) return "Unknown";
     return `Unknown. It counts as ${formatAtMost(maximum_usd)} until it is known.`;
   }
+  if (status === "not_sent") return "Nothing, because it was never sent";
   const origin = status === "corrected" ? "corrected later" : "as the provider reported it";
   return `${formatUsd(usd)}, ${origin}`;
 }

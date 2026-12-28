@@ -79,8 +79,9 @@ class Settings(Frozen):
     rate_limit_delay_seconds: Annotated[float, Field(ge=0)] = 15
     # A longer requested wait ends the role instead.
     max_retry_after_seconds: Annotated[float, Field(ge=0)] = 60
-    # The whole trial. Two stages of two calls and one wait take at most 490 seconds; the rest is
-    # for saving. No call is sent that could still be running at the deadline.
+    # Until when calls may run, counted from the start of the trial. No call is sent that could
+    # still be running then. Two stages of two calls and one wait take at most 490 seconds; the
+    # rest is for saving. The last results may still be saved after it (see docs/inference.md).
     deadline_seconds: Annotated[float, Field(gt=0)] = 540
 
     @property
@@ -262,6 +263,11 @@ async def _play_role[T: AdvocateResult | JudgeResult](
             if not clock.allows_call():
                 raise TrialStopped("deadline_passed")
             attempt = await journal.begin(request)
+            # Recording it can take most of a minute. Nothing may be awaited between this check and
+            # the call, so an attempt is either recorded as unsent or counts as possibly billed.
+            if not clock.allows_call():
+                await journal.not_sent(attempt)
+                raise TrialStopped("deadline_passed")
             reply = await _call(request, client)
             if isinstance(reply, ModelError):
                 await journal.failed(attempt, reply.category, (), reply.details)

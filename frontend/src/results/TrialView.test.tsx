@@ -86,6 +86,40 @@ test.each(["simulated", "verified", null, undefined] as const)(
   },
 );
 
+// R8A-04: an attempt that was recorded too late to be sent.
+test("says that a call was never sent, and doesn’t count it as an answer that failed", () => {
+  const unsent = (number: number): Attempt => ({
+    number,
+    status: "failed",
+    error: { category: "not_sent", issues: [] },
+  });
+  const refused: Attempt = {
+    number: 1,
+    status: "failed",
+    error: { category: "rate_limited", issues: [] },
+  };
+  const [jon, tyrion, ...rest] = trialFixture.roles;
+  const none = { status: "failed", output: null } as const;
+  const trial = {
+    ...trialFixture,
+    status: "failed",
+    error_category: "deadline_passed",
+    roles: [
+      { ...jon, ...none, attempts: [unsent(1)] },
+      { ...tyrion, ...none, attempts: [refused, unsent(2)] },
+      ...rest,
+    ],
+  } as Trial;
+  render(<TrialView trial={trial} />);
+  expect(attemptProblem(unsent(1))).toBe(
+    "Attempt 1 wasn’t sent, because too little time was left. It cost nothing.",
+  );
+  expect(roleProgress("Jon Snow")).toHaveTextContent("Not asked");
+  expect(card("Jon Snow")).toHaveTextContent("The trial stopped before this participant was asked");
+  expect(roleProgress("Tyrion Lannister")).toHaveTextContent(/Failed$/);
+  expect(card("Tyrion Lannister")).toHaveTextContent("didn’t give a usable reply");
+});
+
 test("shows a completed trial without failure wording", () => {
   render(<TrialView trial={trialFixture} />);
   expect(screen.getByRole("status")).toHaveTextContent("Trial complete");

@@ -87,6 +87,9 @@ class StoreJournal:
             raise TrialStopped("budget_refused") from refusal
         return Attempt(attempt_id, request.role_id, number)
 
+    async def not_sent(self, attempt: Attempt) -> None:
+        await self._save(self.store.record_not_sent, attempt.id)
+
     async def received(self, attempt: Attempt, reply: Reply) -> None:
         try:
             await self._save(self.store.record_reply, attempt.id, reply)

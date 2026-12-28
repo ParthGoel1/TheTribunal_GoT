@@ -44,7 +44,7 @@ export type Attempt = {
 
 export type CallCost = {
   usd: string | null;
-  status: "reported" | "corrected" | "unknown";
+  status: "reported" | "corrected" | "not_sent" | "unknown";
   estimated_usd: string | null;
   maximum_usd: string | null;
 };

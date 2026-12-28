@@ -204,7 +204,7 @@ class AttemptRecord:
     # Learned later. actual_cost_usd above stays as first recorded; latest_cost_usd is the cost to
     # count, once, for this call.
     latest_cost_usd: Decimal | None
-    cost_status: Literal["reported", "corrected", "unknown"]
+    cost_status: Literal["reported", "corrected", "not_sent", "unknown"]
     addenda: tuple[Addendum, ...]
 
     @property
@@ -725,6 +725,21 @@ class TrialStore:
                 _reject(connection, attempt, error_category, issues, reply)
         if late:
             raise TrialEnded(KEPT_APART)
+
+    def record_not_sent(self, attempt_id: UUID) -> None:
+        """Mark an attempt whose call was certainly never sent, which releases its reservation.
+
+        Only the code that would have sent it can know this. An attempt that was settled in the
+        meantime stays as it is, and counts as possibly billed."""
+        with self._transaction() as connection:
+            attempt = _lock_attempt(connection, attempt_id)
+            if attempt.status == "uncertain":
+                if _is_active(connection, attempt.trial_id):
+                    raise RecordConflict("This attempt already has an outcome")
+                raise TrialEnded("The trial was settled first, so this call counts as sent")
+            if not _already_recorded(attempt, "failed", "not_sent", None):
+                nothing = CallDetails(actual_cost_usd=Decimal(0))
+                _reject(connection, attempt, "not_sent", (), nothing)
 
     def record_uncertain(
         self,

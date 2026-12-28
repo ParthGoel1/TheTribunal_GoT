@@ -50,6 +50,8 @@ FailureCategory = Literal[
     "authentication_failed",
     "insufficient_credits",
     "request_rejected",
+    # Never sent: when its record was saved, it no longer fitted before the deadline.
+    "not_sent",
     # Anything else, for example an answer in an unknown form.
     "model_error",
 ]
@@ -228,6 +230,10 @@ class Journal(Protocol):
         Raises TrialStopped if the call isn't allowed."""
         ...
 
+    async def not_sent(self, attempt: Attempt) -> None:
+        """Record that this call was certainly never sent, so that it cost nothing."""
+        ...
+
     async def received(self, attempt: Attempt, reply: Reply) -> None: ...
 
     async def succeeded(
@@ -287,6 +293,9 @@ class MemoryJournal:
         attempts = (*role.attempts, AttemptResult(number=number, status="pending"))
         self._update(role_id, status="running", attempts=attempts)
         return Attempt(uuid4(), role_id, number)
+
+    async def not_sent(self, attempt: Attempt) -> None:
+        await self.failed(attempt, "not_sent")
 
     async def received(self, attempt: Attempt, reply: Reply) -> None:
         self._end(attempt, "received")

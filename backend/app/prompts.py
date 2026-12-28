@@ -5,11 +5,12 @@ the charge sheet and, for judges, the advocates' output go in the user message.
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from app.case_assets import Asset, Case, Section
 from app.contracts import AdvocateResult
+from app.issues import Issue
 from app.roles import ROLES, Role
 
 SHARED_RULES = """\
@@ -70,6 +71,13 @@ JUDGE_SHAPE = json.dumps(
 CHARGE_SHEET_TEMPLATE = "<charge_sheet>\n{}\n</charge_sheet>"
 ARGUMENTS_TEMPLATE = "<advocate_arguments>\n{}\n</advocate_arguments>"
 
+MAX_ATTEMPTS = 2  # One retry. PostgreSQL enforces the same limit.
+MAX_FEEDBACK_ISSUES = 10
+RETRY_TEMPLATE = """\
+Your previous reply was rejected because it did not have the required shape. Reply again from the \
+beginning, following every rule above. Problems found by the format check:
+{}"""
+
 ADVOCATES = tuple(role for role in ROLES if role.kind == "advocate")
 JUDGES = tuple(role for role in ROLES if role.kind == "judge")
 
@@ -94,6 +102,22 @@ def judge_prompt(case: Case, role_id: str, arguments: Mapping[str, AdvocateResul
         raise ValueError("A judge needs the arguments of exactly the four advocates")
     user = f"{_charge_sheet(case)}\n\n{_delimited_arguments(arguments)}"
     return Prompt(system=system_prompt(case, role_id), user=user)
+
+
+def retry_prompt(original: Prompt, issues: Sequence[Issue]) -> Prompt:
+    """Add format feedback to the complete original prompt.
+
+    Issues are written by our own checks and never repeat the reply (see contracts.py), so they
+    can join the trusted instructions. The rejected reply itself is not included.
+    """
+    lines = [
+        f"- {issue.path or 'whole reply'}: {issue.message}"
+        for issue in issues[:MAX_FEEDBACK_ISSUES]
+    ]
+    if len(issues) > MAX_FEEDBACK_ISSUES:
+        lines.append(f"- and {len(issues) - MAX_FEEDBACK_ISSUES} more problems")
+    feedback = RETRY_TEMPLATE.format("\n".join(lines))
+    return Prompt(system=f"{original.system}\n\n{feedback}", user=original.user)
 
 
 def system_prompt(case: Case, role_id: str) -> str:

@@ -12,6 +12,8 @@ from app.pipeline import (
     ConfigurationInvalid,
     ModelError,
     ModelRequest,
+    OutcomeUnknown,
+    Reply,
     Settings,
     TrialResult,
     run_trial,
@@ -22,6 +24,7 @@ from app.roles import ROLES
 ALL = [role.id for role in ROLES]
 ADVOCATES, JUDGES = ALL[:4], ALL[4:]
 MODELS = [f"synthetic/model-{number}" for number in range(1, 8)]
+QUICK = Settings(retry_delay_seconds=0)
 SAME = dict.fromkeys(ALL, MODELS[0])
 DISTINCT = dict(zip(ALL, MODELS, strict=True))
 
@@ -52,23 +55,25 @@ def valid_reply(role_id: str) -> str:
 class RecordingClient:
     """A fake model that records requests. `replies` overrides what one role does."""
 
-    def __init__(self, **replies: Callable[[], Awaitable[str]]) -> None:
+    def __init__(self, **replies: Callable[[], Awaitable[str]] | list[Any]) -> None:
+        # A list gives a different answer to each attempt; None means a valid reply.
         self.replies = replies
         self.requests: list[ModelRequest] = []
         self.events: list[tuple[str, str]] = []
         self.running = 0
         self.peak = 0
 
-    async def complete(self, request: ModelRequest) -> str:
+    async def complete(self, request: ModelRequest) -> Reply:
         self.requests.append(request)
         self.events.append(("start", request.role_id))
         self.running += 1
         self.peak = max(self.peak, self.running)
         try:
             await asyncio.sleep(0.001)
-            if reply := self.replies.get(request.role_id):
-                return await reply()
-            return valid_reply(request.role_id)
+            reply = self.replies.get(request.role_id)
+            if isinstance(reply, list):
+                reply = reply[self.called().count(request.role_id) - 1]
+            return Reply(text=await reply() if reply else valid_reply(request.role_id))
         finally:
             self.running -= 1
             self.events.append(("end", request.role_id))
@@ -78,7 +83,12 @@ class RecordingClient:
 
 
 def run(case: Case, client: RecordingClient, **options: Any) -> TrialResult:
-    defaults = {"mode": "seven_models", "assignments": DISTINCT, "approved": MODELS}
+    defaults = {
+        "mode": "seven_models",
+        "assignments": DISTINCT,
+        "approved": MODELS,
+        "settings": QUICK,
+    }
     return asyncio.run(run_trial(case, client=client, **(defaults | options)))
 
 
@@ -88,6 +98,14 @@ def statuses(result: TrialResult) -> dict[str, str]:
 
 async def provider_failure() -> str:
     raise ModelError("secret-provider-detail")
+
+
+async def refusal() -> str:
+    raise ModelError("secret-provider-detail", retryable=False)
+
+
+async def lost_connection() -> str:
+    raise OutcomeUnknown("secret-connection-detail")
 
 
 async def crash() -> str:
@@ -120,7 +138,7 @@ def test_completed_trial_has_seven_results_and_three_separate_verdicts(case: Cas
         "NOT JUSTIFIED",
         "JUSTIFIED",
     ]
-    assert set(result.model_dump()) == {"mode", "status", "roles"}
+    assert set(result.model_dump()) == {"mode", "status", "error_category", "roles"}
 
 
 def test_identity_and_model_come_from_the_server(case: Case) -> None:
@@ -162,7 +180,7 @@ def test_judges_start_only_after_every_advocate_has_finished(case: Case) -> None
 def test_roles_in_a_stage_run_at_the_same_time_within_the_limit(case: Case) -> None:
     unlimited, limited = RecordingClient(), RecordingClient()
     run(case, unlimited)
-    run(case, limited, settings=Settings(concurrency=2))
+    run(case, limited, settings=Settings(concurrency=2, retry_delay_seconds=0))
     assert unlimited.peak == 4
     assert limited.peak == 2
 
@@ -181,21 +199,15 @@ def test_only_the_model_differs_between_versions(case: Case) -> None:
 
 
 @pytest.mark.parametrize(
-    ("reply", "category"),
-    [
-        (provider_failure, "model_error"),
-        (crash, "internal_error"),
-        (malformed, "invalid_output"),
-        (hang, "timeout"),
-    ],
+    ("reply", "category"), [(provider_failure, "model_error"), (malformed, "invalid_output")]
 )
-def test_failed_advocate_stops_the_judges_but_not_other_advocates(
+def test_role_that_fails_twice_stops_the_judges_but_not_other_advocates(
     case: Case, reply: Callable[[], Awaitable[str]], category: str
 ) -> None:
     client = RecordingClient(jon_snow=reply)
-    result = run(case, client, settings=Settings(timeout_seconds=0.05))
-    assert result.status == "failed"
-    assert sorted(client.called()) == sorted(ADVOCATES)
+    result = run(case, client)
+    assert (result.status, result.error_category) == ("failed", "role_failed")
+    assert sorted(client.called()) == sorted(["jon_snow", *ADVOCATES])
     assert statuses(result) == {
         "jon_snow": "failed",
         **dict.fromkeys(ADVOCATES[1:], "succeeded"),
@@ -204,15 +216,91 @@ def test_failed_advocate_stops_the_judges_but_not_other_advocates(
     failed = result.roles[0]
     assert failed.output is None
     assert failed.error.category == category
+    assert [attempt.status for attempt in failed.attempts] == ["failed", "failed"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "category"),
+    [(hang, "timeout"), (lost_connection, "outcome_unknown"), (crash, "internal_error")],
+)
+def test_call_with_an_unknown_outcome_is_never_repeated(
+    case: Case, reply: Callable[[], Awaitable[str]], category: str
+) -> None:
+    client = RecordingClient(jon_snow=reply)
+    result = run(case, client, settings=Settings(timeout_seconds=0.05, retry_delay_seconds=0))
+    assert sorted(client.called()) == sorted(ADVOCATES)
+    assert result.status == "failed"
+    assert statuses(result) == {
+        "jon_snow": "uncertain",
+        **dict.fromkeys(ADVOCATES[1:], "succeeded"),
+        **dict.fromkeys(JUDGES, "pending"),
+    }
+    assert result.roles[0].error.category == category
+
+
+def test_definite_refusal_is_not_retried(case: Case) -> None:
+    client = RecordingClient(jon_snow=refusal)
+    result = run(case, client)
+    assert client.called().count("jon_snow") == 1
+    assert statuses(result)["jon_snow"] == "failed"
 
 
 def test_failed_judge_leaves_a_partial_failed_trial(case: Case) -> None:
     client = RecordingClient(judge_b=malformed)
     result = run(case, client)
     assert result.status == "failed"
-    assert sorted(client.called()) == sorted(ALL)
+    assert sorted(client.called()) == sorted([*ALL, "judge_b"])
     assert statuses(result) == dict.fromkeys(ALL, "succeeded") | {"judge_b": "failed"}
     assert result.roles[5].output is None
+
+
+# One retry
+
+
+@pytest.mark.parametrize("role", ["jon_snow", "judge_b"])
+def test_only_the_failed_role_is_asked_again(case: Case, role: str) -> None:
+    client = RecordingClient(**{role: [malformed, None]})
+    result = run(case, client)
+    assert result.status == "completed"
+    assert sorted(client.called()) == sorted([*ALL, role])
+    retried = result.roles[ALL.index(role)]
+    assert [attempt.status for attempt in retried.attempts] == ["failed", "succeeded"]
+    assert retried.error is None
+
+
+def test_retry_keeps_the_model_and_whole_prompt_and_adds_safe_feedback(case: Case) -> None:
+    client = RecordingClient(jon_snow=[malformed, None])
+    run(case, client)
+    first, second = [r for r in client.requests if r.role_id == "jon_snow"]
+    assert (first.model, first.settings) == (second.model, second.settings)
+    assert first.output_schema == second.output_schema
+    assert second.prompt.user == first.prompt.user
+    assert second.prompt.system.startswith(first.prompt.system)
+    feedback = second.prompt.system.removeprefix(first.prompt.system)
+    assert "- arguments: This field is required" in feedback
+    assert "IGNORE" not in feedback
+
+
+def test_retry_after_a_provider_error_repeats_the_original_prompt(case: Case) -> None:
+    client = RecordingClient(judge_a=[provider_failure, None])
+    run(case, client)
+    first, second = [r for r in client.requests if r.role_id == "judge_a"]
+    assert first == second
+
+
+def test_judges_wait_for_a_retried_advocate(case: Case) -> None:
+    client = RecordingClient(grey_worm=[malformed, None])
+    run(case, client)
+    last_advocate = max(i for i, e in enumerate(client.events) if e[1] in ADVOCATES)
+    first_judge = min(client.events.index(("start", role)) for role in JUDGES)
+    assert last_advocate < first_judge
+
+
+def test_retried_judge_learns_nothing_about_other_judges(case: Case) -> None:
+    client = RecordingClient(judge_c=[malformed, None])
+    run(case, client)
+    retry = [r for r in client.requests if r.role_id == "judge_c"][1]
+    assert "Principle of" not in retry.prompt.system + retry.prompt.user
 
 
 def test_failure_details_help_a_retry_without_leaking_text(case: Case) -> None:

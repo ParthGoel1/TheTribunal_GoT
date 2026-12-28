@@ -38,13 +38,15 @@ def snapshot_trial(case: Case, settings: Settings) -> Snapshot:
     """Capture everything needed to rebuild a trial's requests, apart from its models."""
     return _snapshot(
         {
-            "format": 1,
+            "format": 2,
             "case": _case_payload(case),
             "system_prompts": {role.id: prompts.system_prompt(case, role.id) for role in ROLES},
             "user_templates": {
                 "charge_sheet": prompts.CHARGE_SHEET_TEMPLATE,
                 "advocate_arguments": prompts.ARGUMENTS_TEMPLATE,
             },
+            "retry_template": prompts.RETRY_TEMPLATE,
+            "max_attempts": prompts.MAX_ATTEMPTS,
             "output_schemas": OUTPUT_SCHEMAS,
             "settings": settings.model_dump(mode="json"),
         }

@@ -8,7 +8,16 @@ import pytest
 
 from app.case_assets import Asset, Case, CaseAssetsInvalid, load_case
 from app.contracts import AdvocateResult, parse_advocate_result, parse_judge_result
-from app.prompts import ADVOCATE_SHAPE, JUDGE_SHAPE, advocate_prompt, judge_prompt, render_asset
+from app.issues import Issue
+from app.prompts import (
+    ADVOCATE_SHAPE,
+    JUDGE_SHAPE,
+    Prompt,
+    advocate_prompt,
+    judge_prompt,
+    render_asset,
+    retry_prompt,
+)
 from app.roles import ROLES
 from tests.synthetic_case import synthetic_assets, write_case
 
@@ -161,3 +170,14 @@ def test_case_without_the_official_format_is_rejected(tmp_path: Path, heading: s
     manifest = write_case(tmp_path / "case", assets)
     with pytest.raises(CaseAssetsInvalid, match=heading):
         load_case(tmp_path / "case", manifest)
+
+
+def test_retry_feedback_is_short_and_keeps_the_original_prompt() -> None:
+    original = Prompt(system="SYSTEM", user="USER")
+    issues = [Issue(f"reasons[{n}].reason", "blank", "Must contain text") for n in range(30)]
+    retry = retry_prompt(original, issues)
+    assert retry.user == "USER"
+    assert retry.system.startswith("SYSTEM\n\n")
+    assert retry.system.count("Must contain text") == 10
+    assert "20 more" in retry.system
+    assert "whole reply: Must be" in retry_prompt(original, [Issue("", "x", "Must be")]).system

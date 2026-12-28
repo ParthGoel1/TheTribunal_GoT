@@ -32,8 +32,10 @@ from app.contracts import (
     parse_judge_result,
 )
 from app.issues import Issue
+from app.journal import RecoverySource, Reply, RoleStatus, TrialStatus
 from app.model_config import Allowlist, Mode, configuration_issues
-from app.pipeline import MAX_ATTEMPTS, ConfigurationInvalid, RecoverySource, Reply, Settings
+from app.pipeline import ConfigurationInvalid, Settings
+from app.prompts import MAX_ATTEMPTS
 from app.roles import ROLES
 from app.snapshots import Snapshot, snapshot_trial
 
@@ -52,15 +54,6 @@ PARSERS = {
 ADVOCATE_IDS = {role.id for role in ROLES if role.kind == "advocate"}
 CLAIM_KEY = "hashtextextended(:id, 0)"
 
-TrialStatus = Literal[
-    "queued",
-    "running_advocates",
-    "running_judges",
-    "completed",
-    "completed_recovered",
-    "failed",
-]
-RoleStatus = Literal["pending", "running", "succeeded", "recovered", "failed", "uncertain"]
 AttemptStatus = Literal["pending", "received", "succeeded", "failed", "uncertain"]
 
 

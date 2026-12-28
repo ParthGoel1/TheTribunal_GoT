@@ -7,7 +7,7 @@ import json
 from types import MappingProxyType
 
 from app.case_assets import GUIDE_SECTIONS, Asset, Case, Section
-from app.pipeline import ModelRequest
+from app.pipeline import ModelRequest, Reply
 from app.roles import ROLES
 
 
@@ -34,9 +34,10 @@ SAMPLE_CASE = Case(
 class SampleModel:
     """A fake model with fixed replies. It ignores the prompt and contacts nothing."""
 
-    async def complete(self, request: ModelRequest) -> str:
+    async def complete(self, request: ModelRequest) -> Reply:
         is_judge = request.role_id.startswith("judge_")
-        return json.dumps(_judgment(request.role_id) if is_judge else _argument())
+        content = _judgment(request.role_id) if is_judge else _argument()
+        return Reply(text=json.dumps(content))
 
 
 def _argument() -> dict[str, object]:

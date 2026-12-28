@@ -89,3 +89,12 @@ def test_trial_snapshot_changes_with_settings_and_prompt_wording(
     assert snapshot_trial(case, Settings(max_output_tokens=9)) != original
     monkeypatch.setattr("app.prompts.JUDGE_RULES", "Changed")
     assert snapshot_trial(case, Settings()) != original
+
+
+def test_trial_snapshot_covers_the_retry_rules(case: Case, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = snapshot_trial(case, Settings())
+    content = json.loads(original.content)
+    assert content["max_attempts"] == 2
+    assert "{}" in content["retry_template"]
+    monkeypatch.setattr("app.prompts.RETRY_TEMPLATE", "Changed {}")
+    assert snapshot_trial(case, Settings()) != original

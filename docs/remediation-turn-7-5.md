@@ -85,3 +85,21 @@ Only the owner can resolve this, in `docs/owner-review.md`. The agent has not cr
 - **A7-06:** prices, estimates, atomic reservations, a check before every attempt, a daily limit and an emergency stop. Tests: `test_budget.py`, `test_costs.py`, `test_live.py`. **Remaining:** the maximum rests on correct prices and on providers respecting the output limit. A charge above the maximum is recorded and stops the trial, but can't be undone.
 - **A7-07:** migration `0005`, and failures that carry usage and cost. **Remaining:** a call of unknown outcome keeps no reference, so it has to be found at OpenRouter by time and model.
 - **A7-21:** one provider, no fallback, and required parameters. Requested settings and the reported model and provider are saved. **Remaining:** if an answer doesn't name its provider, that stays unknown.
+
+## Turn 8A.1
+
+Findings of the review of Turn 8A. "Fixed offline" means tested with invented answers and real PostgreSQL. The owner hasn't accepted them yet. Evidence: [verification.md](verification.md), section "Turn 8A.1".
+
+| Finding | Status | Commit | Main tests |
+|---|---|---|---|
+| R8A-01 Error inside an answer repeated | **Fixed offline** | `92eac35` | `test_openrouter.py`, `test_retry_policy.py` |
+| R8A-02 Missing names counted as clean | **Fixed offline** | `b31b625` | `test_identity.py` |
+| R8A-03 Names instead of models counted | **Fixed offline**; entries need a manual check in Turn 8B | `0e4c663` | `test_model_config.py`, `test_live.py` |
+| R8A-04 Call after the deadline | **Fixed** | `824c947` | `test_dispatch_deadline.py` |
+| R8A-05 Budget relied on the default isolation | **Fixed** | `5ac1f8f` | `test_budget_isolation.py` |
+| R8A-06 Reservation called a maximum | **Fixed**; its assumptions are untested | `102c513` | `test_costs.py`, `test_budget.py` |
+| R8A-07 No test for older paid records | **Fixed**, with an error in the owner's command | `f69eb9d` | `test_budget_history.py` |
+| R8A-08 402 without `Retry-After` repeated | **Fixed offline** | `92eac35` | `test_openrouter.py` |
+| R8A-09 Cut-off reply accepted | **Confirmed and fixed offline** | `92eac35` | `test_retry_policy.py` |
+
+Where the Turn 8A section above says "maximum", read "reservation". Since Turn 8A.1, a reply that ends at its limit is refused even if it is complete JSON (A7-05).

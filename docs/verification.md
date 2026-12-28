@@ -826,3 +826,74 @@ No requirement becomes complete, because nothing has run against a real provider
 | R8A-09 | To check: a cut-off reply that still parses may be accepted | FR-07, AC-08 |
 
 - **Excluded:** keys, live calls, purchases, hosted databases, private material, merging, Turn 8B, `docs/owner-review.md`, and unrelated changes.
+
+### Failing first, then passing
+
+| Finding | Before the fix | After |
+|---|---|---|
+| R8A-01, 08, 09 | 145 failed, 99 passed in `test_openrouter.py` and `test_retry_policy.py`. After half an answer and an embedded 502, the role was asked twice. A cut-off reply that parsed was **accepted**, for advocates, judges and stored replies, so R8A-09 is confirmed. A 402 without `Retry-After` was repeated | 244 passed |
+| R8A-03 | Seven entries with one canonical slug passed as seven models (checked with the old rule). 18 failed in `test_model_config.py` and 26 in the setup form, partly because the shared cases have a new shape | 289 passed in related files, 228 in the frontend |
+| R8A-02 | 9 of 12 trials with missing names failed the new test: they were listed as comparable | 48 passed |
+| R8A-04 | 15 failed, 3 errors, 1 passed. Some failed only because the new method or a test helper was missing, so fault 12 below is the better evidence | 19 passed |
+| R8A-05 | 13 failed, 13 passed. Reproduced: **$0.275 reserved in a trial approved for $0.172**, and $0.688 against a limit of $0.430 for starts | 26 passed |
+| R8A-06 | 3 frontend tests failed on the old wording. The test for a growing prompt passed at once, because that protection existed | 236 passed in the frontend |
+| R8A-07 | 6 failed, 23 passed: `show` hid the older calls while no budget was set, and then crashed on them (`NoneType.__format__`). The database rules were already right | 29 passed |
+
+**Each protection was then broken on purpose** in a separate copy: 21 faults, each run against its tests. 20 were noticed. The other one, listing simulated trials with real ones, was not, because two checks prevent it; with both broken, the test failed. The faults:
+
+- Retries (6): embedded error treated as a refusal; refusal that shows work repeated; unknown outcome repeated; 402 repeated without `Retry-After`; cut-off reply accepted; cut-off reply repeated.
+- Identity (5): missing names count as verified; later conflict ignored; simulated trials mixed in; Version 2 counts identifiers; no check for shared names.
+- Deadline (3): **no second check**; a doubtful call becomes unsent; an answered call becomes unsent.
+- Budget (7): any isolation level; no lock; corrections without the lock; the server's default isolation; older unknown costs ignored; older unknown costs hidden; attempts not checked against their trial.
+
+### Found on the way
+
+- **Costs could be lost.** If a failure or doubt was reported after its trial had been settled, its text and cost weren't kept. They are now saved as later information.
+- **The owner's `show` command failed** on paid calls without a reservation (R8A-07).
+- **A cut-off result accepted earlier** could have been reused in a new trial. It is now skipped. The old record is unchanged.
+
+### Existing tests changed on purpose
+
+- One test expected that a cut-off reply is accepted if it parses. It now expects a refusal (R8A-09).
+- Retries after an embedded error, 502 or 529 and an unknown form are now expected to be unknown outcomes (R8A-01).
+- Simulated comparisons ask for simulated trials. Fake replies say how they ended. The expected migration is `0007`, and the synthetic list is `synthetic-3`.
+- Frontend tests expect "reserved" instead of "maximum" and "at most".
+
+### Final results (local)
+
+| Check | Result |
+|---|---|
+| Backend tests, working copy | 1,286 of 1,286 passed |
+| Backend tests, clean clone | 1,284 passed, 2 skipped: they need the private case files |
+| Lint and format, lock file | Passed in the clean clone |
+| Frontend tests, type check and build | 236 passed; build passed in the clean clone |
+| Container smoke test | Passed in the clean clone, with migrations up to `0007` |
+| Migrations | A new database, and paid records from `0002` to `0006`, whose rows stay identical |
+| Repeated concurrency tests | 30 tests, 20 times, five at a time: no failure |
+| Network guard | Active in every backend test |
+| Browser check by the agent | **Not done** for the new wording. Component tests cover it |
+| GitHub Actions | See the pull request. A commit can't contain its own CI result |
+
+### Result commits
+
+- `92eac35` R8A-01, 08, 09: retries, 402 and cut-off replies
+- `0e4c663` R8A-03: seven different underlying models
+- `b31b625` R8A-02: confirmed and unconfirmed identity
+- `824c947` R8A-04: second deadline check, migration `0006`
+- `5ac1f8f` R8A-05: isolation rule and lock, migration `0007`
+- `f69eb9d` R8A-07: older paid records and the owner's command
+- `102c513` R8A-06: reservations named as such
+- `e51596b` decisions and guides
+- The commit containing this entry: evidence
+
+### Limitations
+
+- Nothing has been seen with a real provider. That a 429 or 503 comes before any work is OpenRouter's documentation, not an observation.
+- A reservation is a calculation, not a guarantee. Calls already sent can't be recalled. Only a hard limit on the provider's key covers that.
+- Whether two registry entries are really different models needs a person (see [inference.md](inference.md#approved-models)).
+- An unusable name in an answer is stored like a missing one.
+- `comparable_trials` has no page yet. Comparisons are planned for Turn 11.
+- Existing databases need migrations `0006` and `0007`.
+
+- **Not done:** no key, live call, purchase, hosted database, private material, merge or Turn 8B work. `docs/owner-review.md` was not created.
+- **Review status:** waiting for the owner's review. Turn 8A and DEC-53 to DEC-61 are not accepted.

@@ -555,3 +555,93 @@ One mistake was in a check, not the app: the first smoke test for an interrupted
 | The free preview has no database | Nobody can sign in there; it keeps offering samples |
 
 No blockers were found.
+
+### Test-first evidence
+
+Backend tests ran against real PostgreSQL 17; the model was always a fake.
+
+| Behavior | RED observed | GREEN observed |
+|---|---|---|
+| Codes, sessions, sign-in limits, admin tool | 30 failed, 1 passed | 31 passed |
+| Session API, closed case, cross-site requests | 31 failed, 4 passed | 35 passed |
+| Trial API and background runner | 33 failed, 1 passed | Passed |
+| Sign-in, trial page, history (interface) | 33 failed, 2 passed | Passed |
+| Starting a trial, app shell | 28 failed, 153 passed | 181 passed |
+| A bare 502 after a start counts as an unknown outcome | 1 failed | 182 passed |
+| Trials in the same minute have different link names | 1 failed | 183 passed |
+| The reviewer's name and sign-out sit in the page header | 1 failed, 24 passed | 183 passed |
+
+- The last three were found by review and by the accessibility scan, after the first version was written.
+- **Existing tests changed on purpose:** the case now answers 401 without sign-in; the expected migration is `0003`; and "no endpoint can start a trial" was replaced, because one now can.
+- Written with the code, not before it: the smoke-test additions.
+- **Development server bug found late:** Vite's proxy changed the `Host` header, so the cross-site check refused every sign-in at `localhost:5173` (observed 403). After the fix, sign-in 200, case 200, sign-out 204, and another site still 403. This was checked by hand; no automated test covers it.
+
+### Requirement coverage
+
+| Requirement | Where and what |
+|---|---|
+| AC-26, NFR-02: codes and sessions | `test_access.py`, `test_session_api.py`: hashes only, expiry, revoking, replaced codes, same history from a new session |
+| FR-19, NFR-07: private data | Every endpoint outside the public list answers 401 to visitors; other people's trials look missing |
+| AC-17 (except budget): starts | Simultaneous starts give one trial; repeated requests give the same trial; another reviewer gets no ID |
+| AC-05, AC-12: progress and replay | `test_trial_api.py`, `TrialPage.test.tsx`: replay makes no model call |
+| NFR-01, AC-18: background work | `test_worker.py`, smoke test: finishes unwatched, no double run, shutdown and restart |
+| AC-23: reuse | Through the API and in the browser, with its source |
+| AC-10, AC-11 (parts) | Failed and unknown outcomes stay visible; no cost is shown for simulated trials |
+
+### Browser, end to end
+
+Built app, real case files, fake model and a throwaway database, at `localhost` only:
+
+- A wrong code was refused, with focus back on the field. After sign-in, scripts could not read the cookie.
+- **Version 1:** a double click on **Start** gave one trial. After a reload during the run it continued. A second start led to the trial in progress. It completed with seven **Simulated** tags and three separate verdicts.
+- **Version 2:** completed with seven different models.
+- A failed advocate with reuse allowed gave a recovered trial that names its source. An unknown outcome failed without a repeat, and the judges were not asked. A retry showed "attempt 2 of 2" and then completed.
+- After sign-out, the trial, history and case answered 401. A second reviewer saw an empty history and 404 for the first reviewer's trial.
+- After signing in again, the replayed page was identical, and the stored number of calls had not changed (7, 7, 8, 4 and 9).
+- Neither access code appeared in the server log.
+- The judge-failure scenario was run in automated tests only.
+
+### Final results
+
+| Check | Result |
+|---|---|
+| Backend tests | 675 passed, run as eight parallel groups plus four crash tests |
+| Frontend tests | 183 passed |
+| Lint, format, type check, build, `npm audit` | Passed; 0 vulnerabilities |
+| Container smoke test | Passed, including sign-in, an unwatched trial, a restart and an identical replay with seven calls |
+| Accessibility scan | axe-core with contrast on eight page states: no violations and no horizontal scrolling at 1280, 375 or 320 px |
+| Reduced motion | Verified in Chrome: spinners turn by default and none move when reduced motion is requested |
+| Restricted text and secrets in the new commits | No eight-word phrase shared with the private files, and neither access code |
+
+The first scan found one problem on every signed-in page (the reviewer's name lay outside the page regions). It was fixed before these results.
+
+**Screen reader:** landmarks, headings and names were checked in Chrome's accessibility tree, and the live region announced each stage. VoiceOver or another real screen reader was **not** run, so this check stays open.
+
+### Result commits
+
+- `79f2930` docs: record Turn 6 acceptance and start Turn 7
+- `0827c3d` test(execution): make the lasting storage failure certain
+- `283dc72` feat(access): add reviewer codes, sessions, sign-in limits and an admin tool
+- `9915147` feat(session): sign reviewers in and keep the case behind sign-in
+- `144a954` feat(trials): start, watch, list and replay stored trials over the API
+- `70576f0` feat(reviewer): sign in, start and watch trials, and replay them from history
+- `b0f9f05` test(container): cover sign-in, an unwatched trial, a restart and its replay
+- `bb81bec` fix(reviewer): keep the reviewer bar in the header and give trials distinct names
+- `e597762` fix(dev): keep the browser's host so sign-in works through the dev server
+- The commit containing this entry: documentation and evidence
+
+### Limitations
+
+- Every trial is simulated. The list has no real models, and a start is refused if one is configured before Turn 8.
+- Before paid trials: a budget check, a limit on how many trials a reviewer can start, and real costs (Turn 8).
+- Behind a hosting proxy, failed sign-ins of all visitors may count as one address. The setting is described in [api.md](api.md) and must be tested at the chosen host.
+- Sign-in limits are kept in memory and assume one server process.
+- A deployment or restart interrupts a trial that needs more than 20 seconds to finish. It is settled as failed and must be started again.
+- The free preview has no database, so nobody can sign in there.
+- Revoking a reviewer can't be undone with the tool. Expired sessions and old codes stay in the database as hashes.
+- The application still uses the database owner account (see [database.md](database.md)).
+- Safari, Firefox and real phones were not tested.
+- The flaky Turn 6 test was explained by reasoning and corrected; the failure itself was not reproduced.
+
+- **Not done:** no live inference, purchase, push, deployment or Turn 8 work.
+- **Review status:** awaiting the owner's review, including DEC-38 to DEC-46.

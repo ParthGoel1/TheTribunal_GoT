@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** app shell, case briefing, trial setup and the seven-role pipeline, using placeholder models and a fake model. Trials can be stored, retried and recovered, but not started from the interface yet.  
+**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. All models are still simulated: a fake model writes placeholder text. Real models, human verdicts, comparison and exports are not built yet.  
 **Live application:** https://tribunal-6rzy.onrender.com (early preview, without the case text or trials; the first visit after a quiet period can be slow).
 
 ## How the Tribunal works
@@ -62,7 +62,9 @@ The app deploys as one container serving both the built frontend and the API, wi
 
 ## Running the project
 
-Currently available: service status, the case briefing, and a trial setup form that checks a configuration. Its models are synthetic placeholders, and starting a trial is disabled. **Show sample results** runs the seven-role pipeline with a fake model on an invented case; its text and verdicts mean nothing about the real case. **Sample to show** also offers retries, a trial in progress, a reused argument and three kinds of failure. The server can run stored trials with a fake model, but no feature starts one yet. OpenRouter is not used yet.
+**Without signing in**, visitors can check a trial setup and use **Show sample results**, which runs the seven-role pipeline with a fake model on an invented case. **Sample to show** also offers retries, a trial in progress, a reused argument and three kinds of failure. This needs no database.
+
+**After signing in** with an access code, a reviewer can read the case and start simulated trials. A trial keeps running if the page is closed, and **Your trials** replays earlier ones without calling a model. This needs PostgreSQL, and the case files for the briefing and trials. OpenRouter is not used yet.
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 
@@ -82,7 +84,7 @@ cd frontend && npm ci && npm run dev
 
 ### Case assets
 
-The official case text is not in this repository. Without it the app runs, but the briefing reports that the case files aren't installed. With an authorized copy of the course pack, extract and verify it from `backend/`:
+The official case text is not in this repository. Without it the app runs, but signed-in reviewers see that the case files aren't installed and can't start trials. With an authorized copy of the course pack, extract and verify it from `backend/`:
 
 ```bash
 uv run python -m tools.extract_case PATH_TO_PACK.docx ../private-assets/trb-js-001
@@ -94,11 +96,11 @@ Then set `TRIBUNAL_ASSET_DIR` when starting the API:
 TRIBUNAL_ASSET_DIR=../private-assets/trb-js-001 uv run uvicorn app.main:app --reload --port 8000
 ```
 
-The files must match the hashes in `backend/app/case_manifest.json`. Do not make a server with these files publicly reachable until redistribution is permitted: `GET /api/case` has no sign-in yet.
+The files must match the hashes in `backend/app/case_manifest.json`. Only signed-in reviewers can read them. Even so, do not make a server with these files publicly reachable until redistribution and access arrangements are confirmed.
 
 ### Database
 
-The app runs without PostgreSQL; it then reports that trials can't be saved. To use a local database, start one:
+The app runs without PostgreSQL, but then nobody can sign in. To use a local database, start one:
 
 ```bash
 docker run --detach --name tribunal-db --publish 127.0.0.1:55432:5432 --env POSTGRES_USER=tribunal --env POSTGRES_PASSWORD=local-only --volume tribunal-db:/var/lib/postgresql/data postgres:17-alpine
@@ -111,6 +113,16 @@ cd backend && TRIBUNAL_DATABASE_URL=postgresql://tribunal:local-only@127.0.0.1:5
 ```
 
 Set the same `TRIBUNAL_DATABASE_URL` when starting the API. **Service status** then shows "Trial storage is ready". The password above is only for a database on your own computer. Back up a database that matters before migrating it. Structure, rules, failure handling and backups are described in [docs/database.md](docs/database.md).
+
+### Reviewers
+
+Create a reviewer and their access code. The code is shown once:
+
+```bash
+cd backend && TRIBUNAL_DATABASE_URL=postgresql://tribunal:local-only@127.0.0.1:55432/tribunal uv run python -m app.manage_reviewers add "Local reviewer"
+```
+
+Replacing, listing and revoking codes is described in [docs/api.md](docs/api.md). Use Chrome for local work, because Safari may refuse the secure session cookie on `http://localhost`.
 
 ### Container
 
@@ -136,7 +148,7 @@ cd frontend && npm test && npm run build
 ./scripts/smoke_container.sh
 ```
 
-For a deployed instance, demos published by the owner will be public; live execution and private trial data will require an individual reviewer access code. An owner-funded $5 inference budget ($1 development, $3 hosted, $1 reserved) targets roughly ten live trials, subject to actual usage and model prices.
+In the finished application, demos published by the owner will be public; the case, live execution and private trial data require an individual reviewer access code. An owner-funded $5 inference budget ($1 development, $3 hosted, $1 reserved) targets roughly ten live trials, subject to actual usage and model prices.
 
 The official case asset pack is not included in this repository because redistribution permission has not been confirmed. Hosting is separate.
 
@@ -148,6 +160,7 @@ The official case asset pack is not included in this repository because redistri
 | [CLAUDE.md](CLAUDE.md) | Agent instructions, TDD, guardrails and current state |
 | [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
 | [docs/contracts.md](docs/contracts.md) | What is checked in model output, and what needs human review |
+| [docs/api.md](docs/api.md) | Endpoints, reviewers and access codes, security rules, background trials |
 | [docs/database.md](docs/database.md) | Trial records, retries, interrupted trials, migrations, backup and recovery |
 | [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
 | [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |

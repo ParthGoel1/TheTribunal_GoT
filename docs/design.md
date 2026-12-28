@@ -25,9 +25,11 @@ A quiet stone chamber with three identical seats. It suggests a council hall thr
 - **Forms:** each field has a visible label. A problem gets a thicker border and wording beside the field, and checking the form moves focus to the first one. Unavailable buttons have a dashed outline and a stated reason.
 - **Results:** the trial's state and the progress of all seven roles come first, then the judgments side by side, then the arguments by side. Everything is visible without expanding. Sample content has a dashed notice and a dashed **Sample** tag on every card.
 - **States:** waiting, working, done, reused, failed, not asked and unknown each have an icon and wording from `frontend/src/results/wording.ts`. A role without a result keeps its card and says why. A trial with a reused argument is called a **Recovered trial**, never "complete", and the card names the source trial, date and model. An unknown outcome is never called a failure.
+- **Pages:** after sign-in, the header adds **Case and setup**, **Your trials**, the reviewer's label and **Sign out**. A trial has its own address and page title, and moving between pages moves focus to the new page.
+- **Simulated trials:** a dashed notice at the top and a dashed **Simulated** tag on every card, like samples. Their cost is never shown as an amount.
 - **Layout:** one column on phones and two from 52 rem, with no horizontal scrolling at 320 px.
 - **Accessibility:** WCAG AA text contrast (tested), 44 px targets, a visible 3 px focus outline, and no animation when reduced motion is requested.
-- **Pending accessibility checks:** screen-reader testing and reduced-motion behavior in a browser have not been verified. Full accessibility compliance is not claimed.
+- **Accessibility checks:** automated scans pass at 1280, 375 and 320 px, and animation stops when reduced motion is requested. Landmarks, headings and live announcements were checked in Chrome's accessibility tree. **Listening with a real screen reader is still pending**, so full compliance is not claimed.
 - **Theme:** light only for now.
 
 ## Direction for later turns, not built

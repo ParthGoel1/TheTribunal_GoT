@@ -219,7 +219,7 @@ Use UTC timestamps and explicit currencies (USD for provider cost); distinguish 
 |---|---|
 | GET /api/health | Service status, no secret leakage; readiness checks as appropriate. |
 | POST /api/session | Authenticate a reviewer's access code and establish a secure session for that identity; logout/session expiry supported. |
-| GET /api/case | Fixed case, profiles and version metadata. |
+| GET /api/case | Fixed case, profiles and version metadata, for signed-in reviewers only (DEC-42). |
 | GET /api/models | Approved configured models and available metadata. |
 | POST /api/trials | Validate/authenticate/start; return 202 plus durable trial ID, or 409 and active trial ID only for same owner. |
 | GET /api/trials | Paginated authorized history. |

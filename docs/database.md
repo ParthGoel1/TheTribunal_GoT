@@ -1,12 +1,14 @@
 # Trial records in PostgreSQL
 
-Schema: `backend/app/migrations/versions`. Application access: `backend/app/store.py`. Running and settling trials: `execution.py` and `reconciliation.py`. Covers FR-04, FR-08 to FR-10, FR-18, FR-19, AC-18, AC-23 and AC-24.
+Schema: `backend/app/migrations/versions`. Application access: `backend/app/store.py`. Sign-in: `access.py`. Running and settling trials: `worker.py`, `execution.py` and `reconciliation.py`. The API is described in [api.md](api.md). Covers FR-04, FR-08 to FR-10, FR-18, FR-19, AC-18, AC-23 and AC-24.
 
 ## Entities
 
 ```mermaid
 erDiagram
     REVIEWERS ||--o{ TRIALS : owns
+    REVIEWERS ||--o{ ACCESS_CODES : "signs in with"
+    ACCESS_CODES ||--o{ SESSIONS : opens
     SNAPSHOTS ||--o{ TRIALS : "fixes the content of"
     TRIALS ||--|{ ROLE_EXECUTIONS : "has seven"
     ROLE_EXECUTIONS ||--o{ MODEL_CALLS : "is attempted by"
@@ -16,7 +18,9 @@ erDiagram
 
 | Table | Holds |
 |---|---|
-| `reviewers` | A persistent identity with a private label and role. It doesn't depend on sessions. Access codes arrive in Turn 7. |
+| `reviewers` | A persistent identity with a private label and role. It doesn't depend on codes or sessions. |
+| `access_codes` | Hashes of access codes, never the codes. A replaced or revoked code stops working but stays on record. |
+| `sessions` | Hashes of session tokens, with their expiry. |
 | `snapshots` | The exact case, profiles, prompts, schemas and settings, stored once per SHA-256 hash. |
 | `trials` | Owner, snapshot, version, model configuration, status, timestamps, publication time, and whether the models were synthetic. |
 | `role_executions` | One row for each of the seven roles: assigned model, status, accepted output, and the source attempt if an argument was reused. |
@@ -67,7 +71,7 @@ If an advocate still has no argument and the reviewer allowed it, the latest com
 
 ## Interrupted trials
 
-A runner holds a PostgreSQL advisory lock on its trial, which PostgreSQL releases if the process dies. The app looks for unfinished trials without a runner when it starts and every 30 seconds after that, so an outage at startup or during a trial is covered too. A trial that another live process is running is left alone. New queued trials get one minute to be picked up.
+A runner holds a PostgreSQL advisory lock on its trial, which PostgreSQL releases if the process dies. The app looks for unfinished trials without a runner when it starts and every 30 seconds after that, so an outage at startup or during a trial is covered too. A trial that another live process is running is left alone. New queued trials get one minute to be picked up. A stopping server gives its trials 20 seconds to finish.
 
 | Found | Becomes |
 |---|---|

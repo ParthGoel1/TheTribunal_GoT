@@ -1,0 +1,114 @@
+# API and access
+
+Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, `http_rules.py` and `worker.py`. Covers FR-04, FR-11, FR-12, FR-19, NFR-02, NFR-07, AC-05, AC-12, AC-17 and AC-26.
+
+## Endpoints
+
+| Endpoint | Sign-in | Purpose |
+|---|---|---|
+| `GET /api/health` | No | The process is alive. It doesn't check the database. |
+| `GET /api/storage` | No | Whether trials can be saved. |
+| `GET /api/models`, `POST /api/configuration-checks` | No | The model list, and a check of a setup. |
+| `POST /api/sample-trials` | No | Sample results on an invented case. Nothing is saved. |
+| `GET /api/session` | No | Whether the caller is `signed_in` or `signed_out`, or sign-in is `unavailable`. |
+| `POST /api/session` | No | Sign in with `{"code": "…"}`. |
+| `DELETE /api/session` | No | Sign out. Harmless without a session. |
+| `GET /api/case` | **Yes** | The case, participant profiles and snapshot hash. |
+| `POST /api/trials` | **Yes** | Save a trial and start it. Answers 202 with `trial_id` before the trial finishes. |
+| `GET /api/trials?limit=20&before=ID` | **Yes** | The reviewer's own trials, newest first. `next` is the `before` value of the next page. |
+| `GET /api/trials/{id}` | **Yes** | Status, progress, results, attempts, model IDs, time and cost. Never calls a model. |
+
+A test checks that every `/api` endpoint outside the public list refuses visitors, so a new endpoint can't be left open by accident. Prompts and snapshot contents have no endpoint.
+
+### Starting a trial
+
+```json
+{
+  "request_id": "a UUID chosen by the browser for this start",
+  "mode": "single_model",
+  "assignments": {"jon_snow": "synthetic/model-1", "…": "all seven roles"},
+  "recovery_allowed": false,
+  "behavior": "completed"
+}
+```
+
+- Repeating a request with the same `request_id` returns the same trial, so a double click or a lost answer can't start two.
+- `behavior` chooses what the fake model does. It isn't stored with the trial, and it will have no meaning for real models.
+- The server checks the sign-in, the models, the case files and the database itself, whatever the form checked before.
+
+### Errors
+
+Errors have the form `{"detail": {"code": "…", "message": "…"}}`. The interface acts on the code. No error repeats the caller's input, a model's text or a database message.
+
+| Status | Codes |
+|---|---|
+| 401 | `sign_in_required`, `session_ended`, `code_rejected` |
+| 403 | `cross_site_request` |
+| 404 | `trial_not_found`: missing, malformed and other people's trials look the same |
+| 409 | `active_trial` (with the reviewer's own `trial_id`), `tribunal_busy` (no ID), `try_again` |
+| 422 | `request_invalid`, `configuration_invalid` (both with `issues`) |
+| 429 | `too_many_attempts` (with `Retry-After`) |
+| 503 | `storage_unavailable`, `case_assets_…`, `live_models_unavailable` |
+
+## Reviewers and access codes
+
+A reviewer is a permanent record that owns trials. Codes and sessions only prove who someone is, so replacing a code or signing out never affects history.
+
+There is no web page for managing reviewers. Run these from `backend/`, with `TRIBUNAL_DATABASE_URL` set to the right database:
+
+```bash
+uv run python -m app.manage_reviewers add "Course reviewer"
+```
+
+```bash
+uv run python -m app.manage_reviewers list
+```
+
+```bash
+uv run python -m app.manage_reviewers new-code REVIEWER_ID
+```
+
+```bash
+uv run python -m app.manage_reviewers revoke REVIEWER_ID
+```
+
+- `add` creates a **new** reviewer each time. Use `new-code` for someone who lost their code. Add `--owner` for the project owner.
+- A code is shown once. Give it to the reviewer privately, and don't save the terminal output.
+- `new-code` and `revoke` end the reviewer's sessions at once. A trial that is already running finishes.
+- Revoking is final in this tool. The trials are kept.
+
+## How access is protected
+
+| Part | Rule |
+|---|---|
+| Codes | Random, with 100 secret bits. Only a salted scrypt hash is stored. An unknown code takes as long to refuse as a wrong one. |
+| Sessions | A random token in the cookie; only its SHA-256 hash is stored. They last 12 hours, however active the reviewer is. |
+| Cookie | `__Host-tribunal_session`: `Secure`, `HttpOnly`, `SameSite=Strict`. Scripts can't read it, and other sites can't send it. |
+| Requests from other sites | Every request that changes something is refused if `Sec-Fetch-Site` or `Origin` shows that another site sent it. |
+| Failed sign-ins | At most 10 per address and 100 in total in 15 minutes. |
+| Ownership | Every query for a trial includes the reviewer's ID. |
+| Caching | Every API answer has `Cache-Control: no-store`. |
+
+Limits to know about:
+
+- **Behind a hosting proxy, all visitors can look like one address**, so ten failures could block everyone's sign-in for 15 minutes. Uvicorn uses the real address only if `FORWARDED_ALLOW_IPS` names the proxy. Set that when hosting is chosen, and never trust every address if the app can also be reached directly.
+- The counts are in memory. A restart clears them, and a second process would keep its own.
+- The cookie is always `Secure`. Chrome accepts that on `http://localhost`; Safari may not, and wasn't tested. A deployment needs HTTPS.
+
+## Running a trial in the background
+
+```text
+POST /api/trials ── save the trial ── 202 with its ID
+                         │
+                         └─ TrialRunner task ── claim the trial (PostgreSQL lock)
+                                                      │
+                                          four advocates ── three judges
+                                                      │
+GET /api/trials/{id} ◄──────── every step is saved in PostgreSQL
+```
+
+- The trial is a task in the server process, separate from the request. Closing the page doesn't stop it.
+- The page asks for the state again until the trial ends. The answers come from PostgreSQL, so a reload continues where the trial is.
+- The lock and the saved status stop a trial from running twice, even with two processes. Reconciliation leaves a trial alone while its lock is held.
+- When the server stops, running trials get 20 seconds to finish. Any other trial is later settled as `interrupted` and is never resumed (see [database.md](database.md)).
+- There is no queue: one trial per reviewer runs at a time, in one process.

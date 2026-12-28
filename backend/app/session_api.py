@@ -1,5 +1,6 @@
 """Signing in and out, and the check that guards every private endpoint."""
 
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from ipaddress import IPv6Address, ip_address
@@ -18,6 +19,14 @@ from app.access import (
 )
 from app.http_rules import problem, storage_problem
 from app.store import StorageUnavailable
+
+logger = logging.getLogger(__name__)
+
+# Headers in which proxies name the visitor. Most of them can be invented by the visitor.
+ADDRESS_HEADERS = (
+    *("cf-connecting-ip", "cf-connecting-ipv6", "cf-pseudo-ipv4", "true-client-ip"),
+    *("x-forwarded-for", "x-real-ip", "forwarded"),
+)
 
 # The __Host- prefix makes browsers require Secure and this exact host.
 COOKIE = "__Host-tribunal_session"
@@ -57,6 +66,14 @@ def reviewer_gate(access: ReviewerAccess | None) -> Callable[[Request], Reviewer
     return require_reviewer
 
 
+def _holds_address(request: Request, header: str) -> bool:
+    try:
+        ip_address(request.headers[header])
+    except (KeyError, ValueError):
+        return False
+    return True
+
+
 def client_address(request: Request, header: str | None) -> str:
     """Who to count a failed sign-in for.
 
@@ -80,6 +97,7 @@ def session_router(
     access: ReviewerAccess | None, limiter: SignInLimiter, address_header: str | None = None
 ) -> APIRouter:
     router = APIRouter()
+    reported: set[str] = set()
 
     @router.get("/api/session")
     def get_session(request: Request) -> SessionView:
@@ -97,6 +115,16 @@ def session_router(
     def sign_in(body: SignIn, request: Request, response: Response) -> SessionView:
         if access is None:
             raise storage_problem()
+        if address_header and not reported and not _holds_address(request, address_header):
+            reported.add(address_header)
+            # Only names, because the values are personal data.
+            arrived = [name for name in ADDRESS_HEADERS if name in request.headers]
+            logger.warning(
+                "No usable %s arrived, so failed sign-ins of all visitors count together."
+                " Address headers that arrived: %s",
+                address_header,
+                ", ".join(arrived) or "none",
+            )
         client = client_address(request, address_header)
         if (wait := limiter.reserve(client)) is not None:
             refusal = problem(429, "too_many_attempts", "Too many failed attempts. Try later.")

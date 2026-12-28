@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
@@ -25,6 +26,9 @@ from app.storage_api import storage_router
 from app.store import TrialStore
 from app.trial_api import trial_router
 from app.worker import TrialRunner
+
+# Uvicorn shows only its own messages of this level.
+logger = logging.getLogger("uvicorn.error")
 
 CASE_MANIFEST = Path(__file__).parent / "case_manifest.json"
 MODEL_ALLOWLIST = Path(__file__).parent / "models.json"
@@ -55,9 +59,16 @@ def create_app(
     runner = TrialRunner(store, shutdown_seconds) if store else None
     access = ReviewerAccess(store) if store else None
     gate = reviewer_gate(access)
+    client_address_header = (client_address_header or "").strip() or None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        logger.info(
+            "Failed sign-ins count %s",
+            f"for each visitor, by {client_address_header}"
+            if client_address_header
+            else "together",
+        )
         if store is None or runner is None:
             yield
             return
@@ -107,5 +118,5 @@ app = create_app(
     asset_dir=_directory_setting("TRIBUNAL_ASSET_DIR"),
     database_url=os.environ.get("TRIBUNAL_DATABASE_URL"),
     live=load_live(os.environ),
-    client_address_header=os.environ.get("TRIBUNAL_CLIENT_ADDRESS_HEADER") or None,
+    client_address_header=os.environ.get("TRIBUNAL_CLIENT_ADDRESS_HEADER"),
 )

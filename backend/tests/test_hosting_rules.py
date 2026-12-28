@@ -82,6 +82,37 @@ def test_without_a_usable_address_the_limit_still_applies(hosted, headers) -> No
     assert [attempt(hosted, **headers) for _ in range(11)] == [401] * 10 + [429]
 
 
+def test_stray_spaces_in_the_setting_do_not_switch_it_off(store) -> None:
+    client = browser(
+        create_app(database_url=url(store.engine), client_address_header=f" {HEADER} ")
+    )
+    results = [attempt(client, CF_Connecting_IP=f"192.0.2.{n}") for n in range(11)]
+    assert results == [401] * 11
+
+
+def test_a_header_that_never_arrives_is_reported_once_without_addresses(hosted, caplog) -> None:
+    for _ in range(3):
+        attempt(hosted, X_Forwarded_For="192.0.2.77")
+    warnings = [record.getMessage() for record in caplog.records if HEADER in record.getMessage()]
+    assert len(warnings) == 1 and "together" in warnings[0]
+    assert "x-forwarded-for" in warnings[0] and "true-client-ip" not in warnings[0]
+    assert "192.0.2" not in caplog.text
+
+
+def test_a_header_without_an_address_is_reported_too(hosted, caplog) -> None:
+    attempt(hosted, CF_Connecting_IP="PRIVATE")
+    assert any("together" in line for line in caplog.messages)
+    assert "PRIVATE" not in caplog.text
+
+
+@pytest.mark.parametrize(("header", "expected"), [(HEADER, "each visitor"), (None, "together")])
+def test_the_start_says_how_sign_ins_are_counted(store, header, expected, caplog) -> None:
+    caplog.set_level("INFO")
+    with browser(create_app(database_url=url(store.engine), client_address_header=header)):
+        pass
+    assert any("sign-ins" in line and expected in line for line in caplog.messages)
+
+
 # What every answer tells the browser
 
 

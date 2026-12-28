@@ -1,8 +1,8 @@
 """The fixed two-stage workflow: four independent advocates, then three independent judges.
 
 Both versions use this one pipeline; only the role-to-model mapping differs. A role gets one
-retry, and only after a failure that is certain. A call with an unknown outcome is never repeated,
-because it may have been answered and billed.
+retry, and only after a refusal before any work began or a complete reply in the wrong format. A
+call with an unknown or interrupted outcome is never repeated, because it may have been billed.
 """
 
 import asyncio
@@ -20,6 +20,7 @@ from app.contracts import (
     AdvocateResult,
     JudgeResult,
     OutputInvalid,
+    check_response,
     parse_advocate_result,
     parse_judge_result,
 )
@@ -49,8 +50,8 @@ from app.roles import Role
 
 logger = logging.getLogger(__name__)
 
-# The finish reason of a reply that reached its output limit.
-TRUNCATED = "length"
+# The finish reason of a reply that its model completed. OpenRouter uses the same names for all.
+COMPLETE = "stop"
 
 OUTPUT_SCHEMAS = {
     "advocate": AdvocateResult.model_json_schema(),
@@ -101,9 +102,10 @@ class ModelRequest:
 
 
 class ModelError(Exception):
-    """The call certainly gave no usable reply: it was refused, never sent, or ended in an error.
+    """The call certainly gave no usable reply.
 
-    It can still have cost something, so `details` holds whatever the provider said about it.
+    It is `retryable` only if the request never left or was refused before any work began.
+    Otherwise it may have cost something, and `details` holds whatever the provider said about it.
     """
 
     def __init__(
@@ -123,15 +125,29 @@ class ModelError(Exception):
 
 
 class OutcomeUnknown(Exception):
-    """The request was sent, but it isn't known whether it was answered and billed."""
+    """The request was sent, and it may have been answered and billed. It is never repeated.
+
+    `details` holds what is known, for example half an answer and its cost.
+    """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        category: DoubtCategory = "outcome_unknown",
+        details: CallDetails | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.category = category
+        self.details = details
 
 
 class ModelClient(Protocol):
     async def complete(self, request: ModelRequest) -> Reply:
         """Send one request, once. A client must not retry by itself.
 
-        Raise ModelError only when it is certain that no reply was produced. Any other error,
-        including a timeout, counts as an unknown outcome.
+        Raise a retryable ModelError only when it is certain that no work was done. Any other
+        error, including a timeout, counts as an unknown outcome.
         """
         ...
 
@@ -251,20 +267,19 @@ async def _play_role[T: AdvocateResult | JudgeResult](
                 await journal.failed(attempt, reply.category, (), reply.details)
                 if not reply.retryable:
                     return None
-            elif isinstance(reply, str):
-                await journal.uncertain(attempt, reply)
+            elif isinstance(reply, OutcomeUnknown):
+                await journal.uncertain(attempt, reply.category, reply.details)
                 return None
             else:
                 # Saved before it is checked, so that a paid reply can't be lost by what follows.
                 await journal.received(attempt, reply)
                 try:
-                    output = parse(reply.text)
+                    output = check_response(parse, reply.text, reply.finish_reason)
                 except OutputInvalid as error:
-                    if reply.finish_reason == TRUNCATED:
-                        # The same limit would cut it off again.
-                        await journal.failed(attempt, "truncated", error.issues, reply)
-                        return None
                     await journal.failed(attempt, error.category, error.issues, reply)
+                    if reply.finish_reason != COMPLETE:
+                        # The same limit would cut it off again, or it was interrupted.
+                        return None
                     request = replace(request, prompt=retry_prompt(original, error.issues))
                 else:
                     await journal.succeeded(attempt, reply, output)
@@ -307,17 +322,15 @@ async def _pause(seconds: float) -> None:
     await asyncio.sleep(seconds)
 
 
-async def _call(request: ModelRequest, client: ModelClient) -> Reply | ModelError | DoubtCategory:
+async def _call(request: ModelRequest, client: ModelClient) -> Reply | ModelError | OutcomeUnknown:
     """Make one call. Error messages may hold provider or model text, so they are not kept."""
     try:
         async with asyncio.timeout(request.settings.timeout_seconds):
             return await client.complete(request)
-    except ModelError as error:
+    except (ModelError, OutcomeUnknown) as error:
         return error
     except TimeoutError:
-        return "timeout"
-    except OutcomeUnknown:
-        return "outcome_unknown"
+        return OutcomeUnknown(category="timeout")
     except Exception as error:
         logger.error("Role %s failed unexpectedly: %s", request.role_id, type(error).__name__)
-        return "internal_error"
+        return OutcomeUnknown(category="internal_error")

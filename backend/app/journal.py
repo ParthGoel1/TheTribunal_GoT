@@ -43,7 +43,7 @@ FailureCategory = Literal[
     # Not what was approved.
     "wrong_model",
     "wrong_provider",
-    # Often passes, so one retry can help.
+    # Refused before any work began. It often passes, so one retry can help.
     "rate_limited",
     "provider_unavailable",
     # Needs the owner.
@@ -54,7 +54,14 @@ FailureCategory = Literal[
     "model_error",
 ]
 # These calls may have been answered and billed.
-DoubtCategory = Literal["timeout", "outcome_unknown", "internal_error", "interrupted"]
+DoubtCategory = Literal[
+    "timeout",
+    "outcome_unknown",
+    "internal_error",
+    "interrupted",
+    # An error that came after, or perhaps after, the provider had begun to work on the answer.
+    "provider_error",
+]
 
 
 # The largest values the database columns hold.
@@ -235,7 +242,9 @@ class Journal(Protocol):
         reply: CallDetails | None = None,
     ) -> None: ...
 
-    async def uncertain(self, attempt: Attempt, category: DoubtCategory) -> None: ...
+    async def uncertain(
+        self, attempt: Attempt, category: DoubtCategory, reply: CallDetails | None = None
+    ) -> None: ...
 
     async def recover(self, role_id: str) -> AdvocateResult | None:
         """Reuse an earlier argument if the reviewer chose that and a compatible one exists."""
@@ -298,7 +307,9 @@ class MemoryJournal:
         self._end(attempt, "failed", RoleError(category=category, issues=tuple(issues)))
         self._update(attempt.role_id, status="failed")
 
-    async def uncertain(self, attempt: Attempt, category: DoubtCategory) -> None:
+    async def uncertain(
+        self, attempt: Attempt, category: DoubtCategory, reply: CallDetails | None = None
+    ) -> None:
         self._end(attempt, "uncertain", RoleError(category=category))
         self._update(attempt.role_id, status="uncertain")
 

@@ -73,7 +73,8 @@ class RecordingClient:
             reply = self.replies.get(request.role_id)
             if isinstance(reply, list):
                 reply = reply[self.called().count(request.role_id) - 1]
-            return Reply(text=await reply() if reply else valid_reply(request.role_id))
+            text = await reply() if reply else valid_reply(request.role_id)
+            return Reply(text=text, finish_reason="stop")
         finally:
             self.running -= 1
             self.events.append(("end", request.role_id))

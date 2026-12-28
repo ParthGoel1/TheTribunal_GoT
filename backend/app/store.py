@@ -28,6 +28,7 @@ from app.contracts import (
     AdvocateResult,
     JudgeResult,
     OutputInvalid,
+    check_response,
     parse_advocate_result,
     parse_judge_result,
 )
@@ -35,7 +36,7 @@ from app.costs import trial_cost
 from app.issues import Issue
 from app.journal import NAMES, CallDetails, RecoverySource, Reply, RoleStatus, TrialStatus
 from app.model_config import Allowlist, Mode, RegisteredModel, configuration_issues
-from app.pipeline import TRUNCATED, ConfigurationInvalid, Settings
+from app.pipeline import ConfigurationInvalid, Settings
 from app.prompts import MAX_ATTEMPTS
 from app.roles import ROLES
 from app.snapshots import Snapshot, snapshot_trial
@@ -44,6 +45,7 @@ ACTIVE = "('queued', 'running_advocates', 'running_judges')"
 INTERRUPTED = "interrupted"
 # The runner had to give up because it couldn't save. Its calls had all returned.
 STORAGE_FAILED = "storage_failed"
+KEPT_APART = "The trial had already ended. What came late was kept apart"
 # A new trial waits briefly before its runner claims it, so don't mistake that for an interruption.
 QUEUE_GRACE = timedelta(minutes=1)
 # How long a healthy runner may take to save a step, with repeats (execution.SAVE_SECONDS). A trial
@@ -633,16 +635,15 @@ class TrialStore:
         """
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
-            late = attempt.status == "uncertain" and not _is_active(connection, attempt.trial_id)
+            late = _add_if_late(connection, attempt, reply)
             if late:
-                addendum_id = uuid5(attempt_id, "late reply")  # The same for every repeat.
-                _add(connection, addendum_id, attempt_id, "late_reply", reply)
+                pass
             elif attempt.status in {"pending", "uncertain"}:
                 _finish_attempt(connection, attempt, "received", reply)
             elif _original_text(attempt) != reply.text:
                 raise RecordConflict("This attempt already has a different reply")
         if late:
-            raise TrialEnded("The trial had already ended. The late reply was kept apart")
+            raise TrialEnded(KEPT_APART)
 
     def record_correction(
         self, correction_id: UUID, attempt_id: UUID, details: CallDetails
@@ -663,7 +664,8 @@ class TrialStore:
         reply breaks its contract; use record_failure for that."""
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
-            output = PARSERS[attempt.role_id](reply.text)
+            finish_reason = attempt.finish_reason or reply.finish_reason
+            output = check_response(PARSERS[attempt.role_id], reply.text, finish_reason)
             if not _already_recorded(attempt, "succeeded", None, reply):
                 _accept(connection, attempt, output, reply)
         return output
@@ -675,21 +677,36 @@ class TrialStore:
         issues: Sequence[Issue] = (),
         reply: CallDetails | None = None,
     ) -> None:
-        """Save a failed attempt, with the original reply or other details if there were any."""
-        with self._transaction() as connection:
-            attempt = _lock_attempt(connection, attempt_id)
-            if not _already_recorded(attempt, "failed", error_category, reply):
-                _reject(connection, attempt, error_category, issues, reply)
+        """Save a failed attempt, with the original reply or other details if there were any.
 
-    def record_uncertain(self, attempt_id: UUID, error_category: str = "outcome_unknown") -> None:
-        """Mark a call whose outcome is unknown. The role stays blocked until it is resolved."""
+        If the trial was settled meanwhile, they are kept as an addendum, as in record_reply."""
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
-            if attempt.status == "uncertain":
+            late = _add_if_late(connection, attempt, reply)
+            if not late and not _already_recorded(attempt, "failed", error_category, reply):
+                _reject(connection, attempt, error_category, issues, reply)
+        if late:
+            raise TrialEnded(KEPT_APART)
+
+    def record_uncertain(
+        self,
+        attempt_id: UUID,
+        error_category: str = "outcome_unknown",
+        reply: CallDetails | None = None,
+    ) -> None:
+        """Mark a call whose outcome is unknown, with whatever is known about it. The role stays
+        blocked until it is resolved. Details that come too late are kept as in record_reply."""
+        with self._transaction() as connection:
+            attempt = _lock_attempt(connection, attempt_id)
+            if (attempt.status, attempt.error_category) == ("uncertain", error_category):
                 return
-            if attempt.status != "pending":
-                raise RecordConflict("This attempt already has an outcome")
-            _doubt(connection, attempt, error_category)
+            late = _add_if_late(connection, attempt, reply)
+            if not late and attempt.status != "uncertain":
+                if attempt.status != "pending":
+                    raise RecordConflict("This attempt already has an outcome")
+                _doubt(connection, attempt, error_category, reply)
+        if late:
+            raise TrialEnded(KEPT_APART)
 
     # Reusing an earlier argument
 
@@ -1010,6 +1027,19 @@ def _add(
         raise RecordConflict("This addendum already says something else")
 
 
+def _add_if_late(connection: Connection, attempt: Row[Any], details: CallDetails | None) -> bool:
+    """Keep what is learned about a call after its trial was settled without it. The trial's own
+    record can't change any more, but the cost must still count."""
+    if details is None or attempt.status != "uncertain":
+        return False
+    if _is_active(connection, attempt.trial_id):
+        return False
+    source = "late_reply" if isinstance(details, Reply) else "provider_record"
+    # The same ID for every repeat.
+    _add(connection, uuid5(attempt.id, "late reply"), attempt.id, source, details)
+    return True
+
+
 def _original_text(attempt: Row[Any] | AttemptRecord | Addendum) -> str | None:
     if attempt.response_original is not None:
         return bytes(attempt.response_original).decode("utf-8", "surrogatepass")
@@ -1038,18 +1068,23 @@ def _reject(
     _finish_role(connection, attempt, "failed", error=error_category)
 
 
-def _doubt(connection: Connection, attempt: Row[Any], error_category: str) -> None:
-    _finish_attempt(connection, attempt, "uncertain", error_category=error_category)
+def _doubt(
+    connection: Connection,
+    attempt: Row[Any],
+    error_category: str,
+    reply: CallDetails | None = None,
+) -> None:
+    _finish_attempt(connection, attempt, "uncertain", reply, error_category)
     _finish_role(connection, attempt, "uncertain")
 
 
 def _settle_saved_reply(connection: Connection, attempt: Row[Any]) -> None:
     """Check a reply that was saved but not checked before its runner stopped."""
     try:
-        output = PARSERS[attempt.role_id](_original_text(attempt) or "")
+        text = _original_text(attempt) or ""
+        output = check_response(PARSERS[attempt.role_id], text, attempt.finish_reason)
     except OutputInvalid as error:
-        cut_off = attempt.finish_reason == TRUNCATED
-        _reject(connection, attempt, "truncated" if cut_off else error.category, error.issues)
+        _reject(connection, attempt, error.category, error.issues)
     else:
         _accept(connection, attempt, output)
 

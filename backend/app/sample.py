@@ -90,7 +90,8 @@ class SampleModel:
         await asyncio.sleep(self.seconds * (1 + place % 4 / 2))
         match problems[attempt] if attempt < len(problems) else None:
             case "invalid":
-                return Reply(text='{"doubt": "Sample reply with missing parts."}')
+                text = '{"doubt": "Sample reply with missing parts."}'
+                return Reply(text=text, finish_reason="stop")
             case "refused":
                 raise ModelError("Sample refusal")
             case "lost":
@@ -102,7 +103,7 @@ class SampleModel:
                 await asyncio.Event().wait()
         is_judge = request.role_id.startswith("judge_")
         content = _judgment(request.role_id) if is_judge else _argument()
-        return Reply(text=json.dumps(content))
+        return Reply(text=json.dumps(content), finish_reason="stop")
 
 
 async def run_sample(

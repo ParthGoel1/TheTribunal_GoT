@@ -4,6 +4,7 @@ Real PostgreSQL. The models are invented and nothing here can reach a provider.
 """
 
 import asyncio
+from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -248,7 +249,7 @@ def test_a_run_reserves_every_attempt_and_records_its_cost(store, reviewer, star
     class Priced(RecordingClient):
         async def complete(self, request):
             answer = await super().complete(request)
-            return Reply(text=answer.text, actual_cost_usd=D("0.002"))
+            return replace(answer, actual_cost_usd=D("0.002"))
 
     client = Priced(jon_snow=[malformed, None])
     asyncio.run(run_stored_trial(store, trial, case, client))

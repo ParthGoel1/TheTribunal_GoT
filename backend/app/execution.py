@@ -109,8 +109,10 @@ class StoreJournal:
     ) -> None:
         await self._save(self.store.record_failure, attempt.id, category, issues, reply)
 
-    async def uncertain(self, attempt: Attempt, category: DoubtCategory) -> None:
-        await self._save(self.store.record_uncertain, attempt.id, category)
+    async def uncertain(
+        self, attempt: Attempt, category: DoubtCategory, reply: CallDetails | None = None
+    ) -> None:
+        await self._save(self.store.record_uncertain, attempt.id, category, reply)
 
     async def recover(self, role_id: str) -> AdvocateResult | None:
         return await self._save(self.store.recover_argument, self.trial_id, role_id)

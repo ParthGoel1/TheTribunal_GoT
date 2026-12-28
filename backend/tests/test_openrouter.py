@@ -38,6 +38,14 @@ def complete(provider: Provider, model=MODEL, settings: Settings | None = None) 
     return asyncio.run(provider.client(model).complete(request(settings, model.id)))
 
 
+def doubtful(respond: Any, model=MODEL) -> OutcomeUnknown:
+    provider = Provider(respond)
+    with pytest.raises(OutcomeUnknown) as caught:
+        complete(provider, model)
+    assert len(provider.requests) == 1
+    return caught.value
+
+
 def refused(respond: Any, model=MODEL) -> ModelError:
     provider = Provider(respond)
     with pytest.raises(ModelError) as caught:
@@ -217,44 +225,75 @@ def test_a_refusal_is_not_repeated(changes) -> None:
         {"choices": [{"message": {"content": [{"type": "text"}]}}]},
     ],
 )
-def test_an_answer_in_an_unknown_form_is_a_failure(body) -> None:
-    error = refused(answer(body=body))
-    assert (error.category, error.retryable) == ("model_error", False)
+def test_an_answer_in_an_unknown_form_has_an_unknown_outcome(body) -> None:
+    error = doubtful(answer(body=body))
+    assert error.category == "outcome_unknown"
+    assert error.details.http_status == 200
 
 
-# Errors inside an answer with status 200
+# Errors inside an answer with status 200. The provider had accepted the request by then, so it may
+# have started to write, whatever the error says.
+
+TEMPORARY = [408, 429, 500, 502, 503, 504, 524, 529]
 
 
-@pytest.mark.parametrize(
-    ("code", "category", "retryable"),
-    [
-        (429, "rate_limited", True),
-        (502, "provider_unavailable", True),
-        (500, "provider_unavailable", True),
-        ("502", "model_error", False),
-        (None, "model_error", False),
-        (400, "request_rejected", False),
-        (402, "insufficient_credits", False),
-    ],
-)
+@pytest.mark.parametrize("code", [*TEMPORARY, "502", None, 0, True])
 @pytest.mark.parametrize("place", ["top", "choice"])
-def test_an_error_during_the_answer_keeps_its_cost(code, category, retryable, place) -> None:
+def test_an_error_inside_an_answer_is_never_a_confirmed_refusal(code, place) -> None:
+    """R8A-01: such a call may have been billed, so nothing may repeat it."""
     error = failure(code)
     body = completion("half an ans", choice={"finish_reason": "error"})
     if place == "top":
         body |= error
     else:
         body["choices"][0] |= error
-    caught = refused(answer(body=body))
-    assert (caught.category, caught.retryable) == (category, retryable)
-    assert caught.details.actual_cost_usd == Decimal("0.00096")
-    assert caught.details.reasoning_tokens == 120
+    caught = doubtful(answer(body=body, retry_after="5"))
+    assert caught.category == "provider_error"
+    kept = caught.details
+    assert isinstance(kept, Reply) and kept.text == "half an ans"
+    assert kept.actual_cost_usd == Decimal("0.00096")
+    assert (kept.output_tokens, kept.reasoning_tokens) == (300, 120)
+    assert (kept.provider_request_id, kept.finish_reason) == ("gen-1", "error")
+    assert (kept.returned_model, kept.provider_name) == ("test/model", "Test Provider")
+    assert (kept.http_status, kept.retry_after_ms) == (200, 5000)
+
+
+@pytest.mark.parametrize("code", TEMPORARY)
+@pytest.mark.parametrize(
+    "rest", [{}, {"usage": None}, {"usage": {"completion_tokens": 0, "cost": 0}}, {"choices": []}]
+)
+def test_missing_evidence_of_writing_does_not_confirm_a_refusal(code, rest) -> None:
+    caught = doubtful(answer(body={"id": "gen-1"} | failure(code) | rest))
+    assert caught.category == "provider_error"
     assert caught.details.provider_request_id == "gen-1"
 
 
+@pytest.mark.parametrize("kind", ["rate_limit_exceeded", "provider_overloaded"])
+def test_a_typed_error_inside_an_answer_is_not_repeated_either(kind) -> None:
+    caught = doubtful(answer(body=failure(503, error_type=kind)))
+    assert caught.category == "provider_error"
+
+
+@pytest.mark.parametrize(
+    ("code", "metadata", "category"),
+    [
+        (400, {}, "request_rejected"),
+        (402, {}, "insufficient_credits"),
+        (403, {"error_type": "refusal"}, "content_refused"),
+    ],
+)
+def test_a_lasting_error_inside_an_answer_keeps_its_reason_and_cost(
+    code, metadata, category
+) -> None:
+    error = refused(answer(body=completion("half") | failure(code, **metadata)))
+    assert (error.category, error.retryable) == (category, False)
+    assert error.details.text == "half"
+    assert error.details.actual_cost_usd == Decimal("0.00096")
+
+
 def test_an_error_reason_without_an_explanation_is_still_an_error() -> None:
-    error = refused(answer(body=completion("half", choice={"finish_reason": "error"})))
-    assert error.category == "model_error"
+    error = doubtful(answer(body=completion("half", choice={"finish_reason": "error"})))
+    assert error.category == "provider_error"
 
 
 # Refused requests
@@ -265,9 +304,6 @@ def test_an_error_reason_without_an_explanation_is_still_an_error() -> None:
     [
         (400, {}, "request_rejected", False),
         (401, {}, "authentication_failed", False),
-        (402, {}, "insufficient_credits", False),
-        (402, {"limit_source": "openrouter_key_limit"}, "insufficient_credits", False),
-        (402, {"limit_source": "openrouter_in_flight_budget"}, "rate_limited", True),
         (403, {}, "request_rejected", False),
         (403, {"error_type": "content_policy_violation"}, "content_refused", False),
         (403, {"error_type": "refusal"}, "content_refused", False),
@@ -276,9 +312,9 @@ def test_an_error_reason_without_an_explanation_is_still_an_error() -> None:
         (413, {}, "request_rejected", False),
         (422, {}, "request_rejected", False),
         (429, {}, "rate_limited", True),
-        (502, {}, "provider_unavailable", True),
+        (429, {"error_type": "rate_limit_exceeded"}, "rate_limited", True),
         (503, {}, "provider_unavailable", True),
-        (529, {}, "provider_unavailable", True),
+        (503, {"error_type": "provider_overloaded"}, "provider_unavailable", True),
         (302, {}, "request_rejected", False),
     ],
 )
@@ -289,22 +325,91 @@ def test_refusals_are_told_apart(status, metadata, category, retryable) -> None:
     assert error.details.actual_cost_usd is None, "nobody said that it was free"
 
 
-@pytest.mark.parametrize("status", [408, 500, 504, 524])
+# 502 can mean that the provider's own answer was invalid, and 529 is not documented.
+@pytest.mark.parametrize("status", [408, 500, 502, 504, 524, 529])
 def test_a_failure_that_may_have_reached_the_model_is_unknown(status) -> None:
-    with pytest.raises(OutcomeUnknown):
-        complete(Provider(answer(status, failure(status))))
+    error = doubtful(answer(status, failure(status), retry_after="5"))
+    assert error.category == "provider_error"
+    assert (error.details.http_status, error.details.retry_after_ms) == (status, 5000)
 
 
-@pytest.mark.parametrize("status", [200, 502, 503])
+@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize("kind", ["provider_unavailable", "timeout", "server", "unmapped"])
+def test_a_reason_that_contradicts_the_status_leaves_doubt(status, kind) -> None:
+    assert doubtful(answer(status, failure(status, error_type=kind))).category == "provider_error"
+
+
+@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {"usage": {"completion_tokens": 1}},
+        {"usage": {"cost": 0.0001}},
+        {"choices": [{"message": {"content": "half"}}]},
+        {"choices": [{"message": {"content": ""}, "finish_reason": "error"}]},
+    ],
+    ids=["tokens", "cost", "text", "choice"],
+)
+def test_a_refusal_that_shows_work_was_not_only_a_refusal(status, evidence) -> None:
+    assert doubtful(answer(status, failure(status) | evidence)).category == "provider_error"
+
+
+@pytest.mark.parametrize("status", [200, 429, 502, 503])
 @pytest.mark.parametrize("body", [b"", b"<html>Bad gateway</html>", b"[" * 100_000, b"\xff"])
 def test_an_unreadable_answer_is_unknown(status, body) -> None:
-    with pytest.raises(OutcomeUnknown):
-        complete(Provider(answer(status, body)))
+    error = doubtful(answer(status, body))
+    assert error.category == "outcome_unknown"
+    assert error.details.http_status == status
 
 
 def test_an_endless_answer_is_given_up() -> None:
     with pytest.raises(OutcomeUnknown):
         complete(Provider(answer(200, b" " * (MAX_REPLY_BYTES + 1))))
+
+
+# Not enough credit (R8A-08)
+
+IN_FLIGHT = {"limit_source": "openrouter_in_flight_budget", "reason": "in_flight_budget_exhausted"}
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {},
+        {"limit_source": "openrouter_key_limit"},
+        {"limit_source": "openrouter_credits", "reason": "weight_exceeds_budget"},
+        {"error_type": "payment_required"},
+    ],
+)
+@pytest.mark.parametrize("headers", [{}, {"retry_after": "5"}])
+def test_a_lack_of_credit_is_final_even_with_a_wait(metadata, headers) -> None:
+    error = refused(answer(402, failure(402, **metadata), **headers))
+    assert (error.category, error.retryable) == ("insufficient_credits", False)
+
+
+@pytest.mark.parametrize("wait", ["5", "1.5", "60"])
+def test_credit_held_by_running_calls_is_worth_the_requested_wait(wait) -> None:
+    body = failure(402, **IN_FLIGHT, error_type="payment_required")
+    error = refused(answer(402, body, retry_after=wait))
+    assert (error.category, error.retryable) == ("rate_limited", True)
+    assert error.retry_after == float(wait)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        *({"retry_after": value} for value in ("", "0", "-3", "nan", "inf", "soon", "1e9")),
+        {"retry_after": "Wed, 01 Jan 2020 00:00:00 GMT"},
+        # The time of a reset is about request limits, not about credit.
+        {"x_ratelimit_reset": "4102444800000"},
+        {"retry_after": "5", "x_should_retry": "false"},
+    ],
+    ids=str,
+)
+def test_without_a_usable_wait_nobody_asks_again(headers) -> None:
+    error = refused(answer(402, failure(402, **IN_FLIGHT), **headers))
+    assert (error.category, error.retryable) == ("rate_limited", False)
 
 
 # How long to wait

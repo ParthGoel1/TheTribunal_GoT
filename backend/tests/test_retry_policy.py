@@ -8,10 +8,12 @@ from typing import Any
 import pytest
 
 from app import pipeline
+from app.contracts import OutputInvalid
 from app.execution import run_stored_trial
 from app.journal import CallDetails
-from app.pipeline import ModelError, Reply, Settings
-from app.store import SETTLE_MARGIN
+from app.pipeline import ModelError, OutcomeUnknown, Reply, Settings
+from app.store import SETTLE_MARGIN, TrialEnded
+from tests.openrouter_replies import Provider, answer, completion, failure
 from tests.test_pipeline import (
     ADVOCATES,
     JUDGES,
@@ -19,8 +21,9 @@ from tests.test_pipeline import (
     malformed,
     run,
     statuses,
+    valid_reply,
 )
-from tests.test_store_recovery import age, begin, fail
+from tests.test_store_recovery import PAID_SETUP, age, begin, fail
 
 DEFAULTS = Settings()
 
@@ -48,6 +51,10 @@ def clock(monkeypatch) -> Clock:
 @pytest.fixture
 def waits(clock: Clock) -> list[float]:
     return clock.waits
+
+
+def approved(*models: Any) -> list[str]:
+    return [model.id for model in models]
 
 
 def failing(category: str, retryable: bool = True, retry_after: float | None = None) -> Any:
@@ -97,13 +104,65 @@ def test_a_cut_off_reply_is_not_repeated_with_the_same_limit(case, waits, text) 
     assert statuses(result)["grey_worm"] == "succeeded"
 
 
-def test_a_complete_reply_that_just_fits_the_limit_is_accepted(case, waits) -> None:
-    class JustFits(RecordingClient):
+@pytest.mark.parametrize("role", ["jon_snow", "judge_b"])
+def test_a_cut_off_reply_that_still_parses_is_not_a_result(case, waits, role) -> None:
+    """R8A-09: the provider says that more was to come, whatever the text looks like."""
+
+    class CutOff(RecordingClient):
         async def complete(self, request):
             answer = await super().complete(request)
-            return Reply(text=answer.text, finish_reason="length")
+            reason = "length" if request.role_id == role else "stop"
+            return Reply(text=answer.text, finish_reason=reason)
 
-    assert run(case, JustFits(), settings=DEFAULTS).status == "completed"
+    client = CutOff()
+    result = run(case, client, settings=DEFAULTS)
+    assert client.called().count(role) == 1
+    [cut] = [r for r in result.roles if r.role_id == role]
+    assert (cut.output, cut.error.category, cut.error.issues) == (None, "truncated", ())
+    assert result.status == "failed"
+
+
+@pytest.mark.parametrize("reason", [None, "tool_calls", "error"])
+def test_a_broken_reply_that_may_be_incomplete_is_not_repeated(case, waits, reason) -> None:
+    """R8A-01: only a reply that is known to be complete is worth correcting."""
+
+    class Unclear(RecordingClient):
+        async def complete(self, request):
+            answer = await super().complete(request)
+            broken = request.role_id == "jon_snow"
+            return Reply(text="{}", finish_reason=reason) if broken else answer
+
+    client = Unclear()
+    result = run(case, client, settings=DEFAULTS)
+    assert client.called().count("jon_snow") == 1
+    assert result.roles[0].error.category == "invalid_output"
+
+
+@pytest.mark.parametrize("place", ["top", "choice"])
+@pytest.mark.parametrize("code", [408, 429, 500, 502, 503, 504, 524])
+def test_an_error_after_the_provider_accepted_is_asked_only_once(case, waits, code, place) -> None:
+    """R8A-01, through the real client: one paid request, not two."""
+    error = failure(code)
+
+    def respond(request):
+        body = json.loads(request.content)
+        if body["model"] != "paid/jon_snow":
+            role = body["model"].removeprefix("paid/")
+            return answer(body=completion(valid_reply(role), model=body["model"]))
+        broken = completion("half", model=body["model"], choice={"finish_reason": "error"})
+        if place == "top":
+            return answer(body=broken | error, retry_after="1")
+        broken["choices"][0] |= error
+        return answer(body=broken, retry_after="1")
+
+    provider = Provider(respond)
+    models = PAID_SETUP["allowlist"].models
+    options = {"assignments": PAID_SETUP["assignments"], "approved": approved(*models)}
+    result = run(case, provider.client(*models), settings=DEFAULTS, **options)
+    asked = [body["model"] for body in provider.bodies]
+    assert asked.count("paid/jon_snow") == 1
+    assert (result.roles[0].status, waits) == ("uncertain", [])
+    assert result.roles[0].error.category == "provider_error"
 
 
 def test_broken_json_and_a_broken_contract_are_told_apart(case, waits) -> None:
@@ -235,9 +294,102 @@ def test_a_failure_keeps_what_the_provider_said_about_it(store, reviewer, start,
     assert second.status == "succeeded"
 
 
+def test_an_interrupted_answer_keeps_its_text_usage_and_cost(store, reviewer, start, case) -> None:
+    kept = Reply(
+        text="half an ans\x00",
+        http_status=200,
+        returned_model="test/model",
+        provider_request_id="gen-1",
+        output_tokens=9,
+        finish_reason="error",
+        actual_cost_usd=Decimal("0.004"),
+    )
+
+    async def interrupted() -> str:
+        raise OutcomeUnknown("secret", category="provider_error", details=kept)
+
+    trial = start(reviewer, settings=Settings(retry_delay_seconds=0))
+    client = RecordingClient(jon_snow=interrupted)
+    assert asyncio.run(run_stored_trial(store, trial, case, client)) == "failed"
+    record = store.get_trial(trial, reviewer)
+    [attempt] = record.roles[0].attempts
+    assert (attempt.status, attempt.error_category) == ("uncertain", "provider_error")
+    assert (record.roles[0].status, record.roles[0].output) == ("uncertain", None)
+    assert attempt.original_text == kept.text
+    for name in ("http_status", "returned_model", "output_tokens", "actual_cost_usd"):
+        assert getattr(attempt, name) == getattr(kept, name)
+    assert record.known_cost_usd == Decimal("0.004")
+
+
+@pytest.mark.parametrize("how", ["uncertain", "failed"])
+@pytest.mark.parametrize("text", ["half", None])
+def test_evidence_that_arrives_after_the_trial_ended_is_kept(
+    store, reviewer, start, how, text
+) -> None:
+    trial = start(reviewer)
+    store.advance_trial(trial, "running_advocates")
+    attempt = begin(store, trial)
+    store.reconcile_trial(trial, calls_are_over=True)
+    facts = {"actual_cost_usd": Decimal("0.004"), "http_status": 200}
+    details = CallDetails(**facts) if text is None else Reply(text=text, **facts)
+    for _ in range(2):
+        with pytest.raises(TrialEnded):
+            if how == "failed":
+                store.record_failure(attempt, "request_rejected", (), details)
+            else:
+                store.record_uncertain(attempt, "provider_error", details)
+    record = store.get_trial(trial, reviewer)
+    [saved] = record.roles[0].attempts
+    assert (saved.error_category, saved.actual_cost_usd) == ("interrupted", None)
+    [late] = saved.addenda
+    assert (late.original_text, late.actual_cost_usd) == (text, Decimal("0.004"))
+    assert record.latest_known_cost_usd == Decimal("0.004")
+
+
+@pytest.mark.parametrize("role", ["jon_snow", "judge_a"])
+def test_a_stored_cut_off_reply_keeps_its_evidence_and_is_no_result(
+    store, reviewer, start, case, role
+) -> None:
+    class CutOff(RecordingClient):
+        async def complete(self, request):
+            answer = await super().complete(request)
+            if request.role_id != role:
+                return answer
+            usage = {"output_tokens": 2000, "actual_cost_usd": Decimal("0.004")}
+            return Reply(text=answer.text, finish_reason="length", **usage)
+
+    trial = start(reviewer, settings=Settings(retry_delay_seconds=0))
+    client = CutOff()
+    assert asyncio.run(run_stored_trial(store, trial, case, client)) == "failed"
+    record = next(r for r in store.get_trial(trial, reviewer).roles if r.role_id == role)
+    [attempt] = record.attempts
+    assert (attempt.status, attempt.error_category) == ("failed", "truncated")
+    assert (attempt.original_text, attempt.finish_reason) == (valid_reply(role), "length")
+    assert (attempt.output_tokens, attempt.actual_cost_usd) == (2000, Decimal("0.004"))
+    assert record.output is None
+
+
+def test_the_store_itself_refuses_a_cut_off_reply(store, reviewer, start) -> None:
+    trial = start(reviewer)
+    store.advance_trial(trial, "running_advocates")
+    attempt = begin(store, trial)
+    cut = Reply(text=valid_reply("jon_snow"), finish_reason="length")
+    store.record_reply(attempt, cut)
+    # The saved reply decides, even if the caller leaves the reason out.
+    for reply in (cut, Reply(text=cut.text)):
+        with pytest.raises(OutputInvalid) as caught:
+            store.record_success(attempt, reply)
+        assert caught.value.category == "truncated"
+
+
 @pytest.mark.parametrize(
     ("text", "finish_reason", "category"),
-    [("{", "length", "truncated"), ("{", "stop", "invalid_json"), ("{}", "stop", "invalid_output")],
+    [
+        ("{", "length", "truncated"),
+        (valid_reply("jon_snow"), "length", "truncated"),
+        ("{", "stop", "invalid_json"),
+        ("{}", "stop", "invalid_output"),
+    ],
 )
 def test_a_saved_reply_is_judged_the_same_after_a_crash(
     store, reviewer, start, text, finish_reason, category

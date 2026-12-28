@@ -40,6 +40,18 @@ test("says that judges wait for all four arguments", () => {
   expect(card("Judge A")).toHaveTextContent("Waiting for all four arguments");
 });
 
+test("explains an error that came after the provider had started", () => {
+  const attempt: Attempt = {
+    number: 1,
+    status: "uncertain",
+    error: { category: "provider_error", issues: [] },
+  };
+  expect(attemptProblem(attempt)).toBe(
+    "Attempt 1 has an unknown outcome. The model service reported an error after it may have started the reply. " +
+      "It may still have been charged, so it wasn’t repeated.",
+  );
+});
+
 test("shows a completed trial without failure wording", () => {
   render(<TrialView trial={trialFixture} />);
   expect(screen.getByRole("status")).toHaveTextContent("Trial complete");

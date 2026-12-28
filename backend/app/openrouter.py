@@ -31,27 +31,26 @@ CONNECT_SECONDS = 10
 MAX_REPLY_BYTES = 5_000_000
 KINDS = {role.id: role.kind for role in ROLES}
 
-# What went wrong, and whether one retry can help. By the provider's own type, or else its code.
-Failure = tuple[FailureCategory, bool]
-OTHER: Failure = ("model_error", False)
-TYPES: dict[str, Failure] = {
-    "authentication": ("authentication_failed", False),
-    "payment_required": ("insufficient_credits", False),
-    "content_policy_violation": ("content_refused", False),
-    "refusal": ("content_refused", False),
-    "max_tokens_exceeded": ("truncated", False),
-    "rate_limit_exceeded": ("rate_limited", True),
-    "provider_overloaded": ("provider_unavailable", True),
-    "provider_unavailable": ("provider_unavailable", True),
+# What went wrong, by the provider's own type or else its code. These last, so asking again is
+# pointless whether or not any work was done.
+LASTING_TYPES: dict[str, FailureCategory] = {
+    "authentication": "authentication_failed",
+    "payment_required": "insufficient_credits",
+    "content_policy_violation": "content_refused",
+    "refusal": "content_refused",
+    "max_tokens_exceeded": "truncated",
 }
-CODES: dict[int, Failure] = {
-    401: ("authentication_failed", False),
-    402: ("insufficient_credits", False),
-    408: ("provider_unavailable", True),
-    429: ("rate_limited", True),
+LASTING_CODES: dict[int, FailureCategory] = {
+    401: "authentication_failed",
+    402: "insufficient_credits",
 }
-# These say that the model never started. After any other server error it may have.
-CERTAIN_SERVER_ERRORS = {502, 503, 529}
+# These pass. As the status of the response itself they are documented as refusals before any work
+# began. Within an answer, or together with another type, they are not: OpenRouter sends status 200
+# as soon as a provider accepts. 502 is left out because it also stands for an invalid answer.
+REFUSALS: dict[int, FailureCategory] = {429: "rate_limited", 503: "provider_unavailable"}
+REFUSAL_TYPES = {None, "rate_limit_exceeded", "provider_overloaded"}
+# Credit that is only held by calls in progress. It passes, but only after the wait asked for.
+IN_FLIGHT = "openrouter_in_flight_budget"
 
 
 class OpenRouterClient:
@@ -153,47 +152,37 @@ def _read(
     model: RegisteredModel, status: int, headers: httpx2.Headers, content: bytes, latency_ms: int
 ) -> Reply:
     body = _parse(content)
+    known = body if isinstance(body, dict) else {}
     wait = _requested_wait(headers)
-    if status != 200:
-        if 500 <= status and (status not in CERTAIN_SERVER_ERRORS or not _is_error(body)):
-            raise OutcomeUnknown(f"Status {status}")
-        if status == 408:
-            raise OutcomeUnknown("Status 408")
-        body = body if isinstance(body, dict) else {}
-    elif body is None:
-        raise OutcomeUnknown("The reply can't be read")
-    elif not isinstance(body, dict):
-        body = {}
-
     details = CallDetails(
-        **_metadata(body),
+        **_metadata(known),
         latency_ms=latency_ms,
         http_status=status,
         retry_after_ms=None if wait is None else round(wait * 1000),
     )
-    choice = _first(body.get("choices"))
-    error = body.get("error") or choice.get("error")
-    if status != 200 or error or details.finish_reason == "error":
-        category, retryable = _failure(status, error if isinstance(error, dict) else {})
-        if headers.get("X-Should-Retry", "").lower() == "false":
-            retryable = False
-        raise ModelError(
-            category, retryable=retryable, category=category, retry_after=wait, details=details
-        )
-
+    choice = _first(known.get("choices"))
     message = choice.get("message")
-    text = message.get("content") if isinstance(message, dict) else ()
+    text = message.get("content") if isinstance(message, dict) else None
     refusal = message.get("refusal") if isinstance(message, dict) else None
-    if text is None:
-        text = refusal if isinstance(refusal, str) else ""
-    if not isinstance(text, str):
-        raise ModelError("Unknown form", retryable=False, details=details)
-    reply = Reply(
+    if isinstance(text, str):
+        details = _reply(text, details)
+
+    error = known.get("error") or choice.get("error")
+    if status != 200 or error or details.finish_reason == "error":
+        raise _failure(status, headers, known, error, details)
+    if text is None and isinstance(message, dict):
+        details = _reply(refusal if isinstance(refusal, str) else "", details)
+    if not isinstance(details, Reply):
+        raise OutcomeUnknown("The answer has an unknown form", details=details)
+    if category := _unacceptable(model, details, refusal):
+        raise ModelError(category, retryable=False, category=category, details=details)
+    return details
+
+
+def _reply(text: str, details: CallDetails) -> Reply:
+    return Reply(
         text=text, **{field.name: getattr(details, field.name) for field in fields(CallDetails)}
     )
-    if category := _unacceptable(model, reply, refusal):
-        raise ModelError(category, retryable=False, category=category, details=reply)
-    return reply
 
 
 def _unacceptable(model: RegisteredModel, reply: Reply, refusal: Any) -> FailureCategory | None:
@@ -209,23 +198,54 @@ def _unacceptable(model: RegisteredModel, reply: Reply, refusal: Any) -> Failure
     return None
 
 
-def _failure(status: int, error: Mapping[str, Any]) -> Failure:
-    """Classify an error, whether it is the whole response or arrived within one."""
+def _failure(
+    status: int,
+    headers: httpx2.Headers,
+    body: Mapping[str, Any],
+    error: Any,
+    details: CallDetails,
+) -> ModelError | OutcomeUnknown:
+    """Tell lasting problems, refusals before any work began, and everything else apart.
+
+    Everything else may have been billed, so it is an unknown outcome and never repeated.
+    """
+    explained = isinstance(error, dict)
+    error = error if explained else {}
     metadata = error.get("metadata")
     metadata = metadata if isinstance(metadata, dict) else {}
     code = error.get("code") if status == 200 else status
-    if type(code) is not int:
-        code = 0
-    if code == 402 and metadata.get("limit_source") == "openrouter_in_flight_budget":
-        return "rate_limited", True  # Credit is only held by calls that are still running.
+    code = code if type(code) is int else 0
     kind = metadata.get("error_type")
-    if isinstance(kind, str) and kind in TYPES:
-        return TYPES[kind]
-    if code in CODES:
-        return CODES[code]
-    if code >= 500:
-        return "provider_unavailable", True
-    return ("request_rejected", False) if code >= 300 else OTHER
+    kind = kind if isinstance(kind, str) else None
+
+    def certain(category: FailureCategory, retryable: bool = False) -> ModelError:
+        if headers.get("X-Should-Retry", "").lower() == "false":
+            retryable = False
+        wait = _requested_wait(headers)
+        return ModelError(
+            category, retryable=retryable, category=category, retry_after=wait, details=details
+        )
+
+    untouched = status != 200 and explained and not _shows_work(body, details)
+    if code == 402 and metadata.get("limit_source") == IN_FLIGHT:
+        if untouched:
+            return certain("rate_limited", retryable=bool(_retry_after(headers)))
+    elif kind in LASTING_TYPES:
+        return certain(LASTING_TYPES[kind])
+    elif code in LASTING_CODES:
+        return certain(LASTING_CODES[code])
+    elif untouched and code in REFUSALS and kind in REFUSAL_TYPES:
+        return certain(REFUSALS[code], retryable=True)
+    elif 300 <= code < 500 and code not in {408, 429}:
+        return certain("request_rejected")
+    if status != 200 and not explained:
+        return OutcomeUnknown(f"Status {status} without a readable reason", details=details)
+    return OutcomeUnknown(f"Status {status}", category="provider_error", details=details)
+
+
+def _shows_work(body: Mapping[str, Any], details: CallDetails) -> bool:
+    """Whether a refusal contradicts itself, by reporting an answer, usage or a cost."""
+    return bool(body.get("choices") or details.output_tokens or details.actual_cost_usd)
 
 
 def _metadata(body: Mapping[str, Any]) -> dict[str, Any]:
@@ -256,10 +276,6 @@ def _parse(content: bytes) -> Any:
         return None
 
 
-def _is_error(body: Any) -> bool:
-    return isinstance(body, dict) and isinstance(body.get("error"), dict)
-
-
 def _first(choices: Any) -> dict[str, Any]:
     found = choices[0] if isinstance(choices, list) and choices else None
     return found if isinstance(found, dict) else {}
@@ -267,18 +283,23 @@ def _first(choices: Any) -> dict[str, Any]:
 
 def _requested_wait(headers: httpx2.Headers) -> float | None:
     """Seconds until a retry is welcome, or None if the provider doesn't say."""
-    if value := headers.get("Retry-After"):
-        try:
-            seconds = float(value)
-        except ValueError:
-            try:
-                until = parsedate_to_datetime(value)
-            except ValueError:
-                return None
-            until = until if until.tzinfo else until.replace(tzinfo=UTC)
-            seconds = max(0.0, (until - datetime.now(UTC)).total_seconds())
-        return seconds if 0 <= seconds < 86_400 else None
+    if headers.get("Retry-After"):
+        return _retry_after(headers)
     reset = headers.get("X-RateLimit-Reset", "")
     if re.fullmatch(r"\d{13}", reset):
         return max(0.0, int(reset) / 1000 - time.time())
     return None
+
+
+def _retry_after(headers: httpx2.Headers) -> float | None:
+    value = headers.get("Retry-After", "")
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            until = parsedate_to_datetime(value)
+        except ValueError:
+            return None
+        until = until if until.tzinfo else until.replace(tzinfo=UTC)
+        seconds = max(0.0, (until - datetime.now(UTC)).total_seconds())
+    return seconds if 0 <= seconds < 86_400 else None

@@ -140,6 +140,8 @@ function unknownReason(category: string): string {
       return "The app stopped during this call.";
     case "outcome_unknown":
       return "The connection was lost after the request was sent.";
+    case "provider_error":
+      return "The model service reported an error after it may have started the reply.";
     default:
       return "Something went wrong after the request was sent.";
   }

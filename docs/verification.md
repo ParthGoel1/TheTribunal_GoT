@@ -1017,3 +1017,9 @@ One call to each model with the invented case, in its Version 2 role, 28 Decembe
 - **State left behind:** the container `tribunal-live-dev` runs locally with this trial. Its budget is 0, so nothing more can start.
 - **Not done:** no push, deployment, account change or Turn 9 work.
 - **Review status:** waiting for the owner's review.
+
+## Turn 8B, zero data retention check (28 December 2026, started 18:59)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `ecf4f7d`.
+- **Owner's instructions (summary):** the course instructor supplied the key, and the owner doesn't control its account, limit or privacy settings. Don't try to change them or ask for another key. The ceiling of $0.80 includes everything already spent. Before the official case is run, find out whether the chosen endpoints support explicit zero-data-retention routing for each request, and report problems.
+- **Excluded:** the official case, account settings, and changes to what the app sends.

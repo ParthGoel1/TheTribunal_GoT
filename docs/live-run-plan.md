@@ -109,7 +109,7 @@ $0.20 covers one trial of each version and little more. `set 0 --note "Stop"` pr
 
 The owner does this, in the macOS Terminal app rather than a terminal inside a coding assistant, which may be able to read it.
 
-1. At https://openrouter.ai/settings/keys, create a key only for this, with a **credit limit of $1 that never resets**. (The owner decided to use the existing key with a $5 limit for the tests with invented material.) Switch automatic top-up off. This limit also covers whatever our own budget can't see.
+1. At https://openrouter.ai/settings/keys, create a key only for this, with a **credit limit of $1 that never resets**. **This doesn't apply to the key in use:** the course instructor supplied it with a $5 limit, and its account settings aren't the owner's to change. Our own ceiling of $0.80 is the only guard. Switch automatic top-up off. This limit also covers whatever our own budget can't see.
 2. Save it in the macOS keychain. The command asks for the key without showing it, so it stays out of the shell history:
 
 ```bash

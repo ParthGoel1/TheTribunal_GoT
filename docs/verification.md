@@ -1111,3 +1111,23 @@ These are normal limits of the models. Prompts and models weren't changed becaus
 - **Unchanged limits:** the rate-limited call still has an unknown cost and counts at its reservation. `zdr: true` isn't sent, and OpenAI and Google may keep the Version 2 text they received to prevent abuse. Logging in the key's account can't be checked.
 - **Deadline:** `spec.md` now says 29 December 2026, 23:55 IST, as the owner reported from course Session 9, slide 25.
 - **Not done:** paid calls, account changes, production hosting, Turn 9.
+
+## Turn 9: human judgment and product experience (28 December 2026, started 19:39)
+
+- **Pre-run commit:** the commit containing this heading, made on a clean tree at `79721bb`, before any implementation.
+- **Owner's instructions (summary):** build the optional human judgment in database, API and frontend. Redesign the reviewer's pages: separate case, setup and history pages, a compact header, a completed trial arranged for reading and deciding, aligned verdicts, and the case record within reach. Keep the visual identity.
+- **Scope:** FR-01 to FR-03, FR-08 to FR-12, FR-15, FR-18, FR-19, NFR-01, NFR-02, NFR-05, NFR-07, AC-05, AC-10, AC-12, AC-15, AC-19 (part), AC-26.
+- **Excluded:** paid calls, live inference, the key, changes to prompts, profiles, models or orchestration, comparison, rerun, publication, exports, merging and deployment. No judgment is recorded for the owner.
+- **Data:** the original database is only read. Pages are inspected on a disposable copy, and judgments are written only by test reviewers there.
+
+### Design direction before building
+
+| Problem seen | Direction |
+|---|---|
+| The same illustrated masthead on every page | Keep it for visitors. Signed-in pages get a slim damson bar with a small version of the arches |
+| Setup below the whole case, one address for both | `/` for the case, `/new-trial` for the setup, `/trials` for the history |
+| Three long judgments side by side, misaligned by retry messages | Three aligned seats with only the verdict and its author, then one reader for the full text. Side by side remains a choice on wide screens |
+| Claims and evidence look alike | Numbered claims, with each piece of evidence labeled and set apart |
+| Checking a claim means leaving the trial | The trial's own case record in a drawer, read from its snapshot |
+| Costs and setup at the end, progress first | Identity, time and cost in the page header. Progress and attempts go into the execution details once a trial has ended |
+| Nowhere to decide | **Your judgment**, the only damson section on the page |

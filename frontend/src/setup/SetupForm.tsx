@@ -3,13 +3,15 @@ import { ApiError, isSignedOut } from "../api";
 import { runSample, scenarios, type Scenario, type Trial } from "../results/trial";
 import { navigate } from "../router";
 import { SessionEnd } from "../session/session";
+import { refusal } from "../trials/refusal";
 import { behaviors, startTrial, type Behavior } from "../trials/trials";
 import { Button } from "../ui/Button";
 import { StatusMessage } from "../ui/StatusMessage";
 import { checkConfiguration, type ModelList } from "./api";
 import { configurationIssues, type Assignments, type Issue, type Mode } from "./configuration";
+import { CostEstimate } from "./CostEstimate";
 import { ModelSelect } from "./ModelSelect";
-import { roleGroups, roleIds, roleNames } from "./roles";
+import { issueText, roleGroups, roleIds } from "./roles";
 import type { Access } from "./TrialSetup";
 
 type CheckState =
@@ -31,11 +33,19 @@ type SetupFormProps = {
 };
 
 export function SetupForm({ list, access, onSample }: SetupFormProps) {
-  const [mode, setMode] = useState<Mode>("single_model");
-  const [sharedModel, setSharedModel] = useState(list.models[0]?.id ?? "");
-  const [ownModels, setOwnModels] = useState<Assignments>(() =>
-    Object.fromEntries(roleIds.map((role, index) => [role, list.models[index]?.id ?? ""])),
+  const usable = list.models.filter((model) => model.problem === null);
+  const approved = Object.fromEntries(
+    usable.map((model) => [model.id, model.underlying_model ?? model.id]),
   );
+  const [mode, setMode] = useState<Mode>("single_model");
+  const [sharedModel, setSharedModel] = useState(usable[0]?.id ?? "");
+  const [ownModels, setOwnModels] = useState<Assignments>(() => {
+    const names = Object.keys(approved);
+    const distinct = names.filter(
+      (id, index) => names.findIndex((other) => approved[other] === approved[id]) === index,
+    );
+    return Object.fromEntries(roleIds.map((role, index) => [role, distinct[index] ?? ""]));
+  });
   const [scenario, setScenario] = useState<Scenario>("completed");
   const [reuse, setReuse] = useState(false);
   const [behavior, setBehavior] = useState<Behavior>("completed");
@@ -51,7 +61,6 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
     mode === "single_model"
       ? Object.fromEntries(roleIds.map((role) => [role, sharedModel]))
       : ownModels;
-  const approved = list.models.map((model) => model.id);
   const issues = configurationIssues(mode, assignments, approved);
   const problemFor = (role: string) =>
     issues.find((issue) => issue.path === `assignments.${role}`)?.message;
@@ -127,7 +136,7 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
             mode,
             assignments,
             recovery_allowed: reuse,
-            behavior,
+            ...(list.synthetic ? { behavior } : {}),
           });
           if (!signal.aborted) navigate(`/trials/${id}`);
           return { status: "starting" };
@@ -156,15 +165,15 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
     );
   };
 
-  const canStart = access === "signed_in" && list.synthetic;
+  const canStart = access === "signed_in";
   const offersSamples = access !== "signed_in" && list.synthetic;
 
   return (
     <form ref={form} onSubmit={submit} noValidate>
       {list.synthetic && (
         <p className="setup-note">
-          These are placeholder models for development. They aren’t real and can’t produce arguments
-          or judgments.
+          Trials are simulated for now. These are placeholder models: a fake model writes the text,
+          and no AI is used.
         </p>
       )}
 
@@ -235,20 +244,23 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
               </p>
             </div>
           </div>
-          <div className="field">
-            <label htmlFor="behavior">What the fake model does</label>
-            <select
-              id="behavior"
-              value={behavior}
-              onChange={(event) => change(() => setBehavior(event.target.value as Behavior))}
-            >
-              {behaviors.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {list.synthetic && (
+            <div className="field">
+              <label htmlFor="behavior">What the fake model does</label>
+              <select
+                id="behavior"
+                value={behavior}
+                onChange={(event) => change(() => setBehavior(event.target.value as Behavior))}
+              >
+                {behaviors.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <CostEstimate mode={mode} assignments={assignments} complete={issues.length === 0} />
         </>
       )}
 
@@ -279,36 +291,25 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
           </Button>
         )}
         <Button disabled={!canStart} aria-describedby="start-note" onClick={start}>
-          {canStart ? "Start simulated trial" : "Start trial"}
+          {!canStart
+            ? "Start trial"
+            : list.synthetic
+              ? "Start simulated trial"
+              : "Start paid trial"}
         </Button>
-        <p id="start-note">{startNote(access, canStart)}</p>
+        <p id="start-note">{startNote(access, list.synthetic)}</p>
       </div>
       <CheckResult check={check} issues={issues} />
     </form>
   );
 }
 
-function startNote(access: Access, canStart: boolean): string {
-  if (canStart) return "A fake model writes placeholder text. It’s saved, and it costs nothing.";
+function startNote(access: Access, synthetic: boolean): string {
   if (access === "signed_out") return "Sign in to start a trial.";
   if (access === "unavailable") return "This server can’t save trials, so none can be started.";
-  return "Real models can’t be used yet.";
-}
-
-function refusal(code: string): string {
-  switch (code) {
-    case "case_assets_missing":
-    case "case_assets_invalid":
-      return "The trial wasn’t started, because the approved case files aren’t available on this server.";
-    case "storage_unavailable":
-      return "The trial wasn’t started, because it can’t be saved right now. Try again in a moment.";
-    case "tribunal_busy":
-      return "Another trial is running. Try again when it has finished.";
-    case "try_again":
-      return "Your other trial has just finished. Start again if you still want a new one.";
-    default:
-      return "The trial wasn’t started, because of a problem on the server. Try again in a moment.";
-  }
+  return synthetic
+    ? "A fake model writes placeholder text. It’s saved, and it costs nothing."
+    : "This asks real models and costs money.";
 }
 
 function CheckResult({ check, issues }: { check: CheckState; issues: Issue[] }) {
@@ -347,14 +348,8 @@ function CheckResult({ check, issues }: { check: CheckState; issues: Issue[] }) 
     case "rejected":
       return (
         <StatusMessage kind="error">
-          The server didn’t accept this setup.{" "}
-          {check.issues.map((issue) => `${roleName(issue.path)}${issue.message}.`).join(" ")}
+          The server didn’t accept this setup. {check.issues.map(issueText).join(" ")}
         </StatusMessage>
       );
   }
-}
-
-function roleName(path: string): string {
-  const name = roleNames[path.replace("assignments.", "")];
-  return name ? `${name}: ` : "";
 }

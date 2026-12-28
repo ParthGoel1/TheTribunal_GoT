@@ -1,14 +1,16 @@
 """The fixed two-stage workflow: four independent advocates, then three independent judges.
 
 Both versions use this one pipeline; only the role-to-model mapping differs. A role gets one
-retry, and only after a failure that is certain. A call with an unknown outcome is never repeated,
-because it may have been answered and billed.
+retry, and only after a refusal before any work began or a complete reply in the wrong format. A
+call with an unknown or interrupted outcome is never repeated, because it may have been billed.
 """
 
 import asyncio
 import logging
-from collections.abc import Callable, Collection, Coroutine, Iterable, Mapping
+import random
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from time import monotonic
 from typing import Annotated, Any, Protocol
 
 from pydantic import Field
@@ -18,12 +20,23 @@ from app.contracts import (
     AdvocateResult,
     JudgeResult,
     OutputInvalid,
+    check_response,
     parse_advocate_result,
     parse_judge_result,
 )
 from app.issues import Issue
-from app.journal import DoubtCategory, Frozen, Journal, MemoryJournal, Reply, TrialResult
-from app.model_config import Mode, configuration_issues
+from app.journal import (
+    CallDetails,
+    DoubtCategory,
+    FailureCategory,
+    Frozen,
+    Journal,
+    MemoryJournal,
+    Reply,
+    TrialResult,
+    TrialStopped,
+)
+from app.model_config import DEFAULT_OUTPUT_TOKENS, Mode, configuration_issues
 from app.prompts import (
     ADVOCATES,
     JUDGES,
@@ -37,10 +50,17 @@ from app.roles import Role
 
 logger = logging.getLogger(__name__)
 
+# The finish reason of a reply that its model completed. OpenRouter uses the same names for all.
+COMPLETE = "stop"
+
 OUTPUT_SCHEMAS = {
     "advocate": AdvocateResult.model_json_schema(),
     "judge": JudgeResult.model_json_schema(),
 }
+
+
+# Spreads retries, so that roles refused together don't all come back at the same moment.
+MAX_JITTER_SECONDS = 5
 
 
 class Settings(Frozen):
@@ -50,10 +70,25 @@ class Settings(Frozen):
     """
 
     temperature: Annotated[float, Field(ge=0, le=2)] = 0.7
-    max_output_tokens: Annotated[int, Field(gt=0)] = 2000
+    max_output_tokens: Annotated[int, Field(gt=0)] = DEFAULT_OUTPUT_TOKENS
+    # One call. Provisional until real models have been measured.
     timeout_seconds: Annotated[float, Field(gt=0)] = 90
     concurrency: Annotated[int, Field(ge=1)] = 4
-    retry_delay_seconds: Annotated[float, Field(ge=0)] = 1
+    # Before the one retry, if the provider doesn't say how long to wait.
+    retry_delay_seconds: Annotated[float, Field(ge=0)] = 2
+    rate_limit_delay_seconds: Annotated[float, Field(ge=0)] = 15
+    # A longer requested wait ends the role instead.
+    max_retry_after_seconds: Annotated[float, Field(ge=0)] = 60
+    # Until when calls may run, counted from the start of the trial. No call is sent that could
+    # still be running then. Two stages of two calls and one wait take at most 490 seconds; the
+    # rest is for saving. The last results may still be saved after it (see docs/inference.md).
+    deadline_seconds: Annotated[float, Field(gt=0)] = 540
+
+    @property
+    def longest_wait_seconds(self) -> float:
+        """The longest time in which a healthy trial may have no call in progress."""
+        delays = (self.retry_delay_seconds, self.rate_limit_delay_seconds)
+        return max(*delays, self.max_retry_after_seconds) + MAX_JITTER_SECONDS
 
 
 @dataclass(frozen=True)
@@ -68,23 +103,52 @@ class ModelRequest:
 
 
 class ModelError(Exception):
-    """The call certainly produced no reply: it was refused, or it was never sent."""
+    """The call certainly gave no usable reply.
 
-    def __init__(self, message: str = "", *, retryable: bool = True) -> None:
+    It is `retryable` only if the request never left or was refused before any work began.
+    Otherwise it may have cost something, and `details` holds whatever the provider said about it.
+    """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        retryable: bool = True,
+        category: FailureCategory = "model_error",
+        retry_after: float | None = None,
+        details: CallDetails | None = None,
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.category = category
+        self.retry_after = retry_after
+        self.details = details
 
 
 class OutcomeUnknown(Exception):
-    """The request was sent, but it isn't known whether it was answered and billed."""
+    """The request was sent, and it may have been answered and billed. It is never repeated.
+
+    `details` holds what is known, for example half an answer and its cost.
+    """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        category: DoubtCategory = "outcome_unknown",
+        details: CallDetails | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.category = category
+        self.details = details
 
 
 class ModelClient(Protocol):
     async def complete(self, request: ModelRequest) -> Reply:
         """Send one request, once. A client must not retry by itself.
 
-        Raise ModelError only when it is certain that no reply was produced. Any other error,
-        including a timeout, counts as an unknown outcome.
+        Raise a retryable ModelError only when it is certain that no work was done. Any other
+        error, including a timeout, counts as an unknown outcome.
         """
         ...
 
@@ -99,7 +163,7 @@ async def run_trial(
     case: Case,
     mode: Mode,
     assignments: Mapping[str, str],
-    approved: Collection[str],
+    approved: Mapping[str, str],
     client: ModelClient,
     settings: Settings | None = None,
 ) -> TrialResult:
@@ -120,7 +184,21 @@ async def conduct_trial(
 ) -> None:
     """Run both stages, reporting each step to the journal. If the journal can't record a step,
     its error ends the trial after the calls already in progress have settled."""
+    try:
+        await _run_stages(case, assignments, client, settings, journal)
+    except TrialStopped as stop:
+        await journal.finish("failed", stop.category)
+
+
+async def _run_stages(
+    case: Case,
+    assignments: Mapping[str, str],
+    client: ModelClient,
+    settings: Settings,
+    journal: Journal,
+) -> None:
     limit = asyncio.Semaphore(settings.concurrency)
+    clock = _Clock(settings)
 
     def play[T: AdvocateResult | JudgeResult](
         role: Role, prompt: Prompt, parse: Callable[[str], T]
@@ -132,7 +210,7 @@ async def conduct_trial(
             output_schema=OUTPUT_SCHEMAS[role.kind],
             settings=settings,
         )
-        return _play_role(request, parse, client, journal, limit)
+        return _play_role(request, parse, client, journal, limit, clock)
 
     async def advocate(role: Role) -> tuple[AdvocateResult | None, bool]:
         """Return the argument, and whether it was reused."""
@@ -176,48 +254,89 @@ async def _play_role[T: AdvocateResult | JudgeResult](
     client: ModelClient,
     journal: Journal,
     limit: asyncio.Semaphore,
+    clock: "_Clock",
 ) -> T | None:
     """Ask one role, with at most one retry. Returns None if there is no valid result."""
     original = request.prompt
     while True:
         async with limit:
-            attempt = await journal.begin(request.role_id)
+            if not clock.allows_call():
+                raise TrialStopped("deadline_passed")
+            attempt = await journal.begin(request)
+            # Recording it can take most of a minute. Nothing may be awaited between this check and
+            # the call, so an attempt is either recorded as unsent or counts as possibly billed.
+            if not clock.allows_call():
+                await journal.not_sent(attempt)
+                raise TrialStopped("deadline_passed")
             reply = await _call(request, client)
             if isinstance(reply, ModelError):
-                await journal.failed(attempt, "model_error")
+                await journal.failed(attempt, reply.category, (), reply.details)
                 if not reply.retryable:
                     return None
-            elif isinstance(reply, str):
-                await journal.uncertain(attempt, reply)
+            elif isinstance(reply, OutcomeUnknown):
+                await journal.uncertain(attempt, reply.category, reply.details)
                 return None
             else:
                 # Saved before it is checked, so that a paid reply can't be lost by what follows.
                 await journal.received(attempt, reply)
                 try:
-                    output = parse(reply.text)
+                    output = check_response(parse, reply.text, reply.finish_reason)
                 except OutputInvalid as error:
-                    await journal.failed(attempt, "invalid_output", error.issues, reply)
+                    await journal.failed(attempt, error.category, error.issues, reply)
+                    if reply.finish_reason != COMPLETE:
+                        # The same limit would cut it off again, or it was interrupted.
+                        return None
                     request = replace(request, prompt=retry_prompt(original, error.issues))
                 else:
                     await journal.succeeded(attempt, reply, output)
                     return output
         if attempt.number >= MAX_ATTEMPTS:
             return None
-        if isinstance(reply, ModelError):
-            await asyncio.sleep(request.settings.retry_delay_seconds)
+        wait = _wait_before_retry(reply, request.settings) if isinstance(reply, ModelError) else 0
+        if wait is None or not clock.allows_call(wait):
+            return None
+        if wait:
+            await _pause(wait)
 
 
-async def _call(request: ModelRequest, client: ModelClient) -> Reply | ModelError | DoubtCategory:
+class _Clock:
+    """The deadline of one trial, counted from when it starts to run."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.call_seconds = settings.timeout_seconds
+        self.ends = monotonic() + settings.deadline_seconds
+
+    def allows_call(self, wait: float = 0) -> bool:
+        """Whether a call sent after this wait must be over by the deadline."""
+        return monotonic() + wait + self.call_seconds <= self.ends
+
+
+def _wait_before_retry(error: ModelError, settings: Settings) -> float | None:
+    """None if the provider asks for more patience than a trial has."""
+    if error.retry_after is not None:
+        delay = error.retry_after
+        if delay > settings.max_retry_after_seconds:
+            return None
+    elif error.category == "rate_limited":
+        delay = settings.rate_limit_delay_seconds
+    else:
+        delay = settings.retry_delay_seconds
+    return delay + random.uniform(0, min(delay, MAX_JITTER_SECONDS))
+
+
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
+async def _call(request: ModelRequest, client: ModelClient) -> Reply | ModelError | OutcomeUnknown:
     """Make one call. Error messages may hold provider or model text, so they are not kept."""
     try:
         async with asyncio.timeout(request.settings.timeout_seconds):
             return await client.complete(request)
-    except ModelError as error:
+    except (ModelError, OutcomeUnknown) as error:
         return error
     except TimeoutError:
-        return "timeout"
-    except OutcomeUnknown:
-        return "outcome_unknown"
+        return OutcomeUnknown(category="timeout")
     except Exception as error:
         logger.error("Role %s failed unexpectedly: %s", request.role_id, type(error).__name__)
-        return "internal_error"
+        return OutcomeUnknown(category="internal_error")

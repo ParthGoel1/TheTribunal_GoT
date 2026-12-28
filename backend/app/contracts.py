@@ -91,12 +91,40 @@ _ITEM_COUNTS: dict[str, tuple[Callable[[int], bool], str]] = {
 
 
 class OutputInvalid(Exception):
-    """A response breaks its contract. Issues never repeat the response's own text,
-    so they can safely be sent back to the model as retry feedback."""
+    """A response breaks its contract or was cut off. Issues never repeat the response's own
+    text, so they can safely be sent back to the model as retry feedback."""
 
-    def __init__(self, issues: tuple[Issue, ...]) -> None:
+    def __init__(self, issues: tuple[Issue, ...], truncated: bool = False) -> None:
         super().__init__(f"Output does not meet its contract ({len(issues)} issues)")
         self.issues = issues
+        self.truncated = truncated
+
+    @property
+    def category(self) -> Literal["truncated", "invalid_json", "invalid_output"]:
+        """Whether it is complete, whether it is JSON at all, or JSON that breaks the contract."""
+        if self.truncated:
+            return "truncated"
+        broken = any(issue.code == "invalid_json" for issue in self.issues)
+        return "invalid_json" if broken else "invalid_output"
+
+
+# The finish reason of a response that reached its output limit.
+TRUNCATED = "length"
+
+
+def check_response[T](parse: Callable[[str], T], raw: str, finish_reason: str | None) -> T:
+    """Parse a response that is known not to be cut off.
+
+    A response that reached its limit is refused even if it happens to parse: the provider says
+    that the model had more to write. Everything that accepts new results must use this.
+    """
+    if finish_reason != TRUNCATED:
+        return parse(raw)
+    try:
+        parse(raw)
+    except OutputInvalid as error:
+        raise OutputInvalid(error.issues, truncated=True) from None
+    raise OutputInvalid((), truncated=True)
 
 
 def parse_advocate_result(raw: str) -> AdvocateResult:

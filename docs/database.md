@@ -25,7 +25,8 @@ erDiagram
 | `snapshots` | The exact case, profiles, prompts, schemas and settings, stored once per SHA-256 hash. |
 | `trials` | Owner, snapshot, version, model configuration, status, timestamps, publication time, and whether the models were synthetic. |
 | `role_executions` | One row for each of the seven roles: assigned model, status, accepted output, and the source attempt if an argument was reused. |
-| `model_calls` | One row per attempt: requested and returned model, original reply, validation issues, tokens, latency, and actual, estimated and reserved cost. |
+| `model_calls` | One row per attempt: requested and returned model, original reply, validation issues, provider, finish reason, requested settings, tokens, latency, HTTP status, requested wait, and actual, estimated and reserved cost. |
+| `inference_budgets` | Limits for paid calls. Rows are only added, and the latest one applies. |
 | `call_addenda` | What became known about a call after its outcome was recorded: a late reply, or later usage and cost. Rows are only added. |
 | `human_judgments` | The reviewer's own optional verdict, apart from every AI result. No feature uses it yet. |
 
@@ -35,7 +36,7 @@ Sample results are never stored here.
 
 - **Trial:** `queued` → `running_advocates` → `running_judges` → `completed` or `completed_recovered`. Any unfinished state can become `failed`. A finished trial never restarts.
 - **Role:** `pending` → `running` → `succeeded`, `failed` or `uncertain`. `failed` can run once more. An advocate that is `failed` or `uncertain` can become `recovered`.
-- **Attempt:** `pending` → `received` → `succeeded` or `failed`. A call without a reply goes from `pending` to `failed` (certainly no result) or `uncertain` (unknown). An `uncertain` attempt can still receive its reply while its trial runs. After that, nothing about an attempt changes.
+- **Attempt:** `pending` → `received` → `succeeded` or `failed`. A call without a reply goes from `pending` to `failed` (certainly no result, or `not_sent`) or `uncertain` (unknown). An `uncertain` attempt can still receive its reply while its trial runs. After that, nothing about an attempt changes.
 
 ## What PostgreSQL enforces by itself
 
@@ -50,14 +51,17 @@ Constraints and triggers apply these rules, so a bug in the application can't br
 - Snapshots, trial setup, accepted outputs, saved replies and finished attempts can't be changed. No attempt of a finished trial can change at all. Trials, roles, attempts, snapshots and addenda can't be deleted.
 - Addenda can't be changed. A late reply is accepted only for an `uncertain` attempt of a finished trial, and only once.
 - Every role and attempt uses the model assigned at the start.
+- No paid trial or attempt is saved unless the budget covers its reservation (see [inference.md](inference.md)). A simulated trial can't have a cost.
+- Paid trials and attempts can only be saved by a `READ COMMITTED` transaction. Others are refused with `unsafe_isolation`.
+- Only a `pending` attempt can become `not_sent`, only with a cost of zero, and only if nothing from a provider is on record for it.
 - A human judgment belongs to the owner of its trial. Only completed trials can be published.
 
-The database's owner account can still disable triggers. A hosted database should give the application a more limited account; that is not set up yet.
+The rules hold for every account that can only read and write rows. The database's owner account can still disable triggers. A hosted database should give the application a more limited account; that is not set up yet.
 
 ## Making a call safely
 
 1. `begin_attempt` commits a `pending` row before anything is sent.
-2. The call is made, once.
+2. The deadline is checked again. A call that no longer fits is saved as `not_sent`, and nothing is sent. Otherwise the call is made, once.
 3. `record_reply` commits the reply exactly as it arrived, before it is checked.
 4. `record_success` or `record_failure` saves the outcome of the check with the role. A call without a reply uses `record_failure` or `record_uncertain` instead.
 
@@ -68,9 +72,10 @@ If a save fails for a temporary reason, only the save is repeated, for at most 4
 | Result of the call | Meaning | Next step |
 |---|---|---|
 | Valid reply | `succeeded` | Done |
-| Reply that breaks the contract | `failed` | One retry: same model, whole original prompt, plus our own list of format problems |
-| The provider refused, or the request was never sent | `failed` | One retry with the same prompt, unless the refusal is permanent |
-| Timeout, lost connection or unexpected error after sending | `uncertain` | **Never repeated**, because it may have been answered and billed |
+| Reply that breaks the contract | `failed` | One retry: same model, whole original prompt, plus our own list of format problems. None if the reply was cut off by its length limit |
+| The provider refused before any work, or couldn't be reached | `failed` | One retry with the same prompt after a wait, unless the problem is lasting. [inference.md](inference.md) lists every case |
+| No time was left to send it | `failed` (`not_sent`) | The trial ends. It cost nothing |
+| Timeout, lost connection, or an error after or during the answer | `uncertain` | **Never repeated**, because it may have been answered and billed |
 
 If an advocate still has no argument and the reviewer allowed it, the latest compatible earlier argument is reused. Otherwise the trial fails once the other calls have finished. Their results are kept.
 
@@ -83,7 +88,8 @@ A runner holds a PostgreSQL advisory lock on its trial, which PostgreSQL release
 | Last saved step | Settled after |
 |---|---|
 | A call without a result | The trial's own call timeout (90 seconds by default) plus one minute |
-| Anything else, or a new queued trial | One minute |
+| Anything else | The longest wait before a retry (65 seconds by default) plus one minute |
+| A new queued trial | One minute |
 | The runner gave up in this same process, after all its calls returned | At once |
 
 One minute covers the longest a healthy runner may need to save a step. Until then the trial stays active, so no other paid trial can start. After a crash or restart, a reviewer therefore waits up to about three minutes: the call timeout, the minute, and up to 30 seconds until the next check.
@@ -95,7 +101,7 @@ One minute covers the longest a healthy runner may need to save a step. Until th
 | Attempt recorded, no reply saved | `uncertain` |
 | Role never started | Stays `pending`: nothing was sent |
 | All seven results saved | The trial is completed |
-| Anything else | The trial fails as `interrupted`, and the reviewer can start another |
+| Anything else | The trial fails as `interrupted`, or as `storage_failed` if this process gave up because it couldn't save. The reviewer can start another |
 
 Reconciliation never calls a model and never resumes a trial. An unexpected error is logged by type, and the next check still runs.
 
@@ -103,7 +109,7 @@ Reconciliation never calls a model and never resumes a trial. An unexpected erro
 
 **The app does not guarantee that a provider processes each request exactly once.** It guarantees that it never sends a second request while the outcome of the first is unknown. In these cases the attempt stays `uncertain` and its cost stays unknown:
 
-- The app stopped after recording an attempt. It may have stopped just before sending, while waiting, or after a reply arrived but before it was saved.
+- The app stopped after recording an attempt, or couldn't save that it was never sent. It may have stopped just before sending, while waiting, or after a reply arrived but before it was saved.
 - The call timed out or the connection dropped. The provider may have finished and charged for it.
 - Storage stayed unavailable for longer than the repeated saves lasted, so a reply held only in memory was lost.
 
@@ -116,9 +122,9 @@ The provider's own usage records are the only way to settle such a cost.
 An attempt keeps its original outcome. Anything learned later is a new row in `call_addenda`:
 
 - **Late reply:** the reply arrived after the trial had been settled. `record_reply` keeps it there and raises `TrialEnded`, so the runner stops. It never becomes a result.
-- **Provider record:** usage or cost found later, added with `record_correction`. The caller chooses the ID, so a repeat adds nothing. No feature uses it yet; Turn 8 is planned to.
+- **Provider record:** usage or cost found later, added with `record_correction`. The caller chooses the ID, so a repeat adds nothing. The owner's `manage_budget settle` command uses it.
 
-A corrected cost is the **whole** cost of the call. The latest one replaces earlier ones. To total costs, add up `latest_cost_usd` from the `call_costs` view, never the addenda themselves. `TrialRecord.known_cost_usd` stays as recorded during the trial, and `latest_known_cost_usd` includes corrections.
+A corrected cost is the **whole** cost of the call. The latest one replaces earlier ones. To total costs, add up `latest_cost_usd` from the `call_costs` view, never the addenda themselves. The view also says whether a cost was `reported` or `corrected`, is `unknown`, or is zero because the call was `not_sent`. The API and the budget use it. `TrialRecord.known_cost_usd` stays as recorded during the trial, and `latest_known_cost_usd` includes corrections.
 
 ## Time limits
 
@@ -139,7 +145,29 @@ PostgreSQL applies the limits per connection (`database.py`). Migrations have no
 
 Null characters and unpaired surrogates can't be stored as PostgreSQL text. A reply containing one keeps its exact bytes in `response_original` (UTF-8, with surrogates passed through), while `response_text` has `�` in their place. `AttemptRecord.original_text` returns the exact reply. The failed check is recorded separately in `validation_issues`.
 
+## Isolation level
+
+Budget decisions wait for a lock and then read what others have committed. That works only with `READ COMMITTED`, where every statement sees the latest state. With `REPEATABLE READ` or `SERIALIZABLE`, a transaction would go on seeing the state in which it began.
+
+- The app sets the level for each of its connections, whatever the server's default is.
+- PostgreSQL checks it again in the triggers for paid trials and attempts (migration `0007`), so another program or a manual `psql` session can't avoid it.
+- A new limit or a corrected cost takes the same lock. A decision either comes first, or waits and counts it.
+- Costs saved with a reply don't take the lock, because the reply's row and the lock could then wait for each other. Until such a cost is committed, the call's reservation counts.
+
+**What remains:** a call that was already sent can't be taken back. If a cost turns out higher afterwards, at most the calls allowed before that are affected, and the next one is refused.
+
 ## Migrations
+
+| Migration | Adds |
+|---|---|
+| `0001` to `0003` | Records and rules, recovery, reviewer access |
+| `0004` | Later information about calls |
+| `0005` | Budget, reservations and fuller call records |
+| `0006` | `not_sent` attempts |
+| `0007` | The isolation rule, and the lock for new limits and corrected costs |
+
+No migration changes an existing row. Older paid calls therefore have no reservation: see [older paid records](inference.md#older-paid-records).
+
 
 - Apply them with `alembic upgrade head`. The app never migrates by itself; it reports `needs_migration`.
 - Change the schema only by adding a migration. Never edit one that has been applied to a shared database.

@@ -28,6 +28,8 @@ from tests.test_store_recovery import PAID_SETUP, age, begin, complete, disconne
 
 MARGIN = SETTLE_MARGIN.total_seconds()
 CALL = Settings().timeout_seconds
+# Every role of a healthy trial may be waiting to retry.
+WAIT = Settings().longest_wait_seconds
 
 
 @dataclass
@@ -38,7 +40,7 @@ class Worker:
 
 
 @pytest.fixture
-def paid_worker(store, reviewer, start, tmp_path: Path) -> Iterator[Worker]:
+def paid_worker(store, reviewer, start, budget, tmp_path: Path) -> Iterator[Worker]:
     """Another process with four paid calls in progress."""
     trial = start(reviewer, **PAID_SETUP)
     manifest, go = write_case(tmp_path / "case"), tmp_path / "go"
@@ -111,7 +113,7 @@ def test_the_wait_follows_the_trials_own_call_timeout(store, reviewer, start, se
     trial = start(reviewer, settings=Settings(timeout_seconds=seconds))
     store.advance_trial(trial, "running_advocates")
     begin(store, trial)
-    age(store, seconds + MARGIN - 5)
+    age(store, max(seconds, WAIT) + MARGIN - 5)
     assert store.reconcile_trial(trial) is None
     age(store, 10)
     assert store.reconcile_trial(trial) == "failed"
@@ -135,8 +137,9 @@ def test_a_trial_between_two_steps_is_not_mistaken_for_an_interrupted_one(
         succeed(store, trial, *ADVOCATES)
         store.advance_trial(trial, "running_judges")
         succeed(store, trial, *JUDGES)
+    age(store, WAIT + MARGIN - 5)
     assert store.reconcile_trial(trial) is None
-    age(store, MARGIN + 1)
+    age(store, 6)
     assert store.reconcile_trial(trial) == ("completed" if step == "all results" else "failed")
 
 
@@ -166,7 +169,7 @@ def test_a_trial_whose_calls_have_all_returned_is_settled_at_once(
         asyncio.run(run_stored_trial(flaky, trial, case, RecordingClient(), (0,)))
     assert store.reconcile_trial(trial) is None, "another process can't know that"
     reconcile_interrupted(flaky)
-    assert store.get_trial(trial, reviewer).error_category == "interrupted"
+    assert store.get_trial(trial, reviewer).error_category == "storage_failed"
 
 
 def test_cancelled_calls_may_still_be_active(store, reviewer, start, case) -> None:

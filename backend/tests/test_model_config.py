@@ -5,10 +5,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.main import MODEL_ALLOWLIST, create_app
-from app.model_config import AllowlistInvalid, configuration_issues, load_allowlist
+from app.model_api import model_router
+from app.model_config import (
+    Allowlist,
+    AllowlistInvalid,
+    RegisteredModel,
+    configuration_issues,
+    load_allowlist,
+)
+from tests.models import paid_list, paid_model
 
 # The frontend runs the same cases, so the two validators cannot drift apart unnoticed.
 SHARED = json.loads(
@@ -30,7 +39,7 @@ def test_shared_configuration_cases(case: dict[str, Any]) -> None:
 
 
 def test_messages_do_not_repeat_submitted_names() -> None:
-    issues = configuration_issues("seven_models", {"<script>": "<script>"}, ["a"])
+    issues = configuration_issues("seven_models", {"<script>": "<script>"}, {"a": "a"})
     assert "<script>" not in repr(issues)
 
 
@@ -39,7 +48,7 @@ def test_shipped_allowlist_is_synthetic_and_offers_seven_models() -> None:
     assert allowlist.synthetic is True
     assert len({model.id for model in allowlist.models}) >= 7
     assert all(model.id.startswith("synthetic/") for model in allowlist.models)
-    assert [model.id for model in allowlist.models] == SHARED["approved_models"]
+    assert allowlist.approved.items() <= SHARED["approved_models"].items()
 
 
 @pytest.mark.parametrize(
@@ -63,17 +72,93 @@ def test_unsafe_allowlist_is_rejected(tmp_path: Path, change: Any) -> None:
         load_allowlist(path)
 
 
+# Which registered names stand for the same underlying model (R8A-03)
+
+
+def listed(**changes: Any) -> Allowlist:
+    """Seven models, with changes to the second one."""
+    models = list(paid_list().models)
+    models[1] = paid_model(models[1].id, **changes)
+    return Allowlist(version="1", synthetic=False, models=tuple(models))
+
+
+def test_a_model_without_a_reviewed_identity_is_unusable() -> None:
+    assert paid_model(underlying_model=None).problem == "unidentified"
+    assert paid_model(underlying_model=None, status="proposed").problem == "not_approved"
+    found = listed(underlying_model=None)
+    assert len(found.approved) == len(found.ids) == 6
+
+
+@pytest.mark.parametrize("name", ["", " ", "a b", "Test/Model", "test/model:free", "/model"])
+def test_an_underlying_model_has_one_spelling(name: str) -> None:
+    with pytest.raises(ValueError):
+        paid_model(underlying_model=name)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"canonical_slug": "paid/jon_snow"},
+        {"canonical_slug": "PAID/Jon_Snow"},
+        {"canonical_slug": "paid/jon_snow:free"},
+        {"aliases": ["paid/jon_snow"]},
+        {"underlying_model": "paid/jon_snow", "aliases": ["paid/grey_worm"]},
+    ],
+    ids=["slug", "letter case", "variant", "alias", "someone else's alias"],
+)
+def test_one_name_cannot_stand_for_two_models(changes: dict[str, Any]) -> None:
+    """Otherwise a list could declare aliases of one model to be different models."""
+    with pytest.raises(ValueError, match="same name"):
+        listed(**changes)
+
+
+def test_two_models_with_one_canonical_slug_must_be_declared_as_one() -> None:
+    models = [paid_model(f"paid/m{n}", canonical_slug="maker/model") for n in range(7)]
+    with pytest.raises(ValueError, match="same name"):
+        Allowlist(version="1", synthetic=False, models=tuple(models))
+
+
+def test_a_variant_of_an_identifier_is_the_same_model() -> None:
+    models = [*paid_list().models, None]
+    models[-1] = paid_model("paid/jon_snow:nitro", underlying_model="paid/other")
+    with pytest.raises(ValueError, match="same name"):
+        Allowlist(version="1", synthetic=False, models=tuple(models))
+    models[-1] = paid_model("paid/jon_snow:nitro", underlying_model="paid/jon_snow")
+    found = Allowlist(version="1", synthetic=False, models=tuple(models))
+    assert found.approved["paid/jon_snow:nitro"] == "paid/jon_snow"
+
+
+def test_older_registry_entries_can_still_be_read() -> None:
+    entry = paid_model().model_dump(mode="json")
+    del entry["underlying_model"], entry["aliases"]
+    assert RegisteredModel.model_validate(entry).underlying_model is None
+
+
 def test_models_endpoint_labels_synthetic_models(client: TestClient) -> None:
     response = client.get("/api/models")
     assert response.status_code == 200
     body = response.json()
     assert body["synthetic"] is True
-    assert body["version"] == "synthetic-1"
-    assert body["models"][0] == {"id": "synthetic/model-1", "label": "Synthetic model 1"}
+    assert body["version"] == "synthetic-3"
+    # Prices and provider settings stay on the server.
+    assert body["models"][0] == {
+        "id": "synthetic/model-1",
+        "label": "Synthetic model 1",
+        "underlying_model": "synthetic/model-1",
+        "problem": None,
+    }
 
 
 @pytest.mark.parametrize("case", CASES)
-def test_check_endpoint_applies_the_same_rules(client: TestClient, case: dict[str, Any]) -> None:
+def test_check_endpoint_applies_the_same_rules(case: dict[str, Any]) -> None:
+    entry = json.loads(MODEL_ALLOWLIST.read_text())["models"][0]
+    models = [
+        RegisteredModel.model_validate(entry | {"id": name, "underlying_model": underlying})
+        for name, underlying in SHARED["approved_models"].items()
+    ]
+    app = FastAPI()
+    app.include_router(model_router(Allowlist(version="1", synthetic=True, models=models)))
+    client = TestClient(app)
     body = {"mode": case["mode"], "assignments": case["assignments"]}
     response = client.post("/api/configuration-checks", json=body)
     assert response.status_code == 200

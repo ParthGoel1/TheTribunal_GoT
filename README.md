@@ -64,7 +64,9 @@ The app deploys as one container serving both the built frontend and the API, wi
 
 **Without signing in**, visitors can check a trial setup and use **Show sample results**, which runs the seven-role pipeline with a fake model on an invented case. **Sample to show** also offers retries, a trial in progress, a reused argument and three kinds of failure. This needs no database.
 
-**After signing in** with an access code, a reviewer can read the case and start simulated trials. A trial keeps running if the page is closed, and **Your trials** replays earlier ones without calling a model. This needs PostgreSQL, and the case files for the briefing and trials. OpenRouter is not used yet.
+**After signing in** with an access code, a reviewer can read the case and start simulated trials. A trial keeps running if the page is closed, and **Your trials** replays earlier ones without calling a model. This needs PostgreSQL, and the case files for the briefing and trials.
+
+**Real models** are prepared but off. The OpenRouter client, cost estimates and budget are tested only against invented answers, and no real model is approved. See [docs/inference.md](docs/inference.md).
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 
@@ -148,7 +150,7 @@ cd frontend && npm test && npm run build
 ./scripts/smoke_container.sh
 ```
 
-GitHub Actions is set up to run the same checks and the container smoke test for every push to `main` and every pull request ([ci.yml](.github/workflows/ci.yml)). It uses invented fixtures, needs no secrets and calls no model. It has not run yet, because these commits are not pushed.
+GitHub Actions is set up to run the same checks and the container smoke test for every push to `main` and every pull request ([ci.yml](.github/workflows/ci.yml)). It uses invented fixtures, needs no secrets and calls no model.
 
 In the finished application, demos published by the owner will be public; the case, live execution and private trial data require an individual reviewer access code. An owner-funded $5 inference budget ($1 development, $3 hosted, $1 reserved) targets roughly ten live trials, subject to actual usage and model prices.
 
@@ -163,6 +165,7 @@ The official case asset pack is not included in this repository because redistri
 | [docs/decisions.md](docs/decisions.md) | Decisions, alternatives, approvals |
 | [docs/contracts.md](docs/contracts.md) | What is checked in model output, and what needs human review |
 | [docs/api.md](docs/api.md) | Endpoints, reviewers and access codes, security rules, background trials |
+| [docs/inference.md](docs/inference.md) | Real model calls: switching them on, costs, budget, failures and time limits |
 | [docs/database.md](docs/database.md) | Trial records, retries, interrupted trials, migrations, backup and recovery |
 | [docs/design.md](docs/design.md) | Visual direction, design rules and foundations |
 | [docs/hosting.md](docs/hosting.md) | Hosting options, prices and recommendation |

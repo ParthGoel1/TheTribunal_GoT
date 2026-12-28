@@ -12,8 +12,9 @@ import {
   trialFixture,
   unknownOutcomeTrial,
 } from "./fixture";
-import type { Trial } from "./trial";
+import type { Attempt, RoleResult, Trial } from "./trial";
 import { TrialView } from "./TrialView";
+import { attemptProblem, trialState } from "./wording";
 
 const card = (name: string) => screen.getByRole("article", { name });
 const progress = () => screen.getByRole("region", { name: "Progress by role" });
@@ -39,6 +40,86 @@ test("says that judges wait for all four arguments", () => {
   expect(card("Judge A")).toHaveTextContent("Waiting for all four arguments");
 });
 
+test("explains an error that came after the provider had started", () => {
+  const attempt: Attempt = {
+    number: 1,
+    status: "uncertain",
+    error: { category: "provider_error", issues: [] },
+  };
+  expect(attemptProblem(attempt)).toBe(
+    "Attempt 1 has an unknown outcome. The model service reported an error after it may have started the reply. " +
+      "It may still have been charged, so it wasn’t repeated.",
+  );
+});
+
+// R8A-02: whether the approved model and provider are known to have answered.
+const withIdentity = (identity: RoleResult["identity"], ids: string[]): Trial => ({
+  ...trialFixture,
+  identity: ids.length ? "unverified" : "verified",
+  roles: trialFixture.roles.map((role) => ({
+    ...role,
+    identity: ids.includes(role.role_id) ? identity : "verified",
+  })),
+});
+
+test("says which results have no confirmed source, and that the trial is no clean experiment", () => {
+  render(<TrialView trial={withIdentity("unverified", ["jon_snow", "judge_b"])} />);
+  expect(screen.getByText(/isn’t a verified experiment/)).toBeVisible();
+  for (const name of ["Jon Snow", "Judge B"]) {
+    expect(card(name)).toHaveTextContent(/isn’t confirmed which model and provider answered/i);
+  }
+  expect(card("Judge A")).not.toHaveTextContent(/confirmed/i);
+  expect(verdicts()).toHaveLength(3);
+});
+
+test("says when a source later turned out to be a different one", () => {
+  render(<TrialView trial={withIdentity("conflicting", ["jon_snow"])} />);
+  expect(card("Jon Snow")).toHaveTextContent(/didn’t come from the chosen model and provider/i);
+});
+
+test.each(["simulated", "verified", null, undefined] as const)(
+  "adds no doubt about sources when the identity is %s",
+  (identity) => {
+    const roles = trialFixture.roles.map((role) => ({ ...role, identity }));
+    render(<TrialView trial={{ ...trialFixture, identity, roles }} />);
+    expect(document.body).not.toHaveTextContent(/confirmed|verified/i);
+  },
+);
+
+// R8A-04: an attempt that was recorded too late to be sent.
+test("says that a call was never sent, and doesn’t count it as an answer that failed", () => {
+  const unsent = (number: number): Attempt => ({
+    number,
+    status: "failed",
+    error: { category: "not_sent", issues: [] },
+  });
+  const refused: Attempt = {
+    number: 1,
+    status: "failed",
+    error: { category: "rate_limited", issues: [] },
+  };
+  const [jon, tyrion, ...rest] = trialFixture.roles;
+  const none = { status: "failed", output: null } as const;
+  const trial = {
+    ...trialFixture,
+    status: "failed",
+    error_category: "deadline_passed",
+    roles: [
+      { ...jon, ...none, attempts: [unsent(1)] },
+      { ...tyrion, ...none, attempts: [refused, unsent(2)] },
+      ...rest,
+    ],
+  } as Trial;
+  render(<TrialView trial={trial} />);
+  expect(attemptProblem(unsent(1))).toBe(
+    "Attempt 1 wasn’t sent, because too little time was left. It cost nothing.",
+  );
+  expect(roleProgress("Jon Snow")).toHaveTextContent("Not asked");
+  expect(card("Jon Snow")).toHaveTextContent("The trial stopped before this participant was asked");
+  expect(roleProgress("Tyrion Lannister")).toHaveTextContent(/Failed$/);
+  expect(card("Tyrion Lannister")).toHaveTextContent("didn’t give a usable reply");
+});
+
 test("shows a completed trial without failure wording", () => {
   render(<TrialView trial={trialFixture} />);
   expect(screen.getByRole("status")).toHaveTextContent("Trial complete");
@@ -58,7 +139,9 @@ test("shows that a role succeeded on its second attempt, and why the first faile
 
 test("labels a recovered trial and shows where the argument came from", () => {
   render(<TrialView trial={recoveredTrial} />);
-  expect(screen.getByRole("status")).toHaveTextContent(/Recovered trial.*1 argument.*earlier trial/);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    /Recovered trial.*1 argument.*earlier trial/,
+  );
   expect(document.body).not.toHaveTextContent("Trial complete");
   expect(roleProgress("Grey Worm")).toHaveTextContent("Reused from an earlier trial");
   const reused = card("Grey Worm");
@@ -135,4 +218,31 @@ test.each<[string, Trial]>([
     rules: { "color-contrast": { enabled: false } },
   });
   expect(violations.map((violation) => violation.id)).toEqual([]);
+});
+
+// FR-08; AC-18: every kind of failure is told apart.
+test.each([
+  ["invalid_json", /wasn’t readable/],
+  ["truncated", /reached its length limit/],
+  ["rate_limited", /too many requests/],
+  ["provider_unavailable", /wasn’t available/],
+  ["authentication_failed", /didn’t accept this app’s access/],
+  ["insufficient_credits", /no credit left/],
+  ["request_rejected", /didn’t accept the request/],
+  ["content_refused", /declined to answer/],
+  ["wrong_model", /different model/],
+  ["wrong_provider", /different provider/],
+  ["model_error", /reported an error/],
+])("explains the failure %s", (category, reason) => {
+  const attempt: Attempt = { number: 1, status: "failed", error: { category, issues: [] } };
+  expect(attemptProblem(attempt)).toMatch(reason);
+});
+
+test.each([
+  ["deadline_passed", /took too long/],
+  ["budget_refused", /budget/],
+  ["storage_failed", /couldn’t be saved/],
+])("explains a trial that ended with %s", (error_category, reason) => {
+  const trial = { ...judgeFailedTrial, error_category };
+  expect(trialState(trial).text).toMatch(reason);
 });

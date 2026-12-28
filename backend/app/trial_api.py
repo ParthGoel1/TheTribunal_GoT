@@ -4,30 +4,34 @@ Reading a trial never calls a model. A trial that belongs to someone else looks 
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from app.access import Reviewer
+from app.budget import refusal_for
 from app.case_assets import Case
 from app.contracts import AdvocateResult, JudgeResult
+from app.costs import trial_cost
 from app.database import storage_status
 from app.http_rules import problem, storage_problem
 from app.journal import RecoverySource, RoleError, RoleStatus, TrialStatus
+from app.live import LiveInference
 from app.model_api import ConfigurationRequest
-from app.model_config import Allowlist, Mode
-from app.pipeline import ConfigurationInvalid, ModelClient
+from app.model_config import Allowlist, Mode, configuration_issues
+from app.pipeline import ConfigurationInvalid, ModelClient, Settings
 from app.roles import ROLES
 from app.sample import Behavior
 from app.store import (
     ActiveTrialExists,
     AttemptRecord,
     AttemptStatus,
+    BudgetRefused,
     InvalidTransition,
     PaidTrialActive,
     ReviewerNotAllowed,
@@ -44,12 +48,23 @@ class StartRequest(ConfigurationRequest):
     # Chosen by the browser once for each start, so that a repeated request can't start twice.
     request_id: UUID
     recovery_allowed: bool = False
-    # What the fake model does. It has no meaning for real models.
-    behavior: Behavior = "completed"
+    # What the fake model does. Refused for real models.
+    behavior: Behavior | None = None
 
 
 class TrialStarted(BaseModel):
     trial_id: UUID
+
+
+class Estimate(BaseModel):
+    """What a trial would cost. Prices of synthetic models are invented, and nothing is paid."""
+
+    synthetic: bool
+    estimated_usd: Decimal
+    # What would be reserved: a cautious calculation, but no guaranteed limit on the real cost.
+    maximum_usd: Decimal
+    # Why it would be refused now. Starting the trial decides for certain.
+    refusal: Literal["budget_refused", "trial_limit_reached"] | None
 
 
 class CostView(BaseModel):
@@ -57,16 +72,37 @@ class CostView(BaseModel):
 
     known_usd: Decimal
     complete: bool
+    # Calculated before the start, and none of the real cost. `maximum_usd` is what was reserved,
+    # and the real cost could be higher. None for trials from before costs were calculated.
+    estimated_usd: Decimal | None
+    maximum_usd: Decimal | None
+
+
+class CallCostView(BaseModel):
+    # None if the provider didn't say. It is never assumed to be zero. A call that was certainly
+    # never sent cost nothing. While it is None, the reservation `maximum_usd` counts instead.
+    usd: Decimal | None
+    status: Literal["reported", "corrected", "not_sent", "unknown"]
+    estimated_usd: Decimal | None
+    maximum_usd: Decimal | None
 
 
 class AttemptView(BaseModel):
     number: int
     status: AttemptStatus
     error: RoleError | None
+    requested_settings: Mapping[str, Any] | None
     returned_model: str | None
+    provider_name: str | None
+    provider_request_id: str | None
+    finish_reason: str | None
     latency_ms: int | None
     input_tokens: int | None
     output_tokens: int | None
+    # Already part of output_tokens.
+    reasoning_tokens: int | None
+    # None for a simulated trial.
+    cost: CallCostView | None
 
 
 class RoleView(BaseModel):
@@ -78,6 +114,8 @@ class RoleView(BaseModel):
     output: AdvocateResult | JudgeResult | None
     attempts: list[AttemptView]
     recovered_from: RecoverySource | None
+    # Whether the result is known to come from the approved model and provider. None without one.
+    identity: Literal["simulated", "verified", "unverified", "conflicting"] | None
     duration_ms: int | None
 
 
@@ -104,6 +142,8 @@ class TrialView(TrialFacts):
     allowlist_version: str
     snapshot_hash: str
     recovery_allowed: bool
+    # "verified" only if all seven results are. Others are no clean experiments. None until then.
+    identity: Literal["simulated", "verified", "unverified"] | None
     roles: list[RoleView]
 
 
@@ -119,7 +159,8 @@ def trial_router(
     gate: Callable[..., Reviewer],
     get_approved_case: Callable[[], Case],
     allowlist: Allowlist,
-    model_factory: Callable[[Behavior], ModelClient],
+    fake_model: Callable[[Behavior], ModelClient],
+    live: LiveInference | None = None,
 ) -> APIRouter:
     router = APIRouter()
     SignedIn = Annotated[Reviewer, Depends(gate)]
@@ -129,9 +170,16 @@ def trial_router(
             raise storage_problem()
         return store
 
+    def model_client(behavior: Behavior | None) -> ModelClient:
+        if allowlist.synthetic:
+            return fake_model(behavior or "completed")
+        if live is None:
+            raise problem(503, "live_models_unavailable", "Real models can’t be used now.")
+        if behavior is not None:
+            raise problem(422, "simulation_only", "Only a simulated trial can be told what to do.")
+        return live.client
+
     def create(request: StartRequest, reviewer: Reviewer) -> tuple[UUID, Case]:
-        if not allowlist.synthetic:
-            raise problem(503, "live_models_unavailable", "Real models can’t be used yet.")
         case = get_approved_case()
         if storage_status(ready_store().engine) != "ready":
             raise storage_problem()
@@ -147,6 +195,7 @@ def trial_router(
             )
         except (
             ActiveTrialExists,
+            BudgetRefused,
             ConfigurationInvalid,
             InvalidTransition,
             PaidTrialActive,
@@ -160,11 +209,35 @@ def trial_router(
         request: StartRequest, reviewer: SignedIn, response: Response
     ) -> TrialStarted:
         """Save a trial and answer at once. It then runs whether or not anyone is watching."""
+        client = model_client(request.behavior)
         trial_id, case = await asyncio.to_thread(create, request, reviewer)
         if runner is not None:
-            runner.launch(trial_id, case, model_factory(request.behavior))
+            runner.launch(trial_id, case, client)
         response.headers["Location"] = f"/api/trials/{trial_id}"
         return TrialStarted(trial_id=trial_id)
+
+    @router.post("/api/trial-estimates")
+    def estimate_trial(request: ConfigurationRequest, reviewer: SignedIn) -> Estimate:
+        """Calculate the cost of a trial without storing or sending anything."""
+        try:
+            if issues := configuration_issues(
+                request.mode, request.assignments, allowlist.approved
+            ):
+                raise ConfigurationInvalid(issues)
+            cost = trial_cost(
+                get_approved_case(), request.assignments, allowlist.models, Settings()
+            )
+        except ConfigurationInvalid as error:
+            raise _refusal(error) from error
+        reason = None
+        if not allowlist.synthetic:
+            reason = refusal_for(ready_store().engine, reviewer.id, cost.maximum)
+        return Estimate(
+            synthetic=allowlist.synthetic,
+            estimated_usd=cost.estimated,
+            maximum_usd=cost.maximum,
+            refusal=reason and _public_reason(reason),
+        )
 
     @router.get("/api/trials")
     def list_trials(
@@ -194,7 +267,8 @@ def trial_router(
             allowlist_version=trial.allowlist_version,
             snapshot_hash=trial.snapshot_hash,
             recovery_allowed=trial.recovery_allowed,
-            roles=[_role(role) for role in trial.roles],
+            identity=trial.identity,
+            roles=[_role(role, trial.synthetic) for role in trial.roles],
         )
 
     return router
@@ -211,6 +285,12 @@ def _refusal(error: Exception) -> HTTPException:
             )
         case PaidTrialActive():
             return problem(409, "tribunal_busy", "Another trial is running. Try again later.")
+        case BudgetRefused() if _public_reason(str(error)) == "trial_limit_reached":
+            message = "You have started as many trials as one day allows. Try again tomorrow."
+            return problem(429, "trial_limit_reached", message)
+        case BudgetRefused():
+            message = "There isn’t enough budget left for this trial, so nothing was started."
+            return problem(409, "budget_refused", message)
         case ConfigurationInvalid():
             issues = [
                 {"path": issue.path, "code": issue.code, "message": issue.message}
@@ -223,11 +303,21 @@ def _refusal(error: Exception) -> HTTPException:
             return problem(409, "try_again", "Your other trial has just finished. Try again.")
 
 
+def _public_reason(reason: str) -> Literal["budget_refused", "trial_limit_reached"]:
+    """The state of the budget is for the owner, so a reviewer learns only this much."""
+    return "trial_limit_reached" if reason == "trial_limit_reached" else "budget_refused"
+
+
 def _facts(trial: TrialRecord | TrialSummary) -> dict[str, object]:
     duration = trial.duration
     if trial.finished_at is None and trial.started_at is not None:
         duration = datetime.now(UTC) - trial.started_at
-    cost = CostView(known_usd=trial.known_cost_usd, complete=trial.cost_is_complete)
+    cost = CostView(
+        known_usd=trial.latest_known_cost_usd,
+        complete=trial.latest_cost_is_complete,
+        estimated_usd=trial.estimated_cost_usd,
+        maximum_usd=trial.reserved_cost_usd,
+    )
     return {
         "id": trial.id,
         "mode": trial.mode,
@@ -241,7 +331,7 @@ def _facts(trial: TrialRecord | TrialSummary) -> dict[str, object]:
     }
 
 
-def _role(role: RoleRecord) -> RoleView:
+def _role(role: RoleRecord, simulated: bool) -> RoleView:
     participant = next(known for known in ROLES if known.id == role.role_id)
     timed = role.status == "succeeded" and role.started_at and role.finished_at
     return RoleView(
@@ -251,13 +341,20 @@ def _role(role: RoleRecord) -> RoleView:
         model=role.model,
         status=role.status,
         output=role.output,
-        attempts=[_attempt(attempt) for attempt in role.attempts],
+        attempts=[_attempt(attempt, simulated) for attempt in role.attempts],
         recovered_from=role.recovered_from,
+        identity=role.identity,
         duration_ms=_milliseconds(role.finished_at - role.started_at) if timed else None,
     )
 
 
-def _attempt(attempt: AttemptRecord) -> AttemptView:
+def _attempt(attempt: AttemptRecord, simulated: bool) -> AttemptView:
+    cost = CallCostView(
+        usd=attempt.latest_cost_usd,
+        status=attempt.cost_status,
+        estimated_usd=attempt.estimated_cost_usd,
+        maximum_usd=attempt.reserved_cost_usd,
+    )
     category = attempt.error_category
     if category is None and attempt.status == "uncertain":
         category = "outcome_unknown"
@@ -265,10 +362,16 @@ def _attempt(attempt: AttemptRecord) -> AttemptView:
         number=attempt.attempt_number,
         status=attempt.status,
         error=RoleError(category=category, issues=attempt.validation_issues) if category else None,
+        requested_settings=attempt.requested_settings,
         returned_model=attempt.returned_model,
+        provider_name=attempt.provider_name,
+        provider_request_id=attempt.provider_request_id,
+        finish_reason=attempt.finish_reason,
         latency_ms=attempt.latency_ms,
         input_tokens=attempt.input_tokens,
         output_tokens=attempt.output_tokens,
+        reasoning_tokens=attempt.reasoning_tokens,
+        cost=None if simulated else cost,
     )
 
 

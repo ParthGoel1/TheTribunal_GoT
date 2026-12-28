@@ -10,13 +10,24 @@ const models = {
   synthetic: true,
   models: Array.from({ length: 8 }, (_, index) => ({
     id: `synthetic/model-${index + 1}`,
+    underlying_model: `synthetic/model-${index + 1}`,
     label: `Synthetic model ${index + 1}`,
+    problem: null as string | null,
   })),
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const roughly = {
+  synthetic: true,
+  estimated_usd: "0.02140000",
+  maximum_usd: "0.15671000",
+  refusal: null,
+};
+const live = { ...models, synthetic: false };
 const started = async () => json({ trial_id: trialId }, 202);
-const refused = (status: number, code: string, detail = {}) => async () =>
-  json({ detail: { code, ...detail } }, status);
+const refused =
+  (status: number, code: string, detail = {}) =>
+  async () =>
+    json({ detail: { code, ...detail } }, status);
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
@@ -24,10 +35,12 @@ async function open(
   replies: Array<() => Promise<Response>> = [started],
   access: "signed_in" | "unavailable" = "signed_in",
   list: unknown = models,
+  estimate: () => Promise<Response> = async () => json(roughly),
 ) {
   const queue = [...replies];
   const fetchMock = vi.fn<typeof fetch>(async (url) => {
     if (url === "/api/models") return json(list);
+    if (url === "/api/trial-estimates") return estimate();
     if (url === "/api/trials") return (queue.shift() ?? started)();
     throw new Error(`Unexpected request: ${String(url)}`);
   });
@@ -43,7 +56,8 @@ async function open(
     fetchMock.mock.calls
       .filter(([url]) => url === "/api/trials")
       .map(([, init]) => JSON.parse(String(init?.body)));
-  return { starts, onEnd };
+  const estimates = () => fetchMock.mock.calls.filter(([url]) => url === "/api/trial-estimates");
+  return { starts, onEnd, estimates };
 }
 const button = () => screen.getByRole("button", { name: "Start simulated trial" });
 const press = () => fireEvent.click(button());
@@ -124,6 +138,9 @@ test.each([
   ["case files were altered", 503, "case_assets_invalid", /case files/],
   ["storage is unavailable", 503, "storage_unavailable", /can’t be saved/],
   ["another trial is running", 409, "tribunal_busy", /Another trial is running/],
+  ["the budget is used up", 409, "budget_refused", /isn’t enough budget/],
+  ["the day’s trials are used up", 429, "trial_limit_reached", /as many trials as one day/],
+  ["real models are off", 503, "live_models_unavailable", /Real models can’t be used now/],
   ["the other trial just ended", 409, "try_again", /just finished/],
 ])("explains why nothing started when %s", async (_name, status, code, message) => {
   await open([refused(status, code)]);
@@ -159,11 +176,68 @@ test("says plainly that the trial is simulated and free", async () => {
   expect(button()).toHaveAccessibleDescription(/fake model.*costs nothing/);
 });
 
-test("offers no start with real models yet", async () => {
-  await open([], "signed_in", { ...models, synthetic: false });
-  const start = screen.getByRole("button", { name: "Start trial" });
-  expect(start).toBeDisabled();
-  expect(start).toHaveAccessibleDescription(/Real models can’t be used yet/);
+test("starts a trial with real models without any simulation control", async () => {
+  const { starts } = await open([started], "signed_in", live);
+  expect(screen.queryByLabelText("What the fake model does")).toBeNull();
+  const start = screen.getByRole("button", { name: "Start paid trial" });
+  expect(start).toHaveAccessibleDescription(/real models.*costs money/i);
+  fireEvent.click(start);
+  await vi.waitFor(() => expect(starts()).toHaveLength(1));
+  expect(starts()[0]).not.toHaveProperty("behavior");
+});
+
+// FR-10; AC-27: costs before the start.
+test("shows the estimate and the maximum of a paid trial", async () => {
+  await open([], "signed_in", live, async () => json({ ...roughly, synthetic: false }));
+  const cost = await screen.findByRole("region", { name: "Cost of this trial" });
+  await vi.waitFor(() => expect(cost).toHaveTextContent("Estimated cost$0.0214"));
+  expect(cost).toHaveTextContent("Reserved from the budget$0.1568");
+  expect(cost).toHaveTextContent(/The provider sets the real cost, which could be higher/);
+  expect(cost).not.toHaveTextContent(/maximum|at most|guarantee/i);
+  expect(cost).not.toHaveTextContent(/invented/);
+});
+
+test("never presents simulated prices as real ones", async () => {
+  await open();
+  const cost = await screen.findByRole("region", { name: "Cost of this trial" });
+  await vi.waitFor(() => expect(cost).toHaveTextContent("$0.0214"));
+  expect(cost).toHaveTextContent(/costs nothing/);
+  expect(cost).toHaveTextContent(/invented prices/);
+});
+
+test.each([
+  ["budget_refused", /isn’t enough budget/],
+  ["trial_limit_reached", /as many trials as one day/],
+])("announces before the start that %s", async (refusal, message) => {
+  await open([], "signed_in", live, async () => json({ ...roughly, synthetic: false, refusal }));
+  expect(await screen.findByText(message)).toBeVisible();
+});
+
+test("a new setup gets a new estimate, and a broken one none", async () => {
+  const { estimates } = await open();
+  await vi.waitFor(() => expect(estimates()).toHaveLength(1));
+  fireEvent.click(screen.getByRole("radio", { name: /Version 2/ }));
+  await vi.waitFor(() => expect(estimates()).toHaveLength(2));
+  expect(JSON.parse(String(estimates()[1]![1]?.body)).mode).toBe("seven_models");
+  fireEvent.change(screen.getByLabelText("Judge A"), { target: { value: "" } });
+  expect(screen.getByText(/once every role has a model/)).toBeVisible();
+  expect(estimates()).toHaveLength(2);
+});
+
+test("says when the cost can’t be calculated", async () => {
+  await open([], "signed_in", live, refused(503, "case_assets_missing"));
+  expect(await screen.findByText(/cost couldn’t be calculated/)).toBeVisible();
+});
+
+test("names a model that can’t hold the prompt", async () => {
+  const issues = [{ path: "assignments.judge_a", code: "context_too_small", message: "Too small" }];
+  await open([], "signed_in", live, refused(422, "configuration_invalid", { issues }));
+  expect(await screen.findByText(/Judge A: Too small/)).toBeVisible();
+});
+
+test("nobody is asked for an estimate without signing in", async () => {
+  const { estimates } = await open([], "unavailable");
+  expect(estimates()).toHaveLength(0);
 });
 
 test("explains why nothing can start without storage", async () => {

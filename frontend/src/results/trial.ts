@@ -24,6 +24,29 @@ export type Attempt = {
   status: "pending" | "received" | "succeeded" | "failed" | "uncertain";
   error: { category: string; issues: Issue[] } | null;
   returned_model?: string | null;
+  /** The rest is only known for stored trials. Null means that the provider didn't say. */
+  requested_settings?: {
+    max_output_tokens: number;
+    temperature: number | null;
+    reasoning: { effort?: string; max_tokens?: number } | null;
+  } | null;
+  provider_name?: string | null;
+  provider_request_id?: string | null;
+  finish_reason?: string | null;
+  latency_ms?: number | null;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  /** Already part of the output tokens. */
+  reasoning_tokens?: number | null;
+  /** Null for a simulated call, because nothing was bought. */
+  cost?: CallCost | null;
+};
+
+export type CallCost = {
+  usd: string | null;
+  status: "reported" | "corrected" | "not_sent" | "unknown";
+  estimated_usd: string | null;
+  maximum_usd: string | null;
 };
 
 /** Where a reused argument was first produced. */
@@ -42,6 +65,8 @@ type RoleBase = {
   status: "pending" | "running" | "succeeded" | "recovered" | "failed" | "uncertain";
   attempts: Attempt[];
   recovered_from: RecoverySource | null;
+  /** Whether the chosen model and provider are known to have given this result. */
+  identity?: "simulated" | "verified" | "unverified" | "conflicting" | null;
   /** Only for a role that answered in a stored trial. */
   duration_ms?: number | null;
 };
@@ -63,6 +88,8 @@ export type Trial = {
     | "completed_recovered"
     | "failed";
   error_category: string | null;
+  /** "verified" only if all seven results are. Null until there are seven. */
+  identity?: "simulated" | "verified" | "unverified" | null;
   roles: RoleResult[];
 };
 

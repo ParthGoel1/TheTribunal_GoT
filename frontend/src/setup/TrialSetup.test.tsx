@@ -10,7 +10,9 @@ const models = {
   synthetic: true,
   models: Array.from({ length: 8 }, (_, index) => ({
     id: `synthetic/model-${index + 1}`,
+    underlying_model: `synthetic/model-${index + 1}`,
     label: `Synthetic model ${index + 1}`,
+    problem: null as string | null,
   })),
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -182,6 +184,29 @@ test("cannot start a trial without signing in, even with a valid setup", async (
   expect(new Set(urls())).toEqual(new Set(["/api/models", "/api/configuration-checks"]));
 });
 
+test("two names of one model are not offered as two different models", async () => {
+  const twin = { ...models.models[0]!, id: "synthetic/model-1-dated", label: "Same model, dated" };
+  const list = { ...models, models: [models.models[0]!, twin, ...models.models.slice(1)] };
+  stubFetch({ list: async () => json(list) });
+  render(<TrialSetup access="signed_out" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /Version 2/ }));
+  expect(screen.getByLabelText("Tyrion Lannister")).toHaveValue("synthetic/model-2");
+  choose("Judge C", "synthetic/model-1-dated");
+  expect(screen.getByLabelText("Judge C")).toHaveAccessibleDescription(
+    "Each role needs a different model",
+  );
+  expect(screen.getByLabelText("Jon Snow")).toBeInvalid();
+});
+
+test("says why a model without a reviewed identity can’t be chosen", async () => {
+  const unknown = { ...models.models[0]!, underlying_model: null, problem: "unidentified" };
+  stubFetch({ list: async () => json({ ...models, models: [unknown, ...models.models.slice(1)] }) });
+  render(<TrialSetup access="signed_out" />);
+  const option = await screen.findByRole("option", { name: /Synthetic model 1/ });
+  expect(option).toHaveTextContent("not identified yet");
+  expect(option).toBeDisabled();
+});
+
 test("explains when models cannot be loaded and lets the user retry", async () => {
   let attempts = 0;
   stubFetch({ list: async () => (attempts++ === 0 ? json({}, 500) : json(models)) });
@@ -280,4 +305,24 @@ test("offers no sample beside real models", async () => {
   expect(screen.queryByRole("button", { name: "Show sample results" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Sample to show")).not.toBeInTheDocument();
   expect(screen.queryByText(/placeholder models/)).not.toBeInTheDocument();
+});
+
+// FR-02; AC-03: models that can't be used.
+test.each([
+  ["not_approved", /not approved yet/],
+  ["unavailable", /unavailable/],
+  ["unpriced", /price unknown/],
+  ["no_provider", /no approved provider/],
+  ["incompatible", /doesn’t support what a trial needs/],
+  ["something_new", /can’t be used/],
+])("explains a model that is %s and doesn’t offer it", async (problem, reason) => {
+  const [first, ...rest] = models.models;
+  const list = { ...models, models: [{ ...first!, problem }, ...rest] };
+  await renderSetup({ list: async () => json(list) });
+  const option = screen.getByRole<HTMLOptionElement>("option", { name: /Synthetic model 1/ });
+  expect(option).toBeDisabled();
+  expect(option).toHaveTextContent(reason);
+  expect(screen.getByLabelText("Model for all seven roles")).toHaveValue("synthetic/model-2");
+  chooseVersion2();
+  expect(modelSelects().map((select) => select.value)).not.toContain("synthetic/model-1");
 });

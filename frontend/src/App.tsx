@@ -99,10 +99,6 @@ export function App() {
                 Tribunal sets out competing arguments and separate judgments. It never combines them
                 into a verdict of its own.
               </p>
-              <p className="note">
-                Trials are simulated for now: a fake model writes placeholder text, and no AI is
-                used.
-              </p>
             </div>
             <Panel title="Service status" ref={container}>
               {health === "loading" && (

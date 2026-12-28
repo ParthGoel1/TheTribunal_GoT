@@ -12,6 +12,7 @@ from app.access import ReviewerAccess, SignInLimiter
 from app.case_api import approved_case, case_router
 from app.database import connect
 from app.http_rules import ApiRules, add_error_formats
+from app.live import LiveInference, load_live
 from app.model_api import model_router
 from app.model_config import load_allowlist
 from app.pipeline import ModelClient
@@ -44,7 +45,9 @@ def create_app(
     reconcile_seconds: float = RECONCILE_SECONDS,
     shutdown_seconds: float = 20,
     model_factory: Callable[[Behavior], ModelClient] | None = None,
+    live: LiveInference | None = None,
 ) -> FastAPI:
+    """Without `live`, every trial uses the fake model."""
     engine = connect(database_url) if database_url else None
     # One store for the whole process, because it knows which trials this process is running.
     store = TrialStore(engine) if engine else None
@@ -78,9 +81,9 @@ def create_app(
     app.include_router(session_router(access, SignInLimiter()))
     get_case = partial(approved_case, asset_dir, manifest_path)
     app.include_router(case_router(get_case, gate))
-    allowlist = load_allowlist(MODEL_ALLOWLIST)
+    allowlist = live.allowlist if live else load_allowlist(MODEL_ALLOWLIST)
     fake_model = model_factory or partial(SampleModel, seconds=SIMULATED_SECONDS)
-    app.include_router(trial_router(store, runner, gate, get_case, allowlist, fake_model))
+    app.include_router(trial_router(store, runner, gate, get_case, allowlist, fake_model, live))
     app.include_router(model_router(allowlist))
     app.include_router(sample_router(allowlist))
     app.include_router(storage_router(engine))
@@ -100,4 +103,5 @@ app = create_app(
     static_dir=_directory_setting("TRIBUNAL_STATIC_DIR"),
     asset_dir=_directory_setting("TRIBUNAL_ASSET_DIR"),
     database_url=os.environ.get("TRIBUNAL_DATABASE_URL"),
+    live=load_live(os.environ),
 )

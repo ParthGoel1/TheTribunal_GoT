@@ -38,8 +38,15 @@ function failureReason(trial: Trial): string {
   if (trial.error_category === "interrupted") {
     return "The app stopped before it finished. Results saved before that are kept below.";
   }
-  if (trial.error_category === "case_changed") {
-    return "The case files changed before it started, so nobody was asked.";
+  switch (trial.error_category) {
+    case "case_changed":
+      return "The case files changed before it started, so nobody was asked.";
+    case "storage_failed":
+      return "A result couldn’t be saved, so the trial was stopped. Results saved before that are kept below.";
+    case "deadline_passed":
+      return "It took too long, so nobody else was asked. The results so far are kept below.";
+    case "budget_refused":
+      return "The budget didn’t cover the next call, so nobody else was asked. The results so far are kept below.";
   }
   if (trial.roles.some((role) => role.kind === "advocate" && !role.output)) {
     return "An argument is missing, so the judges weren’t asked. The other results are kept below.";
@@ -47,8 +54,18 @@ function failureReason(trial: Trial): string {
   return "A judgment is missing, so this is not a complete set of verdicts.";
 }
 
+/** Whether a call was recorded but never sent, because the trial's time was up. */
+const wasNotSent = (attempt: Attempt) => attempt.error?.category === "not_sent";
+
+/** Whether a role has attempts on record, although nobody was ever asked. */
+const wasNeverAsked = ({ status, attempts }: RoleResult) =>
+  status === "pending" || (attempts.length > 0 && attempts.every(wasNotSent));
+
 export function roleState(role: RoleResult, trial: Trial): State {
-  const attempts = role.attempts.length;
+  const attempts = role.attempts.filter((attempt) => !wasNotSent(attempt)).length;
+  if (role.status === "failed" && wasNeverAsked(role)) {
+    return { kind: "skipped", text: "Not asked" };
+  }
   switch (role.status) {
     case "pending":
       return isRunning(trial)
@@ -75,7 +92,7 @@ export function missingResult(role: RoleResult, trial: Trial): string {
   const result = role.kind === "judge" ? "judgment" : "argument";
   if (role.status === "uncertain") return `No ${result} was received.`;
   if (!isRunning(trial)) {
-    return role.status === "pending"
+    return wasNeverAsked(role)
       ? `No ${result}. The trial stopped before this participant was asked.`
       : `No ${result}. This participant didn’t give a usable reply.`;
   }
@@ -83,22 +100,60 @@ export function missingResult(role: RoleResult, trial: Trial): string {
   return role.kind === "judge" ? "Waiting for all four arguments." : "Waiting to start.";
 }
 
+/** Why it isn't certain who gave a result, or null if there is nothing to explain. */
+export function sourceDoubt({ identity }: RoleResult): string | null {
+  if (identity === "unverified") {
+    return "It isn’t confirmed which model and provider answered.";
+  }
+  if (identity === "conflicting") {
+    return "Later information shows that this didn’t come from the chosen model and provider.";
+  }
+  return null;
+}
+
 /** Explains an attempt that gave no result, or returns null if there is nothing to explain. */
 export function attemptProblem(attempt: Attempt): string | null {
   if (!attempt.error) return null;
   const { category, issues } = attempt.error;
+  if (wasNotSent(attempt)) {
+    return `Attempt ${attempt.number} wasn’t sent, because too little time was left. It cost nothing.`;
+  }
   if (attempt.status === "uncertain") {
     return (
       `Attempt ${attempt.number} has an unknown outcome. ${unknownReason(category)} ` +
       "It may still have been charged, so it wasn’t repeated."
     );
   }
-  const reason =
-    category === "invalid_output"
-      ? "The reply wasn’t in the required format" +
-        ` (${issues.length === 1 ? "1 problem" : `${issues.length} problems`}).`
-      : "The model service refused the request or reported an error.";
-  return `Attempt ${attempt.number} failed. ${reason}`;
+  return `Attempt ${attempt.number} failed. ${failedReason(category, issues.length)}`;
+}
+
+function failedReason(category: string, problems: number): string {
+  switch (category) {
+    case "invalid_output":
+      return `The reply wasn’t in the required format (${problems === 1 ? "1 problem" : `${problems} problems`}).`;
+    case "invalid_json":
+      return "The reply wasn’t readable as data.";
+    case "truncated":
+      return "The reply reached its length limit before it was complete.";
+    case "rate_limited":
+      return "The model service had too many requests.";
+    case "provider_unavailable":
+      return "The model service wasn’t available.";
+    case "authentication_failed":
+      return "The model service didn’t accept this app’s access.";
+    case "insufficient_credits":
+      return "The account at the model service has no credit left.";
+    case "request_rejected":
+      return "The model service didn’t accept the request.";
+    case "content_refused":
+      return "The model or its provider declined to answer.";
+    case "wrong_model":
+      return "A different model answered, so its reply wasn’t used.";
+    case "wrong_provider":
+      return "A different provider answered, so its reply wasn’t used.";
+    default:
+      return "The model service refused the request or reported an error.";
+  }
 }
 
 function unknownReason(category: string): string {
@@ -109,6 +164,8 @@ function unknownReason(category: string): string {
       return "The app stopped during this call.";
     case "outcome_unknown":
       return "The connection was lost after the request was sent.";
+    case "provider_error":
+      return "The model service reported an error after it may have started the reply.";
     default:
       return "Something went wrong after the request was sent.";
   }

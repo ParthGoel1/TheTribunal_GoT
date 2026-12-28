@@ -210,16 +210,22 @@ def test_simulated_trials_never_report_a_cost(client) -> None:
     ],
 )
 def test_real_costs_are_marked_incomplete_when_one_is_unknown(
-    client, store, reviewer, start, second_cost, cost
+    client, store, reviewer, start, budget, second_cost, cost
 ) -> None:
     trial = start(reviewer, **PAID_SETUP)
     store.advance_trial(trial, "running_advocates")
     for role, amount in (("jon_snow", Decimal("0.01")), ("grey_worm", second_cost)):
         attempt = uuid4()
-        store.begin_attempt(trial, role, attempt)
+        store.begin_attempt(trial, role, attempt, Decimal("0.001"), Decimal("0.002"))
         store.record_success(attempt, reply(role, actual_cost_usd=amount))
     [listed] = client.get("/api/trials").json()["trials"]
-    assert listed["cost"] == client.get(f"/api/trials/{trial}").json()["cost"] == cost
+    record = store.get_trial(trial, reviewer)
+    foreseen = {
+        "estimated_usd": str(record.estimated_cost_usd),
+        "maximum_usd": str(record.reserved_cost_usd),
+    }
+    shown = client.get(f"/api/trials/{trial}").json()["cost"]
+    assert listed["cost"] == shown == cost | foreseen
     assert listed["simulated"] is False
 
 
@@ -329,8 +335,8 @@ def test_no_trial_starts_on_an_outdated_database(client, store) -> None:
     assert count(store, "trials") == 0
 
 
-def test_real_models_cannot_be_used_yet(site, store, reviewer, tmp_path, monkeypatch) -> None:
-    """Nothing in this version can call a real model, so it must never pretend to."""
+def test_real_models_need_live_inference(site, store, reviewer, tmp_path, monkeypatch) -> None:
+    """Without it nothing can call them, and a fake model must never pretend to be one."""
     real = json.loads(main.MODEL_ALLOWLIST.read_text().replace("synthetic/", "provider/"))
     path = tmp_path / "models.json"
     path.write_text(json.dumps(real | {"synthetic": False}))
@@ -451,7 +457,7 @@ def test_storage_failure_is_reported_and_the_trial_is_settled_later(
         with store.engine.begin() as connection:
             connection.exec_driver_sql("ALTER TABLE gone RENAME TO model_calls")
         result = finish(client, trial)
-    assert (result["status"], result["error_category"]) == ("failed", "interrupted")
+    assert (result["status"], result["error_category"]) == ("failed", "storage_failed")
     assert [role["status"] for role in result["roles"][:4]] == ["uncertain"] * 4
     assert result["duration_ms"] is None
     assert len(site.model.requests) == 4, "the judges were never asked"

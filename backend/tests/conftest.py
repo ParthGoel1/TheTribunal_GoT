@@ -5,10 +5,12 @@ removed. Every test gets its own new database, and only databases created here a
 """
 
 import os
+import socket
 import subprocess
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -17,6 +19,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import OperationalError
 
+from app.budget import set_budget
 from app.case_assets import Case, load_case
 from app.database import connect, upgrade
 from app.main import MODEL_ALLOWLIST
@@ -27,6 +30,28 @@ from tests.synthetic_case import write_case
 
 IMAGE = "postgres:17-alpine"
 DISTINCT = {role.id: f"synthetic/model-{n}" for n, role in enumerate(ROLES, start=1)}
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that would contact another machine, such as a model provider."""
+    look_up, connect_socket = socket.getaddrinfo, socket.socket.connect
+
+    def check(host: Any) -> None:
+        if host not in {None, "", "localhost", "127.0.0.1", "::1"}:
+            raise AssertionError(f"A test tried to use the network: {host!r}")
+
+    def guarded_look_up(host: Any, *arguments: Any, **options: Any) -> Any:
+        check(host)
+        return look_up(host, *arguments, **options)
+
+    def guarded_connect(self: socket.socket, address: Any) -> None:
+        if self.family in {socket.AF_INET, socket.AF_INET6}:
+            check(address[0])
+        connect_socket(self, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_look_up)
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
 
 
 @pytest.fixture(scope="session")
@@ -99,6 +124,12 @@ def start(store: TrialStore, case: Case) -> Callable[..., UUID]:
         return store.start_trial(reviewer, case, **(options | changes))
 
     return start_trial
+
+
+@pytest.fixture
+def budget(store: TrialStore) -> None:
+    """More than enough for any paid trial of a test."""
+    set_budget(store.engine, Decimal(100), 100, "Test")
 
 
 def allowlist() -> Allowlist:

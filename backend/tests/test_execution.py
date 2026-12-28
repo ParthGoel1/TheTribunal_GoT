@@ -207,7 +207,7 @@ def test_chosen_recovery_completes_a_labelled_trial(
     assert {a.status for a in record.roles[0].attempts} == {attempt}
     judge = next(r for r in client.requests if r.role_id == "judge_a")
     assert "Position of jon_snow." in judge.prompt.user
-    assert store.comparable_trials(reviewer) == (earlier,)
+    assert store.comparable_trials(reviewer, simulated=True) == (earlier,)
 
 
 @pytest.mark.parametrize("chosen", [True, False])

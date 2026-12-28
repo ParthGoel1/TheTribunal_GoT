@@ -12,11 +12,27 @@ from sqlalchemy.exc import DBAPIError
 
 from app.case_assets import Case
 from app.contracts import AdvocateResult, JudgeResult
+from app.costs import call_cost, requested_settings
 from app.issues import Issue
-from app.journal import Attempt, DoubtCategory, FailureCategory, Reply, TrialStatus
-from app.pipeline import ModelClient, Settings, conduct_trial
+from app.journal import (
+    Attempt,
+    CallDetails,
+    DoubtCategory,
+    FailureCategory,
+    Reply,
+    TrialStatus,
+    TrialStopped,
+)
+from app.pipeline import ModelClient, ModelRequest, Settings, conduct_trial
 from app.snapshots import snapshot_trial
-from app.store import InvalidTransition, StorageNotMigrated, StorageUnavailable, TrialStore
+from app.store import (
+    BudgetRefused,
+    InvalidTransition,
+    StorageNotMigrated,
+    StorageUnavailable,
+    TrialPlan,
+    TrialStore,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,10 +46,15 @@ class StoreJournal:
     """Saves each step, repeating only the save if storage fails. Every save is safe to repeat."""
 
     def __init__(
-        self, store: TrialStore, trial_id: UUID, save_delays: Sequence[float] = SAVE_DELAYS
+        self,
+        store: TrialStore,
+        trial_id: UUID,
+        plan: TrialPlan,
+        save_delays: Sequence[float] = SAVE_DELAYS,
     ) -> None:
         self.store = store
         self.trial_id = trial_id
+        self.plan = plan
         self.save_delays = save_delays
 
     async def advance(self, status: Literal["running_advocates", "running_judges"]) -> None:
@@ -45,10 +66,29 @@ class StoreJournal:
         else:
             await self._save(self.store.advance_trial, self.trial_id, status)
 
-    async def begin(self, role_id: str) -> Attempt:
+    async def begin(self, request: ModelRequest) -> Attempt:
         attempt_id = uuid4()  # Chosen once, so that repeating the save can't create two attempts.
-        number = await self._save(self.store.begin_attempt, self.trial_id, role_id, attempt_id)
-        return Attempt(attempt_id, role_id, number)
+        model = self.plan.models.get(request.model)
+        cost = None
+        if model and not self.plan.synthetic:
+            cost = call_cost(model, request.prompt, request.output_schema, request.settings)
+        try:
+            number = await self._save(
+                self.store.begin_attempt,
+                self.trial_id,
+                request.role_id,
+                attempt_id,
+                cost and cost.estimated,
+                cost and cost.maximum,
+                requested_settings(model, request.settings),
+            )
+        except BudgetRefused as refusal:
+            logger.warning("Trial %s may not send another call: %s", self.trial_id, refusal)
+            raise TrialStopped("budget_refused") from refusal
+        return Attempt(attempt_id, request.role_id, number)
+
+    async def not_sent(self, attempt: Attempt) -> None:
+        await self._save(self.store.record_not_sent, attempt.id)
 
     async def received(self, attempt: Attempt, reply: Reply) -> None:
         try:
@@ -68,12 +108,14 @@ class StoreJournal:
         attempt: Attempt,
         category: FailureCategory,
         issues: Sequence[Issue] = (),
-        reply: Reply | None = None,
+        reply: CallDetails | None = None,
     ) -> None:
         await self._save(self.store.record_failure, attempt.id, category, issues, reply)
 
-    async def uncertain(self, attempt: Attempt, category: DoubtCategory) -> None:
-        await self._save(self.store.record_uncertain, attempt.id, category)
+    async def uncertain(
+        self, attempt: Attempt, category: DoubtCategory, reply: CallDetails | None = None
+    ) -> None:
+        await self._save(self.store.record_uncertain, attempt.id, category, reply)
 
     async def recover(self, role_id: str) -> AdvocateResult | None:
         return await self._save(self.store.recover_argument, self.trial_id, role_id)
@@ -111,7 +153,7 @@ async def run_stored_trial(
         plan = await asyncio.to_thread(store.trial_plan, trial_id)
         if plan.status != "queued":
             raise InvalidTransition("Only a queued trial can be run")
-        journal = StoreJournal(store, trial_id, save_delays)
+        journal = StoreJournal(store, trial_id, plan, save_delays)
         snapshot = await asyncio.to_thread(store.get_snapshot, plan.snapshot_hash)
         settings = Settings.model_validate(json.loads(snapshot.content)["settings"])
         if snapshot_trial(case, settings) != snapshot:

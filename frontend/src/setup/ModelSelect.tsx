@@ -24,8 +24,9 @@ export function ModelSelect({ label, models, value, problem, onChange }: ModelSe
       >
         <option value="">Choose a model</option>
         {models.map((model) => (
-          <option key={model.id} value={model.id}>
+          <option key={model.id} value={model.id} disabled={model.problem !== null}>
             {model.label}
+            {model.problem !== null && ` (${problemText(model.problem)})`}
           </option>
         ))}
       </select>
@@ -36,4 +37,23 @@ export function ModelSelect({ label, models, value, problem, onChange }: ModelSe
       )}
     </div>
   );
+}
+
+function problemText(problem: string): string {
+  switch (problem) {
+    case "not_approved":
+      return "not approved yet";
+    case "unavailable":
+      return "unavailable";
+    case "unidentified":
+      return "not identified yet";
+    case "unpriced":
+      return "price unknown";
+    case "no_provider":
+      return "no approved provider";
+    case "incompatible":
+      return "doesn’t support what a trial needs";
+    default:
+      return "can’t be used";
+  }
 }

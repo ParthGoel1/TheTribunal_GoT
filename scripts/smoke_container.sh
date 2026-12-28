@@ -77,6 +77,19 @@ user=$(docker exec "$container" id -un)
 [[ "$user" == tribunal ]] || { echo "FAIL container runs as $user" >&2; exit 1; }
 echo "ok   runs as non-root user $user"
 
+# Real models stay off: a key alone changes nothing, and switching them on half-ready stops the app.
+fake_key=sk-or-smoke-not-a-real-key
+found=$(docker run --rm --env "OPENROUTER_API_KEY=$fake_key" "$image" \
+  python -c "from app.main import app, load_live; import os; print(load_live(os.environ))")
+[[ "$found" == None ]] || { echo "FAIL a key alone enabled live inference" >&2; exit 1; }
+if refused=$(docker run --rm --env "OPENROUTER_API_KEY=$fake_key" --env TRIBUNAL_LIVE_INFERENCE=enabled \
+  --env TRIBUNAL_DATABASE_URL=postgresql://unused "$image" python -c "import app.main" 2>&1); then
+  echo "FAIL live inference started without approved models" >&2; exit 1
+fi
+[[ "$refused" == *"no usable list of real models"* && "$refused" != *"$fake_key"* ]] ||
+  { echo "FAIL unexpected refusal" >&2; exit 1; }
+echo "ok   live inference is off by default and refuses to start half-ready"
+
 # The same image with a disposable database: migrate, then report ready.
 docker network create "$network" >/dev/null
 docker run --detach --rm --name "$network-db" --network "$network" --tmpfs /var/lib/postgresql/data \

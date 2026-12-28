@@ -155,3 +155,31 @@
 .choice p {
   color: var(--color-ink-soft);
 }
+
+.cost h3 {
+  font-size: var(--text-subheading);
+}
+
+.cost dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-10);
+  margin: var(--space-3) 0;
+}
+
+.cost :is(dt, p) {
+  color: var(--color-ink-soft);
+}
+
+.cost dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.cost p {
+  max-width: 44em;
+}
+
+.cost .status {
+  margin-top: var(--space-3);
+}

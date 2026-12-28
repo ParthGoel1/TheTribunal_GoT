@@ -11,7 +11,6 @@ from sqlalchemy import text
 
 from app.case_assets import load_case
 from app.issues import Issue
-from app.model_config import Allowlist, ApprovedModel
 from app.store import (
     ActiveTrialExists,
     InvalidTransition,
@@ -24,16 +23,13 @@ from app.store import (
     UnresolvedAttempt,
 )
 from tests.conftest import allowlist
+from tests.models import paid_list
 from tests.synthetic_case import synthetic_assets, write_case
 from tests.test_pipeline import ADVOCATES, ALL, DISTINCT, JUDGES, SAME, valid_reply
 from tests.test_store import break_writes, count, reply, simultaneously, succeed
 
 # Invented identifiers standing for paid models. No client for them exists.
-PAID = Allowlist(
-    version="paid-test",
-    synthetic=False,
-    models=tuple(ApprovedModel(id=f"paid/{role}", label=role) for role in ALL),
-)
+PAID = paid_list()
 PAID_SETUP = {"assignments": {role: f"paid/{role}" for role in ALL}, "allowlist": PAID}
 
 
@@ -172,7 +168,7 @@ def test_attempt_that_already_ended_cannot_be_begun_again(store, reviewer, start
 # One active paid trial
 
 
-def test_only_one_paid_trial_runs_across_all_reviewers(store, start) -> None:
+def test_only_one_paid_trial_runs_across_all_reviewers(store, start, budget) -> None:
     reviewers = [store.add_reviewer(f"Reviewer {n}") for n in range(6)]
     results = simultaneously([lambda r=r: start(r, **PAID_SETUP) for r in reviewers])
     created = [result for result in results if isinstance(result, UUID)]
@@ -185,7 +181,7 @@ def test_only_one_paid_trial_runs_across_all_reviewers(store, start) -> None:
     start(reviewers[0], **PAID_SETUP)
 
 
-def test_paid_limit_still_names_the_reviewers_own_trial(store, reviewer, start) -> None:
+def test_paid_limit_still_names_the_reviewers_own_trial(store, reviewer, start, budget) -> None:
     trial = start(reviewer, **PAID_SETUP)
     with pytest.raises(ActiveTrialExists) as caught:
         start(reviewer, **PAID_SETUP)
@@ -301,8 +297,11 @@ def test_recovered_trials_are_left_out_of_comparisons_by_default(
     store.advance_trial(trial, "running_judges")
     succeed(store, trial, *JUDGES)
     store.advance_trial(trial, "completed_recovered")
-    assert store.comparable_trials(reviewer) == (earlier,)
-    assert store.comparable_trials(reviewer, include_recovered=True) == (trial, earlier)
+    assert store.comparable_trials(reviewer, simulated=True) == (earlier,)
+    assert store.comparable_trials(reviewer, include_recovered=True, simulated=True) == (
+        trial,
+        earlier,
+    )
     assert store.comparable_trials(store.add_reviewer("Another")) == ()
 
 

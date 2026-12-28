@@ -28,3 +28,9 @@ export const roleNames: Record<string, string> = Object.fromEntries(
 );
 
 export const roleIds: string[] = roleGroups.flatMap((group) => group.roles.map((role) => role.id));
+
+/** One problem of a setup in words, with the role it belongs to. */
+export function issueText({ path, message }: { path: string; message: string }): string {
+  const name = roleNames[path.replace("assignments.", "")];
+  return `${name ? `${name}: ` : ""}${message}.`;
+}

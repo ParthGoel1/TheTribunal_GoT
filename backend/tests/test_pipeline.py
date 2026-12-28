@@ -3,12 +3,11 @@
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app.case_assets import Case, load_case
+from app.case_assets import Case
 from app.pipeline import (
     ConfigurationInvalid,
     ModelError,
@@ -19,7 +18,6 @@ from app.pipeline import (
 )
 from app.prompts import advocate_prompt
 from app.roles import ROLES
-from tests.synthetic_case import write_case
 
 ALL = [role.id for role in ROLES]
 ADVOCATES, JUDGES = ALL[:4], ALL[4:]
@@ -77,11 +75,6 @@ class RecordingClient:
 
     def called(self) -> list[str]:
         return [request.role_id for request in self.requests]
-
-
-@pytest.fixture
-def case(tmp_path: Path) -> Case:
-    return load_case(tmp_path / "case", write_case(tmp_path / "case"))
 
 
 def run(case: Case, client: RecordingClient, **options: Any) -> TrialResult:

@@ -4,20 +4,19 @@ import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from pathlib import Path
 from threading import Barrier
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import text
 
-from app.case_assets import Case, load_case
+from app.case_assets import load_case
 from app.contracts import OutputInvalid
 from app.database import connect
 from app.issues import Issue
 from app.main import MODEL_ALLOWLIST
-from app.model_config import Allowlist, load_allowlist
+from app.model_config import Allowlist
 from app.pipeline import ConfigurationInvalid, Settings
 from app.snapshots import snapshot_trial
 from app.store import (
@@ -31,36 +30,9 @@ from app.store import (
     TrialStore,
     UnresolvedAttempt,
 )
+from tests.conftest import allowlist
 from tests.synthetic_case import synthetic_assets, write_case
 from tests.test_pipeline import ADVOCATES, ALL, DISTINCT, JUDGES, SAME, valid_reply
-
-
-@pytest.fixture
-def case(tmp_path: Path) -> Case:
-    return load_case(tmp_path / "case", write_case(tmp_path / "case"))
-
-
-@pytest.fixture
-def store(database: Engine) -> TrialStore:
-    return TrialStore(database)
-
-
-@pytest.fixture
-def reviewer(store: TrialStore) -> UUID:
-    return store.add_reviewer("First reviewer")
-
-
-@pytest.fixture
-def start(store: TrialStore, case: Case) -> Callable[..., UUID]:
-    def start_trial(reviewer: UUID, **changes: Any) -> UUID:
-        options = {"mode": "seven_models", "assignments": DISTINCT, "allowlist": allowlist()}
-        return store.start_trial(reviewer, case, **(options | changes))
-
-    return start_trial
-
-
-def allowlist() -> Allowlist:
-    return load_allowlist(MODEL_ALLOWLIST)
 
 
 def count(store: TrialStore, table: str) -> int:

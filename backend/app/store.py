@@ -4,14 +4,15 @@ Each method is one transaction: it either saves everything or nothing. The datab
 enforces state changes, ownership and the single active trial (see migrations/versions), so
 this module mainly translates between those rules and the application.
 
-The order for a model call is: begin_attempt, make the call, then record its outcome. If saving
-the outcome fails, call the same record method again with the same attempt; never call the model
-again to get a result that may already have been paid for.
+The order for a model call is: begin_attempt, make the call, record_reply, check the reply, then
+record its outcome. If saving fails, call the same method again with the same attempt; never call
+the model again to get a result that may already have been paid for.
 """
 
 import json
+import re
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -19,26 +20,37 @@ from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, Engine, Row, text
-from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from app.case_assets import Case
 from app.contracts import (
     AdvocateResult,
     JudgeResult,
+    OutputInvalid,
     parse_advocate_result,
     parse_judge_result,
 )
 from app.issues import Issue
 from app.model_config import Allowlist, Mode, configuration_issues
-from app.pipeline import ConfigurationInvalid, Settings
+from app.pipeline import MAX_ATTEMPTS, ConfigurationInvalid, RecoverySource, Reply, Settings
 from app.roles import ROLES
 from app.snapshots import Snapshot, snapshot_trial
 
 ACTIVE = "('queued', 'running_advocates', 'running_judges')"
+INTERRUPTED = "interrupted"
+# A new trial waits briefly before its runner claims it, so don't mistake that for an interruption.
+QUEUE_GRACE = timedelta(minutes=1)
+# PostgreSQL text cannot hold these characters.
+UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+# Nothing was saved, or it is unclear: lost connection, no resources, shutdown, deadlock.
+REPEATABLE_STATES = ("08", "40", "53", "57P")
 PARSERS = {
     role.id: parse_advocate_result if role.kind == "advocate" else parse_judge_result
     for role in ROLES
 }
+ADVOCATE_IDS = {role.id for role in ROLES if role.kind == "advocate"}
+CLAIM_KEY = "hashtextextended(:id, 0)"
 
 TrialStatus = Literal[
     "queued",
@@ -49,7 +61,7 @@ TrialStatus = Literal[
     "failed",
 ]
 RoleStatus = Literal["pending", "running", "succeeded", "recovered", "failed", "uncertain"]
-AttemptStatus = Literal["pending", "succeeded", "failed", "uncertain"]
+AttemptStatus = Literal["pending", "received", "succeeded", "failed", "uncertain"]
 
 
 class StoreError(Exception):
@@ -88,17 +100,22 @@ class UnresolvedAttempt(StoreError):
     """An earlier call for this role has no known outcome and may have been billed."""
 
 
-@dataclass(frozen=True)
-class Reply:
-    """What a provider returned. Missing details stay None; they are never assumed to be zero."""
+class PaidTrialActive(StoreError):
+    """Another paid trial is running. Callers must not reveal whose it is."""
 
-    text: str
-    returned_model: str | None = None
-    provider_request_id: str | None = None
-    input_tokens: int | None = None
-    output_tokens: int | None = None
-    actual_cost_usd: Decimal | None = None
-    latency_ms: int | None = None
+
+class TrialAlreadyRunning(StoreError):
+    """Another worker is running this trial."""
+
+
+@dataclass(frozen=True)
+class TrialPlan:
+    """What a runner needs. It is not limited to one owner, so never return it to a browser."""
+
+    mode: Mode
+    assignments: Mapping[str, str]
+    snapshot_hash: str
+    status: TrialStatus
 
 
 @dataclass(frozen=True)
@@ -110,6 +127,7 @@ class AttemptRecord:
     provider_request_id: str | None
     status: AttemptStatus
     response_text: str | None
+    response_original: bytes | None
     error_category: str | None
     validation_issues: tuple[Issue, ...]
     input_tokens: int | None
@@ -121,6 +139,11 @@ class AttemptRecord:
     created_at: datetime
     finished_at: datetime | None
 
+    @property
+    def original_text(self) -> str | None:
+        """The exact reply, including characters that response_text had to replace."""
+        return _original_text(self)
+
 
 @dataclass(frozen=True)
 class RoleRecord:
@@ -130,7 +153,7 @@ class RoleRecord:
     output: AdvocateResult | JudgeResult | None
     error_category: str | None
     accepted_attempt_id: UUID | None
-    recovered_from_attempt_id: UUID | None
+    recovered_from: RecoverySource | None
     started_at: datetime | None
     finished_at: datetime | None
     attempts: tuple[AttemptRecord, ...]
@@ -154,8 +177,12 @@ class TrialRecord:
 
     @property
     def duration(self) -> timedelta | None:
-        """Wall-clock time, not the sum of calls that ran side by side."""
+        """Wall-clock time, not the sum of calls that ran side by side.
+
+        None for an interrupted trial: finished_at is then when the interruption was found."""
         if self.started_at is None or self.finished_at is None:
+            return None
+        if self.error_category == INTERRUPTED:
             return None
         return self.finished_at - self.started_at
 
@@ -175,6 +202,7 @@ class TrialRecord:
 class TrialStore:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
+        self._claimed: set[UUID] = set()
 
     # Reviewers
 
@@ -202,7 +230,10 @@ class TrialStore:
         settings: Settings | None = None,
         recovery_allowed: bool = False,
     ) -> UUID:
-        """Create a queued trial, or raise ActiveTrialExists. Nothing is sent to a model."""
+        """Create a queued trial. Nothing is sent to a model.
+
+        Raises ActiveTrialExists, or PaidTrialActive if another reviewer's paid trial is running.
+        """
         if issues := configuration_issues(mode, assignments, allowlist.ids):
             raise ConfigurationInvalid(issues)
         snapshot = snapshot_trial(case, settings or Settings())
@@ -236,7 +267,7 @@ class TrialStore:
                 "INSERT INTO trials (id, reviewer_id, snapshot_hash, mode, model_configuration,"
                 " synthetic, recovery_allowed) VALUES (:id, :reviewer, :snapshot, :mode,"
                 " CAST(:configuration AS jsonb), :synthetic, :recovery)"
-                f" ON CONFLICT (reviewer_id) WHERE status IN {ACTIVE} DO NOTHING",
+                " ON CONFLICT DO NOTHING",
                 id=trial_id,
                 reviewer=reviewer_id,
                 snapshot=snapshot.content_hash,
@@ -247,6 +278,8 @@ class TrialStore:
             )
             # PostgreSQL made any simultaneous start wait, so this finds the one winner.
             active = _active_trial(connection, reviewer_id)
+            if active is None and not allowlist.synthetic and _paid_trial_active(connection):
+                raise PaidTrialActive("Another paid trial is running")
             if active is None:
                 raise InvalidTransition("The other active trial has just finished; try again")
             if active != trial_id:
@@ -280,7 +313,19 @@ class TrialStore:
 
     def _set_trial_status(self, trial_id: UUID, status: str, error_category: str | None) -> None:
         with self._transaction() as connection:
-            updated = _run(
+            trial = _run(
+                connection,
+                "SELECT status, error_category FROM trials WHERE id = :id FOR UPDATE",
+                id=trial_id,
+            ).first()
+            if trial is None:
+                raise TrialNotFound("Trial not found")
+            if trial.status == status:
+                # A repeat after an unclear commit.
+                if trial.error_category != error_category:
+                    raise RecordConflict("This trial already failed for another reason")
+                return
+            _run(
                 connection,
                 "UPDATE trials SET status = :status, error_category = :error,"
                 " started_at = CASE WHEN CAST(:status AS text) = 'running_advocates'"
@@ -292,8 +337,35 @@ class TrialStore:
                 error=error_category,
                 id=trial_id,
             )
-            if updated.rowcount == 0:
-                raise TrialNotFound("Trial not found")
+
+    def trial_plan(self, trial_id: UUID) -> TrialPlan:
+        with self._transaction() as connection:
+            trial = _run(connection, "SELECT * FROM trials WHERE id = :id", id=trial_id).first()
+        if trial is None:
+            raise TrialNotFound("Trial not found")
+        return TrialPlan(
+            mode=trial.mode,
+            assignments=trial.model_configuration["assignments"],
+            snapshot_hash=trial.snapshot_hash,
+            status=trial.status,
+        )
+
+    def comparable_trials(
+        self, reviewer_id: UUID, include_recovered: bool = False
+    ) -> tuple[UUID, ...]:
+        """Completed trials, newest first. Trials with reused arguments aren't fresh experiments,
+        so they are left out unless asked for."""
+        statuses = ["completed", "completed_recovered"] if include_recovered else ["completed"]
+        with self._transaction() as connection:
+            return tuple(
+                _run(
+                    connection,
+                    "SELECT id FROM trials WHERE reviewer_id = :reviewer"
+                    " AND status = ANY(:statuses) ORDER BY created_at DESC",
+                    reviewer=reviewer_id,
+                    statuses=statuses,
+                ).scalars()
+            )
 
     def get_trial(self, trial_id: UUID, reviewer_id: UUID) -> TrialRecord:
         with self._transaction() as connection:
@@ -308,7 +380,16 @@ class TrialStore:
             if trial is None:
                 raise TrialNotFound("Trial not found")
             roles = _run(
-                connection, "SELECT * FROM role_executions WHERE trial_id = :id", id=trial_id
+                connection,
+                "SELECT role_executions.*, source.trial_id AS source_trial_id,"
+                " source.attempt_number AS source_attempt_number,"
+                " source.requested_model AS source_model,"
+                " source.returned_model AS source_returned_model,"
+                " source.finished_at AS source_completed_at"
+                " FROM role_executions LEFT JOIN model_calls source"
+                " ON source.id = recovered_from_attempt_id"
+                " WHERE role_executions.trial_id = :id",
+                id=trial_id,
             ).all()
             attempts = _run(
                 connection,
@@ -357,11 +438,16 @@ class TrialStore:
             if existing is not None:
                 if (existing.trial_id, existing.role_id) != (trial_id, role_id):
                     raise RecordConflict("This attempt belongs to another role")
+                if existing.status != "pending":
+                    # For example, reconciled while the caller was cut off. It must not be sent.
+                    raise UnresolvedAttempt("This attempt has already ended")
                 return existing.attempt_number
             if role.status in {"running", "uncertain"}:
                 raise UnresolvedAttempt("An earlier attempt has no known outcome")
             if role.status in {"succeeded", "recovered"}:
                 raise InvalidTransition("This role already has an accepted result")
+            if _attempt_count(connection, trial_id, role_id) >= MAX_ATTEMPTS:
+                raise InvalidTransition("This role has used its one retry")
             _run(
                 connection,
                 "UPDATE role_executions SET status = 'running', error_category = NULL,"
@@ -386,22 +472,23 @@ class TrialStore:
                 reserved=reserved_cost_usd,
             ).scalar_one()
 
+    def record_reply(self, attempt_id: UUID, reply: Reply) -> None:
+        """Save a reply before checking it, so that nothing after this can lose it."""
+        with self._transaction() as connection:
+            attempt = _lock_attempt(connection, attempt_id)
+            if attempt.status in {"pending", "uncertain"}:
+                _finish_attempt(connection, attempt, "received", reply)
+            elif _original_text(attempt) != reply.text:
+                raise RecordConflict("This attempt already has a different reply")
+
     def record_success(self, attempt_id: UUID, reply: Reply) -> AdvocateResult | JudgeResult:
         """Save a valid reply as the role's result. Raises OutputInvalid and saves nothing if the
         reply breaks its contract; use record_failure for that."""
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
             output = PARSERS[attempt.role_id](reply.text)
-            if _already_recorded(attempt, "succeeded", None, reply):
-                return output
-            _finish_attempt(connection, attempt_id, "succeeded", reply)
-            _finish_role(
-                connection,
-                attempt,
-                "succeeded",
-                output=json.dumps(output.model_dump(mode="json"), ensure_ascii=False),
-                accepted=attempt_id,
-            )
+            if not _already_recorded(attempt, "succeeded", None, reply):
+                _accept(connection, attempt, output, reply)
         return output
 
     def record_failure(
@@ -414,12 +501,10 @@ class TrialStore:
         """Save a failed attempt, with the original reply if there was one."""
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
-            if _already_recorded(attempt, "failed", error_category, reply):
-                return
-            _finish_attempt(connection, attempt_id, "failed", reply, error_category, issues)
-            _finish_role(connection, attempt, "failed", error=error_category)
+            if not _already_recorded(attempt, "failed", error_category, reply):
+                _reject(connection, attempt, error_category, issues, reply)
 
-    def record_uncertain(self, attempt_id: UUID) -> None:
+    def record_uncertain(self, attempt_id: UUID, error_category: str = "outcome_unknown") -> None:
         """Mark a call whose outcome is unknown. The role stays blocked until it is resolved."""
         with self._transaction() as connection:
             attempt = _lock_attempt(connection, attempt_id)
@@ -427,8 +512,145 @@ class TrialStore:
                 return
             if attempt.status != "pending":
                 raise RecordConflict("This attempt already has an outcome")
-            _finish_attempt(connection, attempt_id, "uncertain")
-            _finish_role(connection, attempt, "uncertain")
+            _doubt(connection, attempt, error_category)
+
+    # Reusing an earlier argument
+
+    def recover_argument(self, trial_id: UUID, role_id: str) -> AdvocateResult | None:
+        """Reuse the reviewer's latest compatible argument, if they chose that. Otherwise None.
+
+        The source must be the same role and model with the same snapshot (which covers the case,
+        profile, evidence rules, prompts, schema and settings), in a trial that completed without
+        reusing anything. PostgreSQL checks the same conditions again.
+        """
+        if role_id not in ADVOCATE_IDS:
+            raise InvalidTransition("Only an advocate's argument can be reused")
+        with self._transaction() as connection:
+            role = _run(
+                connection,
+                "SELECT status, model, output FROM role_executions"
+                " WHERE trial_id = :trial AND role_id = :role FOR UPDATE",
+                trial=trial_id,
+                role=role_id,
+            ).first()
+            if role is None:
+                raise TrialNotFound("Trial or role not found")
+            if role.status == "recovered":
+                return _parse_stored(role_id, role.output)
+            candidates = _run(
+                connection,
+                "SELECT source.accepted_attempt_id AS attempt_id, source.output"
+                " FROM trials current JOIN trials origin USING (reviewer_id, snapshot_hash,"
+                " synthetic) JOIN role_executions source ON source.trial_id = origin.id"
+                " WHERE current.id = :trial AND current.recovery_allowed"
+                " AND origin.status = 'completed'"
+                " AND source.role_id = :role AND source.model = :model"
+                " ORDER BY origin.finished_at DESC",
+                trial=trial_id,
+                role=role_id,
+                model=role.model,
+            )
+            for source in candidates:
+                try:
+                    output = _parse_stored(role_id, source.output)
+                except OutputInvalid:
+                    continue  # Accepted under older rules, so no longer compatible.
+                _run(
+                    connection,
+                    "UPDATE role_executions SET status = 'recovered', error_category = NULL,"
+                    " output = (SELECT output FROM role_executions"
+                    "  WHERE accepted_attempt_id = :source),"
+                    " recovered_from_attempt_id = :source, finished_at = now()"
+                    " WHERE trial_id = :trial AND role_id = :role",
+                    source=source.attempt_id,
+                    trial=trial_id,
+                    role=role_id,
+                )
+                return output
+        return None
+
+    # Interrupted trials
+
+    @contextmanager
+    def claim(self, trial_id: UUID) -> Iterator[None]:
+        """Hold a trial while running it. PostgreSQL drops the claim if this process dies.
+
+        This needs a direct or session-pooled connection, not transaction pooling.
+        """
+        if trial_id in self._claimed:
+            raise TrialAlreadyRunning("This process is already running the trial")
+        self._claimed.add(trial_id)
+        connection = None
+        try:
+            try:
+                connection = self.engine.connect()
+                connection.execution_options(isolation_level="AUTOCOMMIT")
+                connection.detach()  # Closing it then ends the session and releases the claim.
+                claimed = _run(
+                    connection, f"SELECT pg_try_advisory_lock({CLAIM_KEY})", id=str(trial_id)
+                ).scalar_one()
+            except DBAPIError as error:
+                raise _translate(error) from error
+            if not claimed:
+                raise TrialAlreadyRunning("Another worker is running this trial")
+            yield
+        finally:
+            self._claimed.discard(trial_id)
+            if connection is not None:
+                with suppress(SQLAlchemyError):
+                    connection.close()
+
+    def interrupted_trials(self, queued_for: timedelta = QUEUE_GRACE) -> tuple[UUID, ...]:
+        """Unfinished trials that may have no runner. reconcile_trial checks each claim."""
+        with self._transaction() as connection:
+            found = _run(
+                connection,
+                f"SELECT id FROM trials WHERE status IN {ACTIVE}"
+                " AND NOT (status = 'queued' AND created_at > now() - CAST(:grace AS interval))"
+                " ORDER BY created_at",
+                grace=queued_for,
+            ).scalars()
+            return tuple(trial for trial in found if trial not in self._claimed)
+
+    def reconcile_trial(self, trial_id: UUID) -> TrialStatus | None:
+        """Settle a trial whose runner is gone. Returns its final status, or None if it is still
+        running or already finished. This never calls a model."""
+        if trial_id in self._claimed:
+            return None
+        with self._transaction() as connection:
+            if not _run(
+                connection, f"SELECT pg_try_advisory_xact_lock({CLAIM_KEY})", id=str(trial_id)
+            ).scalar_one():
+                return None
+            unresolved = _run(
+                connection,
+                "SELECT model_calls.* FROM model_calls JOIN trials ON trials.id = trial_id"
+                f" WHERE trial_id = :id AND trials.status IN {ACTIVE}"
+                " AND model_calls.status IN ('pending', 'received')"
+                " ORDER BY model_calls.id FOR UPDATE OF model_calls",
+                id=trial_id,
+            ).all()
+            for attempt in unresolved:
+                if attempt.status == "received":
+                    _settle_saved_reply(connection, attempt)
+                else:
+                    # It may never have been sent, or it may have been answered and billed.
+                    _doubt(connection, attempt, INTERRUPTED)
+            return _run(
+                connection,
+                "UPDATE trials SET status = ending.status,"
+                " error_category = CASE ending.status WHEN 'failed' THEN :reason END,"
+                " finished_at = CASE ending.status WHEN 'failed' THEN now()"
+                "  ELSE ending.last_result END"
+                " FROM (SELECT max(finished_at) AS last_result,"
+                "  CASE WHEN count(output) < 7 THEN 'failed'"
+                "   WHEN bool_or(status = 'recovered') THEN 'completed_recovered'"
+                "   ELSE 'completed' END AS status"
+                "  FROM role_executions WHERE trial_id = :id) ending"
+                f" WHERE id = :id AND trials.status IN {ACTIVE} RETURNING trials.status",
+                id=trial_id,
+                reason=INTERRUPTED,
+            ).scalar_one_or_none()
 
     @contextmanager
     def _transaction(self) -> Iterator[Connection]:
@@ -437,6 +659,8 @@ class TrialStore:
                 yield connection
         except DBAPIError as error:
             raise _translate(error) from error
+        except PoolTimeout as error:
+            raise StorageUnavailable("Every database connection is in use") from error
 
 
 def _run(connection: Connection, sql: str, **values: Any) -> Any:
@@ -453,7 +677,7 @@ def _translate(error: DBAPIError) -> Exception:
     if state == "TB002":
         return RecordConflict(message)
     lost = isinstance(error, (OperationalError, InterfaceError)) and state is None
-    if lost or error.connection_invalidated:
+    if lost or (state or "").startswith(REPEATABLE_STATES) or error.connection_invalidated:
         return StorageUnavailable("The database could not be reached")
     return error
 
@@ -464,6 +688,22 @@ def _active_trial(connection: Connection, reviewer_id: UUID) -> UUID | None:
         f"SELECT id FROM trials WHERE reviewer_id = :reviewer AND status IN {ACTIVE}",
         reviewer=reviewer_id,
     ).scalar_one_or_none()
+
+
+def _paid_trial_active(connection: Connection) -> bool:
+    return _run(
+        connection,
+        f"SELECT EXISTS (SELECT FROM trials WHERE NOT synthetic AND status IN {ACTIVE})",
+    ).scalar_one()
+
+
+def _attempt_count(connection: Connection, trial_id: UUID, role_id: str) -> int:
+    return _run(
+        connection,
+        "SELECT count(*) FROM model_calls WHERE trial_id = :trial AND role_id = :role",
+        trial=trial_id,
+        role=role_id,
+    ).scalar_one()
 
 
 def _lock_attempt(connection: Connection, attempt_id: UUID) -> Row[Any]:
@@ -481,42 +721,93 @@ def _already_recorded(
     """Tell a harmless repeat of the same save from a contradictory one."""
     if attempt.status in {"pending", "uncertain"}:
         return False
-    recorded = (attempt.status, attempt.error_category, attempt.response_text)
-    if recorded != (status, error_category, _storable(reply)):
+    if _original_text(attempt) != (reply.text if reply else None):
+        raise RecordConflict("This attempt already has a different reply")
+    if attempt.status == "received":
+        return False
+    if (attempt.status, attempt.error_category) != (status, error_category):
         raise RecordConflict("This attempt already has a different outcome")
     return True
 
 
-def _storable(reply: Reply | None) -> str | None:
-    # PostgreSQL text cannot hold a null character, and losing the whole reply would be worse.
-    return reply.text.replace("\x00", "\ufffd") if reply else None
+def _storable(value: str) -> str:
+    return UNSTORABLE.sub("\ufffd", value)
+
+
+def _original_text(attempt: Row[Any] | AttemptRecord) -> str | None:
+    if attempt.response_original is not None:
+        return bytes(attempt.response_original).decode("utf-8", "surrogatepass")
+    return attempt.response_text
+
+
+def _accept(
+    connection: Connection,
+    attempt: Row[Any],
+    output: AdvocateResult | JudgeResult,
+    reply: Reply | None = None,
+) -> None:
+    _finish_attempt(connection, attempt, "succeeded", reply)
+    data = json.dumps(output.model_dump(mode="json"), ensure_ascii=False)
+    _finish_role(connection, attempt, "succeeded", output=data, accepted=attempt.id)
+
+
+def _reject(
+    connection: Connection,
+    attempt: Row[Any],
+    error_category: str,
+    issues: Sequence[Issue] = (),
+    reply: Reply | None = None,
+) -> None:
+    _finish_attempt(connection, attempt, "failed", reply, error_category, issues)
+    _finish_role(connection, attempt, "failed", error=error_category)
+
+
+def _doubt(connection: Connection, attempt: Row[Any], error_category: str) -> None:
+    _finish_attempt(connection, attempt, "uncertain", error_category=error_category)
+    _finish_role(connection, attempt, "uncertain")
+
+
+def _settle_saved_reply(connection: Connection, attempt: Row[Any]) -> None:
+    """Check a reply that was saved but not checked before its runner stopped."""
+    try:
+        output = PARSERS[attempt.role_id](_original_text(attempt) or "")
+    except OutputInvalid as error:
+        _reject(connection, attempt, "invalid_output", error.issues)
+    else:
+        _accept(connection, attempt, output)
 
 
 def _finish_attempt(
     connection: Connection,
-    attempt_id: UUID,
+    attempt: Row[Any],
     status: AttemptStatus,
     reply: Reply | None = None,
     error_category: str | None = None,
     issues: Sequence[Issue] = (),
 ) -> None:
-    details = asdict(reply or Reply(text=""))
-    del details["text"]
-    _run(
-        connection,
-        "UPDATE model_calls SET status = :status, response_text = :response,"
-        " error_category = :error, validation_issues = CAST(:issues AS jsonb),"
-        " returned_model = :returned_model, provider_request_id = :provider_request_id,"
-        " input_tokens = :input_tokens, output_tokens = :output_tokens,"
-        " actual_cost_usd = :actual_cost_usd, latency_ms = :latency_ms, finished_at = now()"
-        " WHERE id = :id",
-        id=attempt_id,
-        status=status,
-        response=_storable(reply),
-        error=error_category,
-        issues=json.dumps([asdict(issue) for issue in issues]) if issues else None,
-        **details,
+    outcome = {
+        "status": status,
+        "error_category": error_category,
+        "validation_issues": json.dumps([asdict(issue) for issue in issues]) if issues else None,
+    }
+    if attempt.status != "received":  # Otherwise the reply is saved and can't change.
+        details = asdict(reply) if reply else {}
+        for name in ("returned_model", "provider_request_id"):
+            if details.get(name):
+                details[name] = _storable(details[name])
+        original = details.pop("text", None)
+        if original is not None:
+            details["response_text"] = _storable(original)
+            if details["response_text"] != original:
+                details["response_original"] = original.encode("utf-8", "surrogatepass")
+        outcome |= details
+    columns = ", ".join(
+        f"{name} = CAST(:{name} AS jsonb)" if name == "validation_issues" else f"{name} = :{name}"
+        for name in outcome
     )
+    if attempt.status != "received":
+        columns += ", finished_at = now()"
+    _run(connection, f"UPDATE model_calls SET {columns} WHERE id = :id", id=attempt.id, **outcome)
 
 
 def _finish_role(
@@ -568,8 +859,20 @@ def _trial_record(
     )
 
 
+def _parse_stored(role_id: str, output: Any) -> Any:
+    return PARSERS[role_id](json.dumps(output))
+
+
 def _role_record(role: Row[Any], attempts: Sequence[Row[Any]]) -> RoleRecord:
-    output = None if role.output is None else PARSERS[role.role_id](json.dumps(role.output))
+    output = None if role.output is None else _parse_stored(role.role_id, role.output)
+    recovered_from = role.recovered_from_attempt_id and RecoverySource(
+        trial_id=role.source_trial_id,
+        attempt_id=role.recovered_from_attempt_id,
+        attempt_number=role.source_attempt_number,
+        model=role.source_model,
+        returned_model=role.source_returned_model,
+        completed_at=role.source_completed_at,
+    )
     return RoleRecord(
         role_id=role.role_id,
         model=role.model,
@@ -577,7 +880,7 @@ def _role_record(role: Row[Any], attempts: Sequence[Row[Any]]) -> RoleRecord:
         output=output,
         error_category=role.error_category,
         accepted_attempt_id=role.accepted_attempt_id,
-        recovered_from_attempt_id=role.recovered_from_attempt_id,
+        recovered_from=recovered_from,
         started_at=role.started_at,
         finished_at=role.finished_at,
         attempts=tuple(_attempt_record(attempt) for attempt in attempts),
@@ -586,5 +889,7 @@ def _role_record(role: Row[Any], attempts: Sequence[Row[Any]]) -> RoleRecord:
 
 def _attempt_record(attempt: Row[Any]) -> AttemptRecord:
     values = {name: getattr(attempt, name) for name in AttemptRecord.__dataclass_fields__}
+    if values["response_original"] is not None:
+        values["response_original"] = bytes(values["response_original"])
     issues = tuple(Issue(**issue) for issue in attempt.validation_issues or ())
     return AttemptRecord(**(values | {"validation_issues": issues}))

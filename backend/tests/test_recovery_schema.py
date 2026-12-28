@@ -124,9 +124,7 @@ def test_a_reply_is_saved_before_its_validation_and_then_never_changes(records: 
     receive(records, attempt)
     for change in ("response_text = 'other'", "actual_cost_usd = 0", "finished_at = now()"):
         with rejected(IMMUTABLE):
-            records.run(
-                f"UPDATE model_calls SET status = 'failed', error_category = 'x', {change}"
-            )
+            records.run(f"UPDATE model_calls SET status = 'failed', error_category = 'x', {change}")
     for status in ("pending", "uncertain"):
         with rejected(INVALID_TRANSITION):
             records.run("UPDATE model_calls SET status = :s", s=status)
@@ -270,7 +268,8 @@ def other_model_source(records: Records, reviewer: uuid.UUID) -> uuid.UUID:
         records.advance(trial, stage)
         for role in roles:
             records.run(
-                "UPDATE role_executions SET status = 'running' WHERE trial_id = :t AND role_id = :r",
+                "UPDATE role_executions SET status = 'running'"
+                " WHERE trial_id = :t AND role_id = :r",
                 t=trial,
                 r=role,
             )

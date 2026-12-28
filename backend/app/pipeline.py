@@ -8,7 +8,10 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Any, Literal, Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -26,6 +29,8 @@ from app.prompts import ADVOCATES, JUDGES, Prompt, advocate_prompt, judge_prompt
 from app.roles import Role
 
 logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 2  # One retry. PostgreSQL enforces the same limit.
 
 OUTPUT_SCHEMAS = {
     "advocate": AdvocateResult.model_json_schema(),
@@ -60,6 +65,19 @@ class ModelRequest:
     settings: Settings
 
 
+@dataclass(frozen=True)
+class Reply:
+    """What a provider returned. Missing details stay None; they are never assumed to be zero."""
+
+    text: str
+    returned_model: str | None = None
+    provider_request_id: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    actual_cost_usd: Decimal | None = None
+    latency_ms: int | None = None
+
+
 class ModelError(Exception):
     """The provider could not produce a reply."""
 
@@ -79,6 +97,17 @@ class ConfigurationInvalid(Exception):
 class RoleError(_Frozen):
     category: Literal["model_error", "timeout", "invalid_output", "internal_error"]
     issues: tuple[Issue, ...] = ()
+
+
+class RecoverySource(_Frozen):
+    """Where a reused argument was first produced."""
+
+    trial_id: UUID
+    attempt_id: UUID
+    attempt_number: int
+    model: str
+    returned_model: str | None
+    completed_at: datetime
 
 
 class RoleResult(_Frozen):

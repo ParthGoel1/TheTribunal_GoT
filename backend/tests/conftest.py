@@ -8,15 +8,25 @@ import os
 import subprocess
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import OperationalError
 
+from app.case_assets import Case, load_case
 from app.database import connect, upgrade
+from app.main import MODEL_ALLOWLIST
+from app.model_config import Allowlist, load_allowlist
+from app.roles import ROLES
+from app.store import TrialStore
+from tests.synthetic_case import write_case
 
 IMAGE = "postgres:17-alpine"
+DISTINCT = {role.id: f"synthetic/model-{n}" for n, role in enumerate(ROLES, start=1)}
 
 
 @pytest.fixture(scope="session")
@@ -65,6 +75,34 @@ def database(postgres_server: Engine, migrated_template: str) -> Iterator[Engine
         engine = _open(postgres_server, name)
         yield engine
         engine.dispose()
+
+
+@pytest.fixture
+def case(tmp_path: Path) -> Case:
+    return load_case(tmp_path / "case", write_case(tmp_path / "case"))
+
+
+@pytest.fixture
+def store(database: Engine) -> TrialStore:
+    return TrialStore(database)
+
+
+@pytest.fixture
+def reviewer(store: TrialStore) -> UUID:
+    return store.add_reviewer("First reviewer")
+
+
+@pytest.fixture
+def start(store: TrialStore, case: Case) -> Callable[..., UUID]:
+    def start_trial(reviewer: UUID, **changes: Any) -> UUID:
+        options = {"mode": "seven_models", "assignments": DISTINCT, "allowlist": allowlist()}
+        return store.start_trial(reviewer, case, **(options | changes))
+
+    return start_trial
+
+
+def allowlist() -> Allowlist:
+    return load_allowlist(MODEL_ALLOWLIST)
 
 
 class _new_database:

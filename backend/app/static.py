@@ -15,10 +15,18 @@ class FrontendFiles(StaticFiles):
         super().__init__(directory=directory, html=True)
 
     async def get_response(self, path: str, scope: Scope) -> Response:
+        folder = path.split("/")[0]
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
+            # The names of built files contain a hash of their content. The page itself has to be
+            # checked every time, or it could ask for files that a new deployment replaced.
+            kept = folder == "assets"
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable" if kept else "no-cache"
+            )
+            return response
         except HTTPException as error:
-            is_reserved = path.split("/")[0] in {"api", "assets"}
+            is_reserved = folder in {"api", "assets"}
             if error.status_code != 404 or is_reserved:
                 raise
-            return await super().get_response("index.html", scope)
+            return await self.get_response("index.html", scope)

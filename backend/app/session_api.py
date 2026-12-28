@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import datetime
+from ipaddress import IPv6Address, ip_address
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request, Response
@@ -56,7 +57,28 @@ def reviewer_gate(access: ReviewerAccess | None) -> Callable[[Request], Reviewer
     return require_reviewer
 
 
-def session_router(access: ReviewerAccess | None, limiter: SignInLimiter) -> APIRouter:
+def client_address(request: Request, header: str | None) -> str:
+    """Who to count a failed sign-in for.
+
+    Behind a proxy, every visitor shares the proxy's address. `header` names the one header that
+    the hosting provider sets itself and refuses from visitors. X-Forwarded-For isn't such a header.
+    """
+    peer = request.client.host if request.client else "unknown"
+    try:
+        address = ip_address(request.headers[header]) if header else ip_address(peer)
+    except (KeyError, ValueError):
+        return peer
+    if isinstance(address, IPv6Address):
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        # One connection usually has a whole /64 network of addresses to choose from.
+        return str(IPv6Address(int(address) >> 64 << 64))
+    return str(address)
+
+
+def session_router(
+    access: ReviewerAccess | None, limiter: SignInLimiter, address_header: str | None = None
+) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/session")
@@ -75,7 +97,7 @@ def session_router(access: ReviewerAccess | None, limiter: SignInLimiter) -> API
     def sign_in(body: SignIn, request: Request, response: Response) -> SessionView:
         if access is None:
             raise storage_problem()
-        client = request.client.host if request.client else "unknown"
+        client = client_address(request, address_header)
         if (wait := limiter.reserve(client)) is not None:
             refusal = problem(429, "too_many_attempts", "Too many failed attempts. Try later.")
             refusal.headers = {"Retry-After": str(wait)}

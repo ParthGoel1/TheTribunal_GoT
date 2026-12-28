@@ -29,6 +29,9 @@ SERVER_LIMITS = {
     "lock_timeout": "3s",
     "idle_in_transaction_session_timeout": "15s",
 }
+# Budget decisions must see what others committed while they waited, whatever the server's default
+# is. PostgreSQL refuses them otherwise (see migration 0007).
+ISOLATION = {"default_transaction_isolation": "read committed"}
 # A migration may take long, but it must not queue behind a lock while blocking everyone else.
 MIGRATION_LIMITS = {"lock_timeout": "10s"}
 # How PostgreSQL notices that this app has vanished, so that it releases the locks of its trials.
@@ -73,7 +76,7 @@ def connect(url: str, limited: bool = True) -> Engine:
         hide_parameters=True,
         connect_args={"connect_timeout": CONNECT_SECONDS, **CLIENT_KEEPALIVE},
     )
-    limits = (SERVER_LIMITS if limited else MIGRATION_LIMITS) | SERVER_KEEPALIVE
+    limits = (SERVER_LIMITS if limited else MIGRATION_LIMITS) | SERVER_KEEPALIVE | ISOLATION
     settings = "; ".join(f"SET {name} = '{value}'" for name, value in limits.items())
     kind = LimitedConnection if limited else psycopg.Connection
 

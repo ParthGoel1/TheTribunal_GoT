@@ -128,7 +128,7 @@ class PaidTrialActive(StoreError):
 class BudgetRefused(StoreError):
     """The budget doesn't cover this trial or attempt, so nothing may be sent.
 
-    The message is a code from migration 0005. Don't show it to reviewers.
+    The message is a code from migrations 0005 and 0007. Don't show it to reviewers.
     """
 
 

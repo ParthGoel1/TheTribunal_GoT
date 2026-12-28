@@ -32,7 +32,7 @@ DISTINCT = {role.id: f"synthetic/model-{n}" for n, role in enumerate(ROLES, star
 @pytest.fixture(scope="session")
 def postgres_server() -> Iterator[Engine]:
     if url := os.environ.get("TRIBUNAL_TEST_DATABASE_URL"):
-        yield connect(url).execution_options(isolation_level="AUTOCOMMIT")
+        yield connect(url, limited=False).execution_options(isolation_level="AUTOCOMMIT")
         return
     try:
         container = _docker(
@@ -44,7 +44,7 @@ def postgres_server() -> Iterator[Engine]:
         pytest.fail(f"Start Docker or set TRIBUNAL_TEST_DATABASE_URL to run these tests: {error}")
     try:
         address = _docker("port", container, "5432/tcp").splitlines()[0]
-        server = connect(f"postgresql://postgres@{address}/postgres")
+        server = connect(f"postgresql://postgres@{address}/postgres", limited=False)
         _wait_until_ready(server)
         yield server.execution_options(isolation_level="AUTOCOMMIT")
         server.dispose()

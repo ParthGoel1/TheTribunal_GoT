@@ -3,7 +3,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { "/api": "http://127.0.0.1:8000" } },
+  server: {
+    // Keep the browser's Host header: the API compares it with Origin to refuse other sites.
+    proxy: { "/api": { target: "http://127.0.0.1:8000", changeOrigin: false } },
+  },
   test: {
     environment: "jsdom",
     setupFiles: "./src/test-setup.ts",

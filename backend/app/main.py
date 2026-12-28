@@ -1,6 +1,6 @@
 import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from functools import partial
 from pathlib import Path
@@ -14,15 +14,21 @@ from app.database import connect
 from app.http_rules import ApiRules, add_error_formats
 from app.model_api import model_router
 from app.model_config import load_allowlist
+from app.pipeline import ModelClient
 from app.reconciliation import RECONCILE_SECONDS, keep_reconciling
+from app.sample import Behavior, SampleModel
 from app.sample_api import sample_router
 from app.session_api import reviewer_gate, session_router
 from app.static import FrontendFiles
 from app.storage_api import storage_router
 from app.store import TrialStore
+from app.trial_api import trial_router
+from app.worker import TrialRunner
 
 CASE_MANIFEST = Path(__file__).parent / "case_manifest.json"
 MODEL_ALLOWLIST = Path(__file__).parent / "models.json"
+# Slow enough to watch a simulated trial. Samples answer at once.
+SIMULATED_SECONDS = 2.0
 
 
 class Health(BaseModel):
@@ -36,26 +42,31 @@ def create_app(
     manifest_path: Path = CASE_MANIFEST,
     database_url: str | None = None,
     reconcile_seconds: float = RECONCILE_SECONDS,
+    shutdown_seconds: float = 20,
+    model_factory: Callable[[Behavior], ModelClient] | None = None,
 ) -> FastAPI:
     engine = connect(database_url) if database_url else None
     # One store for the whole process, because it knows which trials this process is running.
     store = TrialStore(engine) if engine else None
+    runner = TrialRunner(store, shutdown_seconds) if store else None
     access = ReviewerAccess(store) if store else None
     gate = reviewer_gate(access)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if store is None:
+        if store is None or runner is None:
             yield
             return
         task = asyncio.create_task(keep_reconciling(store, reconcile_seconds))
         yield
+        await runner.stop()
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
 
     app = FastAPI(title="Tribunal", lifespan=lifespan)
     app.state.store = store
+    app.state.runner = runner
     app.add_middleware(ApiRules)
     add_error_formats(app)
 
@@ -65,8 +76,11 @@ def create_app(
         return Health(status="ok", service="tribunal")
 
     app.include_router(session_router(access, SignInLimiter()))
-    app.include_router(case_router(partial(approved_case, asset_dir, manifest_path), gate))
+    get_case = partial(approved_case, asset_dir, manifest_path)
+    app.include_router(case_router(get_case, gate))
     allowlist = load_allowlist(MODEL_ALLOWLIST)
+    fake_model = model_factory or partial(SampleModel, seconds=SIMULATED_SECONDS)
+    app.include_router(trial_router(store, runner, gate, get_case, allowlist, fake_model))
     app.include_router(model_router(allowlist))
     app.include_router(sample_router(allowlist))
     app.include_router(storage_router(engine))

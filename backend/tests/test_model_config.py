@@ -98,5 +98,6 @@ def test_check_endpoint_rejects_malformed_requests(client: TestClient, body: obj
     assert client.post("/api/configuration-checks", json=body).status_code == 422
 
 
-def test_no_endpoint_can_start_a_trial(client: TestClient) -> None:
-    assert client.post("/api/trials", json={}).status_code == 404
+def test_starting_a_trial_needs_a_session(client: TestClient) -> None:
+    """The remaining rules for starting a trial are in test_trial_api.py."""
+    assert client.post("/api/trials", json={}).status_code == 401

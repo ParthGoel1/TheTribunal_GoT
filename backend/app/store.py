@@ -172,14 +172,7 @@ class TrialRecord:
 
     @property
     def duration(self) -> timedelta | None:
-        """Wall-clock time, not the sum of calls that ran side by side.
-
-        None for an interrupted trial: finished_at is then when the interruption was found."""
-        if self.started_at is None or self.finished_at is None:
-            return None
-        if self.error_category == INTERRUPTED:
-            return None
-        return self.finished_at - self.started_at
+        return _duration(self)
 
     @property
     def known_cost_usd(self) -> Decimal:
@@ -192,6 +185,27 @@ class TrialRecord:
 
     def _costs(self) -> list[Decimal | None]:
         return [attempt.actual_cost_usd for role in self.roles for attempt in role.attempts]
+
+
+@dataclass(frozen=True)
+class TrialSummary:
+    """One line of a reviewer's history, without any results."""
+
+    id: UUID
+    mode: Mode
+    synthetic: bool
+    status: TrialStatus
+    error_category: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    reused_arguments: int
+    known_cost_usd: Decimal
+    cost_is_complete: bool
+
+    @property
+    def duration(self) -> timedelta | None:
+        return _duration(self)
 
 
 class TrialStore:
@@ -224,8 +238,11 @@ class TrialStore:
         allowlist: Allowlist,
         settings: Settings | None = None,
         recovery_allowed: bool = False,
+        request_id: UUID | None = None,
     ) -> UUID:
         """Create a queued trial. Nothing is sent to a model.
+
+        A repeat with the same request_id returns the first trial, whatever else it asks for.
 
         Raises ActiveTrialExists, or PaidTrialActive if another reviewer's paid trial is running.
         """
@@ -260,8 +277,8 @@ class TrialStore:
             run(
                 connection,
                 "INSERT INTO trials (id, reviewer_id, snapshot_hash, mode, model_configuration,"
-                " synthetic, recovery_allowed) VALUES (:id, :reviewer, :snapshot, :mode,"
-                " CAST(:configuration AS jsonb), :synthetic, :recovery)"
+                " synthetic, recovery_allowed, request_id) VALUES (:id, :reviewer, :snapshot,"
+                " :mode, CAST(:configuration AS jsonb), :synthetic, :recovery, :request)"
                 " ON CONFLICT DO NOTHING",
                 id=trial_id,
                 reviewer=reviewer_id,
@@ -270,8 +287,17 @@ class TrialStore:
                 configuration=json.dumps(configuration),
                 synthetic=allowlist.synthetic,
                 recovery=recovery_allowed,
+                request=request_id,
             )
-            # PostgreSQL made any simultaneous start wait, so this finds the one winner.
+            # PostgreSQL made any simultaneous start wait, so these find the one winner.
+            earlier = run(
+                connection,
+                "SELECT id FROM trials WHERE reviewer_id = :reviewer AND request_id = :request",
+                reviewer=reviewer_id,
+                request=request_id,
+            ).scalar_one_or_none()
+            if earlier not in {None, trial_id}:
+                return earlier
             active = _active_trial(connection, reviewer_id)
             if active is None and not allowlist.synthetic and _paid_trial_active(connection):
                 raise PaidTrialActive("Another paid trial is running")
@@ -361,6 +387,31 @@ class TrialStore:
                     statuses=statuses,
                 ).scalars()
             )
+
+    def list_trials(
+        self, reviewer_id: UUID, limit: int = 20, before: UUID | None = None
+    ) -> tuple[TrialSummary, ...]:
+        """The reviewer's trials, newest first, optionally only those older than `before`."""
+        with self._transaction() as connection:
+            found = run(
+                connection,
+                "SELECT id, mode, synthetic, status, error_category, created_at, started_at,"
+                " finished_at, (SELECT count(*) FROM role_executions"
+                "  WHERE trial_id = trials.id AND status = 'recovered') AS reused_arguments,"
+                " calls.known_cost_usd, calls.cost_is_complete"
+                " FROM trials CROSS JOIN LATERAL (SELECT"
+                "  coalesce(sum(actual_cost_usd), 0) AS known_cost_usd,"
+                "  count(*) = count(actual_cost_usd) AS cost_is_complete"
+                "  FROM model_calls WHERE trial_id = trials.id) calls"
+                " WHERE reviewer_id = :reviewer AND (CAST(:before AS uuid) IS NULL"
+                "  OR (created_at, id) < (SELECT created_at, id FROM trials"
+                "   WHERE id = :before AND reviewer_id = :reviewer))"
+                " ORDER BY created_at DESC, id DESC LIMIT :limit",
+                reviewer=reviewer_id,
+                before=before,
+                limit=limit,
+            ).all()
+        return tuple(TrialSummary(**trial._mapping) for trial in found)
 
     def get_trial(self, trial_id: UUID, reviewer_id: UUID) -> TrialRecord:
         with self._transaction() as connection:
@@ -663,6 +714,17 @@ def transaction(engine: Engine) -> Iterator[Connection]:
         raise _translate(error) from error
     except PoolTimeout as error:
         raise StorageUnavailable("Every database connection is in use") from error
+
+
+def _duration(trial: TrialRecord | TrialSummary) -> timedelta | None:
+    """Wall-clock time, not the sum of calls that ran side by side.
+
+    None for an interrupted trial: finished_at is then when the interruption was found."""
+    if trial.started_at is None or trial.finished_at is None:
+        return None
+    if trial.error_category == INTERRUPTED:
+        return None
+    return trial.finished_at - trial.started_at
 
 
 def run(connection: Connection, sql: str, **values: Any) -> Any:

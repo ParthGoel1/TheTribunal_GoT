@@ -56,6 +56,8 @@ Scenario = Literal[
     "judge_failed",
     "outcome_unknown",
 ]
+# What the fake model can be asked to do in a stored trial.
+Behavior = Literal["completed", "retried", "advocate_failed", "judge_failed", "outcome_unknown"]
 # What goes wrong for each role, one entry per attempt. Every other attempt succeeds.
 _PROBLEMS: Mapping[Scenario, Mapping[str, tuple[str, ...]]] = {
     "completed": {},
@@ -69,9 +71,12 @@ _PROBLEMS: Mapping[Scenario, Mapping[str, tuple[str, ...]]] = {
 
 
 class SampleModel:
-    """A fake model with fixed replies. It ignores the prompt and contacts nothing."""
+    """A fake model with fixed replies. It ignores the prompt and contacts nothing.
 
-    def __init__(self, scenario: Scenario = "completed") -> None:
+    With `seconds`, it takes about that long to answer, and not equally long for every role."""
+
+    def __init__(self, scenario: Scenario = "completed", seconds: float = 0) -> None:
+        self.seconds = seconds
         self.problems = _PROBLEMS[scenario]
         self.stalls = sum(problems.count("stall") for problems in self.problems.values())
         self.asked: Counter[str] = Counter()
@@ -81,6 +86,8 @@ class SampleModel:
         problems = self.problems.get(request.role_id, ())
         attempt = self.asked[request.role_id]
         self.asked[request.role_id] += 1
+        place = [role.id for role in ROLES].index(request.role_id)
+        await asyncio.sleep(self.seconds * (1 + place % 4 / 2))
         match problems[attempt] if attempt < len(problems) else None:
             case "invalid":
                 return Reply(text='{"doubt": "Sample reply with missing parts."}')

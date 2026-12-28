@@ -219,7 +219,13 @@ def test_real_costs_are_marked_incomplete_when_one_is_unknown(
         store.begin_attempt(trial, role, attempt, Decimal("0.001"), Decimal("0.002"))
         store.record_success(attempt, reply(role, actual_cost_usd=amount))
     [listed] = client.get("/api/trials").json()["trials"]
-    assert listed["cost"] == client.get(f"/api/trials/{trial}").json()["cost"] == cost
+    record = store.get_trial(trial, reviewer)
+    foreseen = {
+        "estimated_usd": str(record.estimated_cost_usd),
+        "maximum_usd": str(record.reserved_cost_usd),
+    }
+    shown = client.get(f"/api/trials/{trial}").json()["cost"]
+    assert listed["cost"] == shown == cost | foreseen
     assert listed["simulated"] is False
 
 
@@ -329,8 +335,8 @@ def test_no_trial_starts_on_an_outdated_database(client, store) -> None:
     assert count(store, "trials") == 0
 
 
-def test_real_models_cannot_be_used_yet(site, store, reviewer, tmp_path, monkeypatch) -> None:
-    """Nothing in this version can call a real model, so it must never pretend to."""
+def test_real_models_need_live_inference(site, store, reviewer, tmp_path, monkeypatch) -> None:
+    """Without it nothing can call them, and a fake model must never pretend to be one."""
     real = json.loads(main.MODEL_ALLOWLIST.read_text().replace("synthetic/", "provider/"))
     path = tmp_path / "models.json"
     path.write_text(json.dumps(real | {"synthetic": False}))

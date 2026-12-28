@@ -276,8 +276,10 @@ class TrialSummary:
     started_at: datetime | None
     finished_at: datetime | None
     reused_arguments: int
-    known_cost_usd: Decimal
-    cost_is_complete: bool
+    estimated_cost_usd: Decimal | None
+    reserved_cost_usd: Decimal | None
+    latest_known_cost_usd: Decimal
+    latest_cost_is_complete: bool
 
     @property
     def duration(self) -> timedelta | None:
@@ -488,10 +490,11 @@ class TrialStore:
                 "SELECT id, mode, synthetic, status, error_category, created_at, started_at,"
                 " finished_at, (SELECT count(*) FROM role_executions"
                 "  WHERE trial_id = trials.id AND status = 'recovered') AS reused_arguments,"
-                " calls.known_cost_usd, calls.cost_is_complete"
+                " estimated_cost_usd, reserved_cost_usd,"
+                " calls.latest_known_cost_usd, calls.latest_cost_is_complete"
                 " FROM trials CROSS JOIN LATERAL (SELECT"
-                "  coalesce(sum(latest_cost_usd), 0) AS known_cost_usd,"
-                "  count(*) = count(latest_cost_usd) AS cost_is_complete"
+                "  coalesce(sum(latest_cost_usd), 0) AS latest_known_cost_usd,"
+                "  count(*) = count(latest_cost_usd) AS latest_cost_is_complete"
                 "  FROM call_costs WHERE trial_id = trials.id) calls"
                 " WHERE reviewer_id = :reviewer AND (CAST(:before AS uuid) IS NULL"
                 "  OR (created_at, id) < (SELECT created_at, id FROM trials"

@@ -32,6 +32,15 @@
   margin: 0;
 }
 
+.background {
+  max-width: var(--measure);
+  margin-top: var(--space-6);
+}
+
+.background .note {
+  color: var(--color-ink-soft);
+}
+
 /* Parts are set apart by rules and space instead of boxes, like the sections of a printed record. */
 .case-record {
   container-type: inline-size;

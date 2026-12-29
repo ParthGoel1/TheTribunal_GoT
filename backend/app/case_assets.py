@@ -2,15 +2,18 @@
 
 import hashlib
 import json
+import logging
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from app.roles import ROLES
+
+logger = logging.getLogger(__name__)
 
 CHARGE_SHEET_SECTIONS = (
     "Agreed factual record",
@@ -48,6 +51,9 @@ ASSET_IDS = ("guide", "charge_sheet", *(role.id for role in ROLES), "sources")
 # All asset files as one private file, for hosts where every file is pasted by hand. It holds the
 # exact text of each, so the recorded hashes still apply.
 BUNDLE = "case-bundle.json"
+# An aid for readers beside the case. It is private too, but no part of the case, of its hashes or
+# of anything a model is told.
+BACKGROUND = "background.json"
 
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -85,6 +91,10 @@ class Asset(_Frozen):
     title: NonBlank
     subtitle: NonBlank | None
     sections: tuple[Section, ...]
+
+
+class _Background(_Frozen):
+    paragraphs: Annotated[tuple[NonBlank, ...], Field(min_length=1)]
 
 
 class Manifest(_Frozen):
@@ -131,6 +141,18 @@ def load_case(directory: Path, manifest_path: Path) -> Case:
     )
 
 
+def load_background(directory: Path) -> tuple[str, ...] | None:
+    """The background for readers who are new to the story, or None if there is none to show."""
+    try:
+        return _Background.model_validate_json((directory / BACKGROUND).read_bytes()).paragraphs
+    except FileNotFoundError:
+        return None
+    except (OSError, ValidationError):
+        # Without the cause, which can quote the content.
+        logger.warning("The background is unusable, so it isn't shown")
+        return None
+
+
 def _load_manifest(path: Path) -> Manifest:
     try:
         manifest = Manifest.model_validate_json(path.read_bytes())
@@ -147,7 +169,7 @@ def bundle_case(directory: Path) -> str:
 
 
 def _read_files(directory: Path) -> dict[str, bytes]:
-    paths = {path.stem: path for path in directory.glob("*.json")}
+    paths = {path.stem: path for path in directory.glob("*.json") if path.name != BACKGROUND}
     _refuse_unexpected(paths)
     try:
         return {asset_id: path.read_bytes() for asset_id, path in paths.items()}

@@ -7,7 +7,14 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.access import Reviewer
-from app.case_assets import Asset, Case, CaseAssetsInvalid, CaseAssetsMissing, load_case
+from app.case_assets import (
+    Asset,
+    Case,
+    CaseAssetsInvalid,
+    CaseAssetsMissing,
+    load_background,
+    load_case,
+)
 from app.http_rules import problem
 from app.roles import ROLES
 from app.snapshots import snapshot_case
@@ -28,6 +35,11 @@ class CaseBriefing(BaseModel):
     question: str
     charge_sheet: Asset
     profiles: list[Profile]
+
+
+class CurrentCase(CaseBriefing):
+    # For readers only, so it isn't in the record of a trial. None if the server has none.
+    background: tuple[str, ...] | None
 
 
 def case_briefing(case: Case) -> CaseBriefing:
@@ -59,11 +71,15 @@ def approved_case(asset_dir: Path | None, manifest_path: Path) -> Case:
         ) from error
 
 
-def case_router(get_approved_case: Callable[[], Case], gate: Callable[..., Reviewer]) -> APIRouter:
+def case_router(
+    get_approved_case: Callable[[], Case], gate: Callable[..., Reviewer], asset_dir: Path | None
+) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/case", dependencies=[Depends(gate)])
-    def get_case() -> CaseBriefing:
-        return case_briefing(get_approved_case())
+    def get_case() -> CurrentCase:
+        briefing = case_briefing(get_approved_case())
+        background = load_background(asset_dir) if asset_dir else None
+        return CurrentCase(**dict(briefing), background=background)
 
     return router

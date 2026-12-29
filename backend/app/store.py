@@ -523,16 +523,23 @@ class TrialStore:
                 simulated=simulated,
                 statuses=statuses,
             ).scalars()
-            answers = _accepted_answers(connection, trials := list(trials))
-        return tuple(
-            trial
-            for trial in trials
-            if all(
-                _identity(answer) == clean and answer.finish_reason != TRUNCATED
-                for answer in answers
-                if answer.trial_id == trial
-            )
-        )
+            return _clean(connection, list(trials), clean)
+
+    def clean_experiments(self, trials: Sequence[UUID]) -> set[UUID]:
+        """Which of these trials are complete, fresh, and either verified or wholly simulated.
+
+        The trials must already belong to the reviewer who asks."""
+        with self._transaction() as connection:
+            completed = run(
+                connection,
+                "SELECT id FROM trials WHERE id = ANY(:trials) AND status = 'completed'",
+                trials=list(trials),
+            ).scalars()
+            completed = list(completed)
+            return {
+                *_clean(connection, completed, "verified"),
+                *_clean(connection, completed, "simulated"),
+            }
 
     def list_trials(
         self, reviewer_id: UUID, limit: int = 20, before: UUID | None = None
@@ -1064,6 +1071,20 @@ def _accepted_answers(connection: Connection, trials: Sequence[UUID]) -> Sequenc
         " AND calls.id = coalesce(accepted_attempt_id, recovered_from_attempt_id)",
         trials=list(trials),
     ).all()
+
+
+def _clean(connection: Connection, trials: Sequence[UUID], wanted: str) -> tuple[UUID, ...]:
+    """The completed trials whose seven answers all have this identity and weren't cut off."""
+    answers = _accepted_answers(connection, trials)
+    return tuple(
+        trial
+        for trial in trials
+        if all(
+            _identity(answer) == wanted and answer.finish_reason != TRUNCATED
+            for answer in answers
+            if answer.trial_id == trial
+        )
+    )
 
 
 def _identity(answer: Row[Any]) -> Identity | Literal["simulated"]:

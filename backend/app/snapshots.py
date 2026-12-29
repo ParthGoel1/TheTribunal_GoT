@@ -53,6 +53,39 @@ def snapshot_trial(case: Case, settings: Settings) -> Snapshot:
     )
 
 
+@dataclass(frozen=True)
+class SnapshotVersions:
+    """A hash for each part of a trial's snapshot, to say what differs between two of them.
+
+    None for a part that the snapshot doesn't contain. The prompts quote the profiles, so a changed
+    profile changes them too.
+    """
+
+    case: str
+    prompts: str | None
+    output_format: str | None
+    settings: str | None
+
+
+PROMPT_PARTS = ("system_prompts", "user_templates", "retry_template", "max_attempts")
+
+
+def snapshot_versions(snapshot: Snapshot) -> SnapshotVersions:
+    payload = json.loads(snapshot.content)
+
+    def version(*names: str) -> str | None:
+        if any(name not in payload for name in names):
+            return None
+        return _snapshot({name: payload[name] for name in names}).content_hash
+
+    return SnapshotVersions(
+        case=_snapshot(payload.get("case", payload)).content_hash,
+        prompts=version(*PROMPT_PARTS),
+        output_format=version("output_schemas"),
+        settings=version("settings"),
+    )
+
+
 def restore_case(snapshot: Snapshot) -> Case:
     """The case exactly as a snapshot of it, or of a trial, recorded it."""
     payload = json.loads(snapshot.content)

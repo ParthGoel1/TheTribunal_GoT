@@ -1,6 +1,6 @@
 # API and access
 
-Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, `http_rules.py` and `worker.py`. Covers FR-04, FR-11, FR-12, FR-19, NFR-02, NFR-07, AC-05, AC-12, AC-17 and AC-26.
+Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, `http_rules.py` and `worker.py`. The exports are in `exports.py` and the rerun checks in `reruns.py`. Covers FR-04, FR-11 to FR-14, FR-16, FR-19, NFR-02, NFR-07, AC-05, AC-12 to AC-14, AC-16, AC-17 and AC-26. Publishing real trials (FR-20) is deferred by DEC-77, so no endpoint shows a real trial publicly.
 
 ## Endpoints
 
@@ -20,6 +20,10 @@ Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, 
 | `GET /api/trials/{id}` | **Yes** | Status, progress, results, attempts, model IDs, time and cost, the title and question of its case, and the reviewer's judgment. Never calls a model. |
 | `GET /api/trials/{id}/case` | **Yes** | The case and profiles exactly as this trial used them, read from its snapshot. |
 | `PUT /api/trials/{id}/human-judgment` | **Yes** | Save the reviewer's own judgment of a completed trial, or replace it. |
+| `GET /api/trials/{id}/protocol` | **Yes** | Download the setup, arguments, judgments and versions of an ended trial as JSON. |
+| `GET /api/trials/{id}/ledger` | **Yes** | Download every model call of an ended trial with its outcome, time, tokens and cost as JSON. |
+| `GET /api/trials/{id}/rerun` | **Yes** | The original setup, what prevents a rerun now, and the current estimate. Starts and saves nothing. |
+| `POST /api/trials/{id}/rerun` | **Yes** | Start a new trial with the same setup. Answers 202 with its `trial_id`. |
 
 A test checks that every `/api` endpoint outside the public list refuses visitors, so a new endpoint can't be left open by accident. Prompts have no endpoint. Of a snapshot, only the case and profiles can be read, and only by the owner of a trial that used it.
 
@@ -51,6 +55,52 @@ A test checks that every `/api` endpoint outside the public list refuses visitor
 - Only the owner of the trial can save or read it, not even the project owner. It isn't logged and never reaches a prompt.
 - A trial that is still running or has failed answers 409 `trial_not_completed`.
 
+### Comparing two trials
+
+There is no comparison endpoint. The page reads both trials with `GET /api/trials/{id}`, so ownership is checked as usual and no model is called. Two fields help it:
+
+- `versions` in a trial has the hashes of its case, prompts, output format and settings. Different hashes are shown as a limit of the comparison.
+- `clean_experiment` in the list says whether a trial is completed, reused no argument, and has no unconfirmed source. Only these are offered at first.
+
+### Exports
+
+| File | `schema_name` | Contents |
+|---|---|---|
+| `tribunal-protocol-DATE-ID.json` | `tribunal.trial-protocol` | The trial, the case with its hashes, every participant with model, status and original output, and the cost |
+| `tribunal-ledger-DATE-ID.json` | `tribunal.model-calls` | Every recorded attempt, including failed and unsent ones, and the totals |
+
+- `schema_version` is `1.0`. It changes when a field changes its meaning or disappears.
+- `null` means unknown or not available, never zero. Each total has the `known` sum and says whether it is `complete`.
+- Amounts in USD are text, so no program rounds them.
+- **Reasoning tokens are part of the output tokens**, as the name `reasoning_included_in_output` says. Never add the two.
+- `not_included` lists what is missing on purpose: the charge sheet, profiles and prompts, rejected or late replies, the providers' references, the human judgment and who the reviewer is.
+- An export only reads. A running trial answers 409 `trial_running`.
+- **Keep the files private.** The arguments can quote the official case.
+
+### Running a trial again
+
+Opening an old trial is a replay: it shows saved results and is free. A rerun is a new trial that asks the models again.
+
+`GET /api/trials/{id}/rerun` has the setup, `obstacles` and an `estimate`. The estimate is `null` when there is an obstacle. To start it, send:
+
+```json
+{"request_id": "a UUID chosen by the browser for this start", "confirmed": true}
+```
+
+- The setup can't be sent along. It always comes from the original trial, and no model is ever replaced.
+- Everything is checked again at the start, with the same budget, limits and rule of one trial at a time as any other start. Repeating the same `request_id` returns the same trial.
+- The new trial never reuses earlier arguments. The original and its human judgment don't change, and the judgment isn't copied.
+- Any trial that has ended can be run again, including a failed one.
+
+| Obstacle | Meaning |
+|---|---|
+| `live_only`, `simulation_only` | The server now runs only the other kind of trial |
+| `case_changed`, `prompts_changed`, `output_format_changed`, `settings_changed` | The current version isn't the one the original used |
+| `model_unavailable` | A model is no longer approved |
+| `model_changed` | A model has the same ID but another identity, provider or settings |
+
+A changed price is no obstacle, because the estimate uses current prices.
+
 ### Errors
 
 Errors have the form `{"detail": {"code": "…", "message": "…"}}`. The interface acts on the code. No error repeats the caller's input, a model's text or a database message.
@@ -60,7 +110,7 @@ Errors have the form `{"detail": {"code": "…", "message": "…"}}`. The interf
 | 401 | `sign_in_required`, `session_ended`, `code_rejected` |
 | 403 | `cross_site_request` |
 | 404 | `trial_not_found`: missing, malformed and other people's trials look the same |
-| 409 | `trial_not_completed`, `active_trial` (with the reviewer's own `trial_id`), `tribunal_busy` (no ID), `try_again`, `budget_refused` |
+| 409 | `trial_not_completed`, `trial_running`, `rerun_incompatible` (with `obstacles`), `active_trial` (with the reviewer's own `trial_id`), `tribunal_busy` (no ID), `try_again`, `budget_refused` |
 | 422 | `request_invalid`, `configuration_invalid` (both with `issues`), `simulation_only` |
 | 429 | `too_many_attempts` (with `Retry-After`), `trial_limit_reached` |
 | 503 | `storage_unavailable`, `case_assets_…`, `live_models_unavailable` |

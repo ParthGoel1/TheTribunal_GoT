@@ -47,7 +47,7 @@ Parth Goel approved these with the eight-turn plan. Rationale and alternatives a
 | DEC-02 | The course pack and text extracted from it stay out of the public repository until redistribution permission is confirmed. Assets are identified by SHA-256; automated tests use synthetic fixtures where appropriate. |
 | DEC-04 | Persistence precedes paid inference; minimal frontend functionality is built alongside each backend component. |
 | DEC-05 | Individual reviewer access codes map to persistent reviewer identities, which own records. Sessions authenticate; they do not define ownership. |
-| DEC-06 | The owner may publish a completed trial through an explicit flag. Published records exclude human judgments and sensitive information. |
+| DEC-06 | The owner may publish a completed trial through an explicit flag. Published records exclude human judgments and sensitive information. **Postponed by the owner on 29 December 2026 (DEC-77): not implemented.** |
 | DEC-07 | Separate OpenRouter keys: $1 development, $3 hosted execution, $1 reserved. Actual, estimated and reserved cost are distinct. **Revised by DEC-70 on 28 December 2026:** one key supplied by the course instructor with a $5 limit; at most $0.80 for development and $3 for hosted trials, enforced by our own budget. |
 | DEC-08 | One container serves the built React app and FastAPI from a single origin, with managed PostgreSQL. Provider is chosen after researching current options and prices. |
 | DEC-09 | Official profiles stay verbatim. The shared prompt states the charge-sheet grounding and no-later-events rules; compliance is judged semantically. |
@@ -60,7 +60,7 @@ Parth Goel approved these with the eight-turn plan. Rationale and alternatives a
 - Approved, server-side model allowlist; the user chooses a single model or seven distinct model IDs, with sensible configured defaults.
 - Explicit optional human verdict with optional reasoning, independently stored if the user chooses to save it. The course requires human authority but does not explicitly require persisting this choice.
 - Trial comparison, downloadable protocol and call ledger, immutable snapshots of exact case/profile/prompt/schema/settings, strict validation and bounded retries.
-- Approved authentication (DEC-05): an individual reviewer or owner access code is exchanged server-side for a secure session cookie. Each code maps to a persistent reviewer identity that owns its trials and judgments across sessions; codes are stored only in securely hashed form. Published read-only demos are public; history, judgments and live runs are authenticated and owner-scoped. Public display of the case text depends on redistribution permission (DEC-02). No registration/email/password recovery unless requested.
+- Approved authentication (DEC-05): an individual reviewer or owner access code is exchanged server-side for a secure session cookie. Each code maps to a persistent reviewer identity that owns its trials and judgments across sessions; codes are stored only in securely hashed form. Published read-only demos are public (postponed by DEC-77, so no real trial is public); history, judgments and live runs are authenticated and owner-scoped. Public display of the case text depends on redistribution permission (DEC-02). No registration/email/password recovery unless requested.
 
 ## 3. Scope
 
@@ -124,16 +124,16 @@ An original, restrained tribunal/courtroom-inspired visual identity with clear t
 | FR-10 | Record each actual model request attempt, requested/returned model identity when available, timestamps, latency, usage, cost and outcome. |
 | FR-11 | Display protocol, side-by-side independent verdicts, and execution economics; clearly identify partial/failed/recovered runs. |
 | FR-12 | Replay historical records without invoking OpenRouter or changing stored AI outputs. |
-| FR-13 | Rerun a historical configuration as a new trial after explicit confirmation, using the original immutable snapshot; disclose/block unavailable historical models/configurations rather than silently substitute. |
+| FR-13 | Rerun a historical configuration as a new trial after explicit confirmation, using the original immutable snapshot; disclose/block unavailable historical models/configurations rather than silently substitute. **Narrowed by DEC-80 (proposed):** the rerun is refused if the current case, prompts, output format or settings differ from that snapshot. |
 | FR-14 | Compare two completed fresh trials role-by-role by default (recovered trials may be inspected separately), showing config, separate verdicts, time, cost and comparability limitations. |
 | FR-15 | Allow an optional independent human verdict and optional reasoning; keep it distinct from model outputs. |
 | FR-16 | Export a trial protocol and model-call/budget ledger as machine-readable JSON without secrets or private session data. |
 | FR-17 | Deploy a usable public web application with protected inference endpoints and demonstrable real model execution. |
 | FR-18 | Save content-addressed immutable snapshots sufficient to reconstruct exact historical role definitions, templates, schema and requested settings. |
 | FR-19 | Authenticate operations through sessions bound to persistent reviewer identities, protect private records, and atomically reject overlapping starts; redirect the same owner to their active trial. |
-| FR-20 | Let the project owner publish or unpublish a completed trial as a read-only public demo that excludes human judgments, reviewer identities and other sensitive information. |
+| FR-20 | Let the project owner publish or unpublish a completed trial as a read-only public demo that excludes human judgments, reviewer identities and other sensitive information. **Deferred by the owner (DEC-77): not implemented.** |
 
-All requirements remain in scope for the revised timeline. Build the core (FR-01–12, FR-17–19) before secondary UX/comparison/export polish; FR-13–16 and FR-20 remain planned deliverables, not discarded requirements. Build minimal frontend functionality alongside each backend component (DEC-04).
+All requirements except FR-20 remain in scope for the revised timeline. On 29 December 2026 the owner deferred FR-20 and AC-25 (DEC-77). Their wording is kept, because they are postponed, not withdrawn. Build the core (FR-01–12, FR-17–19) before secondary UX/comparison/export polish; FR-13–16 remain planned deliverables, not discarded requirements. Build minimal frontend functionality alongside each backend component (DEC-04).
 
 ### Model selection and experimental controls
 
@@ -211,7 +211,7 @@ React + TypeScript (Vite suggested) -> FastAPI REST API -> PostgreSQL and OpenRo
 | Model call | attempt_id (unique), trial_id, role_id, attempt number, provider request ID if returned, requested/returned model ID, timing, token counts, provider-reported actual cost and currency/source or unavailable, estimated cost, reserved cost, pending/succeeded/failed/uncertain outcome, error category; attempts persisted before dispatch. |
 | Human judgment | trial_id, reviewer reference, verdict enum (JUSTIFIED/NOT JUSTIFIED/UNDECIDED), optional bounded reasoning, timestamps; owner-scoped, no public exposure by default. |
 
-Use UTC timestamps and explicit currencies (USD for provider cost); distinguish sum of known cost from complete total if any attempt cost is unavailable. Duration is wall-clock run time, not summed parallel call latencies. Never convert missing usage/cost to zero. Inputs to public export exclude secrets, private user/session identifiers and human reasoning unless intentionally exported by its owner.
+Use UTC timestamps and explicit currencies (USD for provider cost); distinguish sum of known cost from complete total if any attempt cost is unavailable. Duration is wall-clock run time, not summed parallel call latencies. Never convert missing usage/cost to zero. Inputs to public export exclude secrets, private user/session identifiers and human reasoning unless intentionally exported by its owner. The exports of Turn 11 never include the human judgment, and name the case by its versions and hashes instead of containing its text (DEC-79, proposed).
 
 ### API surface (proposed contract)
 
@@ -224,11 +224,12 @@ Use UTC timestamps and explicit currencies (USD for provider cost); distinguish 
 | POST /api/trials | Validate/authenticate/start; return 202 plus durable trial ID, or 409 and active trial ID only for same owner. |
 | GET /api/trials | Paginated authorized history. |
 | GET /api/trials/{id} | Status, original outputs, metadata, call summary. |
+| GET /api/trials/{id}/rerun | The saved configuration, its current estimate, and what stands in the way of a rerun. Starts nothing. |
 | POST /api/trials/{id}/rerun | Explicit new run from saved configuration; same start controls. |
 | PUT /api/trials/{id}/human-judgment | Optional owner-scoped human judgment. |
-| PUT /api/trials/{id}/publication | Project owner only: publish or unpublish a completed trial. |
-| GET /api/demos, GET /api/demos/{id} | Public read-only published trials, with private fields excluded. |
-| GET /api/trials/{id}/protocol | Export trial case/arguments/verdicts/version metadata. |
+| PUT /api/trials/{id}/publication | Project owner only: publish or unpublish a completed trial. **Deferred (DEC-77), doesn't exist.** |
+| GET /api/demos, GET /api/demos/{id} | Public read-only published trials, with private fields excluded. **Deferred (DEC-77), doesn't exist.** |
+| GET /api/trials/{id}/protocol | Export the trial's case reference, arguments, verdicts and version metadata, without the case text (DEC-79, proposed). |
 | GET /api/trials/{id}/ledger | Export attempts, usage, cost, budget metadata. |
 
 Comparison may be implemented client-side using two fetched stored records; history is replay, not an inference endpoint. Return documented HTTP errors for invalid, unauthorized, unavailable, conflicting and rate-limited requests. Judge/advocate content is data, not an instruction to execute code or tools.
@@ -271,10 +272,10 @@ Each test uses deterministic fake model responses unless marked live/manual. Tes
 | AC-19 | NFR-05 | Manual/browser E2E: clear case submission, live status, side-by-side or responsive equally weighted verdicts, meaningful failure/empty states, history and human judgment. |
 | AC-20 | FR-17 | Deployed URL loads; health endpoint and persistent storage work; two separately verified live trials demonstrate each model mode; record actual IDs, timing/cost and evidence. |
 | AC-21 | NFR-08 | Public repository contains real pre-run commits, context, specification, task prompts/summary, observed verification and decisions; no secrets or fabricated history. |
-| AC-22 | FR-18 | Snapshot contains exact source/template/schema/settings, is immutable and deduplicated; rerun references original snapshot after assets change. |
+| AC-22 | FR-18 | Snapshot contains exact source/template/schema/settings, is immutable and deduplicated; rerun references original snapshot after assets change. **Narrowed by DEC-80 (proposed):** a rerun after such a change is refused with the reason. An accepted rerun always has the original's snapshot. |
 | AC-23 | FR-08/14 | Opted-in recovery selects latest eligible prior argument with exact provenance and compatibility, incurs no fresh call for reused output, labels trial completed_recovered and excludes it from default fresh comparison; no eligible source or no opt-in fails safely. |
 | AC-24 | FR-04/09/10 | Failed/ambiguous DB writes after provider response retry persistence only using attempt ID; no duplicate paid call, no completed state without durable outputs, interrupted/unknown status reconciles honestly. |
-| AC-25 | FR-20/NFR-07 | Only the project owner can publish or unpublish, and only completed trials; the public view exposes no human judgment, reviewer identity, session data or secret; unpublished trials are not publicly readable. |
+| AC-25 | FR-20/NFR-07 | Only the project owner can publish or unpublish, and only completed trials; the public view exposes no human judgment, reviewer identity, session data or secret; unpublished trials are not publicly readable. **Deferred by the owner (DEC-77): not met, because publication doesn't exist. No trial is publicly readable.** |
 | AC-26 | FR-19/NFR-02 | A reviewer regains the same history from a new session; another reviewer cannot read it; revoked or invalid codes are rejected; no plaintext code is stored or logged. |
 | AC-27 | FR-10/NFR-03 | Actual, estimated and reserved cost remain distinct; an unknown-cost attempt counts at its maximum estimate for eligibility and is still shown as unknown; a run exceeding its environment's allocation makes no paid call. |
 

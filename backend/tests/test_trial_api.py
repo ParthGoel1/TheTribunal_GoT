@@ -17,12 +17,13 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import main, prompts
+from app.budget import set_budget
 from app.main import create_app
 from app.pipeline import ModelRequest, Reply
 from app.store import TrialStore
 from tests.clients import browser, sign_in, url
-from tests.synthetic_case import write_case
+from tests.synthetic_case import synthetic_assets, write_case
 from tests.test_crash import wait_until
 from tests.test_pipeline import (
     ALL,
@@ -427,6 +428,49 @@ def test_history_is_listed_newest_first_in_pages(client, site) -> None:
     entry = first["trials"][0]
     assert entry["mode"] == "seven_models" and entry["duration_ms"] >= 0
     assert entry["reused_arguments"] == 0
+
+
+# Comparing. The browser reads two trials and compares them itself.
+
+
+def test_the_parts_of_a_snapshot_show_what_differs_between_two_trials(
+    client, site, monkeypatch
+) -> None:
+    def parts() -> dict[str, str]:
+        return finish(client, begin(client))["versions"]
+
+    first = parts()
+    assert set(first) == {"case", "prompts", "output_format", "settings"}
+    assert first == parts()
+    assert first["case"] == client.get("/api/case").json()["snapshot_hash"]
+    monkeypatch.setattr(prompts, "JUDGE_RULES", "Other rules")
+    other = parts()
+    assert [name for name in first if first[name] != other[name]] == ["prompts"]
+    assets = synthetic_assets()
+    assets["charge_sheet"]["sections"][1]["items"] = ["Another fact"]
+    site.manifest.write_text(write_case(site.assets, assets).read_text())
+    changed = parts()
+    assert [name for name in other if other[name] != changed[name]] == ["case"]
+
+
+def test_only_clean_experiments_are_offered_by_default(
+    client, site, store, reviewer, start
+) -> None:
+    from tests.test_identity import paid_trial
+
+    set_budget(store.engine, Decimal(100), 100, "Test")
+    clean = begin(client)
+    finish(client, clean)
+    site.model = RecordingClient(grey_worm=provider_failure)
+    recovered, failed = begin(client, recovery_allowed=True), None
+    finish(client, recovered)
+    failed = begin(client)
+    finish(client, failed)
+    live = str(paid_trial(store, reviewer, start))
+    unnamed = str(paid_trial(store, reviewer, start, unnamed=("jon_snow",)))
+    listed = client.get("/api/trials").json()["trials"]
+    offered = {trial["id"]: trial["clean_experiment"] for trial in listed}
+    assert offered == {clean: True, live: True, recovered: False, failed: False, unnamed: False}
 
 
 @pytest.mark.parametrize("query", ["limit=0", "limit=101", "limit=x", "before=x"])

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import "./App.css";
 import { CaseBriefing } from "./case/CaseBriefing";
+import { ComparisonPage } from "./compare/ComparisonPage";
 import { checkHealth } from "./health";
 import { Link, usePath } from "./router";
 import { SessionEnd } from "./session/session";
@@ -18,12 +19,15 @@ import { StatusMessage } from "./ui/StatusMessage";
 import { useRequest } from "./useRequest";
 
 type Page =
-  { name: "home" | "new-trial" | "history" | "missing" } | { name: "trial"; id: string };
+  { name: "home" | "new-trial" | "history" | "missing" } | { name: "trial"; id: string }
+  | { name: "comparison"; ids: [string, string] };
 
 function pageAt(path: string): Page {
   if (path === "/") return { name: "home" };
   if (path === "/new-trial") return { name: "new-trial" };
   if (path === "/trials") return { name: "history" };
+  const compared = /^\/trials\/compare\/([^/]+)\/([^/]+)$/.exec(path);
+  if (compared) return { name: "comparison", ids: [compared[1]!, compared[2]!] };
   const id = /^\/trials\/([^/]+)$/.exec(path)?.[1];
   return id ? { name: "trial", id } : { name: "missing" };
 }
@@ -33,6 +37,7 @@ const titles: Record<Page["name"], string> = {
   "new-trial": "New trial – Tribunal",
   history: "Your trials – Tribunal",
   trial: "Trial – Tribunal",
+  comparison: "Compare two trials – Tribunal",
   missing: "Page not found – Tribunal",
 };
 
@@ -214,6 +219,7 @@ export function App() {
             {page.name === "new-trial" && <TrialSetup access="signed_in" />}
             {page.name === "history" && <TrialHistory />}
             {page.name === "trial" && <TrialPage key={page.id} id={page.id} />}
+            {page.name === "comparison" && <ComparisonPage key={path} ids={page.ids} />}
           </>
         )}
       </main>

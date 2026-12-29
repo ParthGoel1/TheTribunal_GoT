@@ -74,7 +74,7 @@ export function ArgumentText({ advocate, ...context }: ResultTextProps & { advoc
   );
 }
 
-function Points({ points }: { points: Array<{ claim: string; evidence: string }> }) {
+export function Points({ points }: { points: Array<{ claim: string; evidence: string }> }) {
   return (
     <ol className="points">
       {points.map(({ claim, evidence }, index) => (

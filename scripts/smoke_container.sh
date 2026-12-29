@@ -190,6 +190,18 @@ sign_in
 [[ "$(docker exec "$network-db" psql --username postgres --tuples-only --no-align --command \
   "SELECT count(*) FROM model_calls WHERE trial_id = '$trial'")" == 7 ]] || { echo "FAIL calls" >&2; exit 1; }
 echo "ok   trial completed unwatched and replays unchanged after a restart, with 7 calls"
+# Reading the exports and the rerun setup changes nothing. Only a confirmed rerun starts a trial.
+[[ "$(api GET "/api/trials/$trial/protocol")" == *'"schema_name": "tribunal.trial-protocol"'* ]] || { echo "FAIL protocol" >&2; exit 1; }
+[[ "$(api GET "/api/trials/$trial/ledger")" == *'"schema_name": "tribunal.model-calls"'* ]] || { echo "FAIL ledger" >&2; exit 1; }
+[[ "$(api GET "/api/trials/$trial/rerun")" == *'"obstacles":[]'* ]] || { echo "FAIL rerun setup" >&2; exit 1; }
+expect "/api/trials/$trial/protocol" 401 'sign_in_required'
+[[ "$(api GET "/api/trials/$trial")" == "$before" ]] || { echo "FAIL an export changed the trial" >&2; exit 1; }
+original=$trial
+trial=$(api POST "/api/trials/$original/rerun" "{\"request_id\":\"$(uuidgen)\",\"confirmed\":true}" | sed -n 's/.*"trial_id":"\([^"]*\)".*/\1/p')
+[[ -n "$trial" && "$trial" != "$original" ]] || { echo "FAIL rerun" >&2; exit 1; }
+wait_for completed
+[[ "$(api GET "/api/trials/$original")" == "$before" ]] || { echo "FAIL the rerun changed the original" >&2; exit 1; }
+echo "ok   exports need a session and change nothing, and a rerun is a new trial"
 # A stop signal during a trial, as in a deployment. Render waits 30 seconds before it ends the app.
 start="{\"mode\":\"single_model\",\"assignments\":{${assignments:1}},\"request_id\":\"$(uuidgen)\"}"
 trial=$(api POST /api/trials "$start" | sed -n 's/.*"trial_id":"\([^"]*\)".*/\1/p')

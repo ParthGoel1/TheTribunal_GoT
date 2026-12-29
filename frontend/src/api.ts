@@ -14,6 +14,20 @@ type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; sig
 
 /** Calls the API. A refusal becomes an ApiError; a lost connection stays another error. */
 export async function callApi(path: string, options: Options = {}): Promise<unknown> {
+  const response = await request(path, options);
+  return response.status === 204 ? null : response.json();
+}
+
+/** Gets a file and the name that the server gave it. */
+export async function loadFile(path: string, signal: AbortSignal) {
+  const response = await request(path, { signal });
+  const header = response.headers.get("Content-Disposition") ?? "";
+  const name = /filename="([^"]+)"/.exec(header)?.[1];
+  if (!name) throw new Error("Unexpected file");
+  return { name, content: await response.blob() };
+}
+
+async function request(path: string, options: Options): Promise<Response> {
   const { method = "GET", body, signal } = options;
   const response = await fetch(path, {
     method,
@@ -22,7 +36,7 @@ export async function callApi(path: string, options: Options = {}): Promise<unkn
       ? {}
       : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   });
-  if (response.ok) return response.status === 204 ? null : response.json();
+  if (response.ok) return response;
   const answer = (await response.json().catch(() => null)) as {
     detail?: Record<string, unknown>;
   } | null;

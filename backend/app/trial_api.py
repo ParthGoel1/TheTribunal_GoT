@@ -1,4 +1,4 @@
-"""Start, watch, list and replay the signed-in reviewer's trials.
+"""Start, watch, list, replay, export and rerun the signed-in reviewer's trials.
 
 Reading a trial never calls a model. A trial that belongs to someone else looks missing.
 """
@@ -22,15 +22,17 @@ from app.case_assets import Case
 from app.contracts import AdvocateResult, JudgeResult
 from app.costs import trial_cost
 from app.database import storage_status
+from app.exports import CaseVersions, file_name, ledger, protocol
 from app.http_rules import problem, storage_problem
 from app.journal import RecoverySource, RoleError, RoleStatus, TrialStatus
 from app.live import LiveInference
 from app.model_api import ConfigurationRequest
 from app.model_config import Allowlist, Mode, configuration_issues
 from app.pipeline import ConfigurationInvalid, ModelClient, Settings
+from app.reruns import Obstacle, rerun_obstacles
 from app.roles import ROLES
 from app.sample import Behavior
-from app.snapshots import restore_case
+from app.snapshots import SnapshotVersions, restore_case, snapshot_versions
 from app.store import (
     UNSTORABLE,
     ActiveTrialExists,
@@ -43,6 +45,7 @@ from app.store import (
     ReviewerNotAllowed,
     RoleRecord,
     TrialNotFound,
+    TrialPlan,
     TrialRecord,
     TrialStore,
     TrialSummary,
@@ -58,6 +61,14 @@ class StartRequest(ConfigurationRequest):
     behavior: Behavior | None = None
 
 
+class RerunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    # The reviewer has seen the setup and its cost, and wants a new trial.
+    confirmed: Literal[True]
+
+
 class TrialStarted(BaseModel):
     trial_id: UUID
 
@@ -71,6 +82,18 @@ class Estimate(BaseModel):
     maximum_usd: Decimal
     # Why it would be refused now. Starting the trial decides for certain.
     refusal: Literal["budget_refused", "trial_limit_reached"] | None
+
+
+class RerunPlan(BaseModel):
+    """What a rerun would do. Reading this starts and reserves nothing."""
+
+    mode: Mode
+    assignments: Mapping[str, str]
+    simulated: bool
+    # A rerun is refused if there are any.
+    obstacles: list[Obstacle]
+    # At current prices. None if a rerun is impossible.
+    estimate: Estimate | None
 
 
 def _storable(text: str) -> str | None:
@@ -173,12 +196,16 @@ class TrialEntry(TrialFacts):
     models: list[str]
     judged: bool
     reused_arguments: int
+    # Complete, fresh and from confirmed sources, or simulated throughout. Offered for comparison.
+    clean_experiment: bool
 
 
 class TrialView(TrialFacts):
     question: str
     allowlist_version: str
     snapshot_hash: str
+    # Hashes of the parts of the snapshot, to say what differs from another trial.
+    versions: CaseVersions
     recovery_allowed: bool
     # "verified" only if all seven results are. Others are no clean experiments. None until then.
     identity: Literal["simulated", "verified", "unverified"] | None
@@ -211,14 +238,24 @@ def trial_router(
         return store
 
     @lru_cache(maxsize=16)  # Snapshots never change, and most trials share one.
+    def recorded(snapshot_hash: str) -> tuple[Case, SnapshotVersions]:
+        snapshot = ready_store().get_snapshot(snapshot_hash)
+        return restore_case(snapshot), snapshot_versions(snapshot)
+
     def recorded_case(snapshot_hash: str) -> Case:
-        return restore_case(ready_store().get_snapshot(snapshot_hash))
+        return recorded(snapshot_hash)[0]
 
     def own_trial(trial_id: str, reviewer: Reviewer) -> TrialRecord:
         try:
             return ready_store().get_trial(UUID(trial_id), reviewer.id)
         except (TrialNotFound, ValueError) as error:
             raise _not_found() from error
+
+    def ended_trial(trial_id: str, reviewer: Reviewer) -> TrialRecord:
+        trial = own_trial(trial_id, reviewer)
+        if trial.finished_at is None:
+            raise problem(409, "trial_running", "This trial is still running.")
+        return trial
 
     def facts(trial: TrialRecord | TrialSummary) -> dict[str, object]:
         title = recorded_case(trial.snapshot_hash).charge_sheet.title
@@ -233,19 +270,26 @@ def trial_router(
             raise problem(422, "simulation_only", "Only a simulated trial can be told what to do.")
         return live.client
 
-    def create(request: StartRequest, reviewer: Reviewer) -> tuple[UUID, Case]:
-        case = get_approved_case()
+    def create(
+        reviewer: Reviewer,
+        case: Case,
+        mode: Mode,
+        assignments: Mapping[str, str],
+        request_id: UUID,
+        recovery_allowed: bool = False,
+    ) -> UUID:
+        """The one way to start a trial. The store and PostgreSQL apply every limit here."""
         if storage_status(ready_store().engine) != "ready":
             raise storage_problem()
         try:
-            trial_id = ready_store().start_trial(
+            return ready_store().start_trial(
                 reviewer.id,
                 case,
-                request.mode,
-                request.assignments,
+                mode,
+                assignments,
                 allowlist,
-                recovery_allowed=request.recovery_allowed,
-                request_id=request.request_id,
+                recovery_allowed=recovery_allowed,
+                request_id=request_id,
             )
         except (
             ActiveTrialExists,
@@ -256,31 +300,22 @@ def trial_router(
             ReviewerNotAllowed,
         ) as error:
             raise _refusal(error) from error
-        return trial_id, case
 
-    @router.post("/api/trials", status_code=202)
-    async def start_trial(
-        request: StartRequest, reviewer: SignedIn, response: Response
+    def launched(
+        trial_id: UUID, case: Case, client: ModelClient, response: Response
     ) -> TrialStarted:
-        """Save a trial and answer at once. It then runs whether or not anyone is watching."""
-        client = model_client(request.behavior)
-        trial_id, case = await asyncio.to_thread(create, request, reviewer)
         if runner is not None:
             runner.launch(trial_id, case, client)
         response.headers["Location"] = f"/api/trials/{trial_id}"
         return TrialStarted(trial_id=trial_id)
 
-    @router.post("/api/trial-estimates")
-    def estimate_trial(request: ConfigurationRequest, reviewer: SignedIn) -> Estimate:
-        """Calculate the cost of a trial without storing or sending anything."""
+    def estimated(
+        reviewer: Reviewer, case: Case, mode: Mode, assignments: Mapping[str, str]
+    ) -> Estimate:
         try:
-            if issues := configuration_issues(
-                request.mode, request.assignments, allowlist.approved
-            ):
+            if issues := configuration_issues(mode, assignments, allowlist.approved):
                 raise ConfigurationInvalid(issues)
-            cost = trial_cost(
-                get_approved_case(), request.assignments, allowlist.models, Settings()
-            )
+            cost = trial_cost(case, assignments, allowlist.models, Settings())
         except ConfigurationInvalid as error:
             raise _refusal(error) from error
         reason = None
@@ -293,6 +328,69 @@ def trial_router(
             refusal=reason and _public_reason(reason),
         )
 
+    def rerun_setup(trial_id: str, reviewer: Reviewer) -> tuple[TrialPlan, Case, list[Obstacle]]:
+        """The original setup, the installed case, and what stops them from fitting together."""
+        plan = ready_store().trial_plan(ended_trial(trial_id, reviewer).id)
+        case = get_approved_case()
+        original = ready_store().get_snapshot(plan.snapshot_hash)
+        return plan, case, rerun_obstacles(plan, original, case, allowlist)
+
+    def create_rerun(trial_id: str, request: RerunRequest, reviewer: Reviewer) -> tuple[UUID, Case]:
+        plan, case, obstacles = rerun_setup(trial_id, reviewer)
+        if obstacles:
+            raise problem(
+                409,
+                "rerun_incompatible",
+                "This trial can’t be run again with the same setup.",
+                obstacles=[obstacle.model_dump() for obstacle in obstacles],
+            )
+        # The installed case is the original one, or there would be an obstacle.
+        return create(reviewer, case, plan.mode, plan.assignments, request.request_id), case
+
+    @router.post("/api/trials", status_code=202)
+    async def start_trial(
+        request: StartRequest, reviewer: SignedIn, response: Response
+    ) -> TrialStarted:
+        """Save a trial and answer at once. It then runs whether or not anyone is watching."""
+        client = model_client(request.behavior)
+        case = await asyncio.to_thread(get_approved_case)
+        trial_id = await asyncio.to_thread(
+            create,
+            reviewer,
+            case,
+            request.mode,
+            request.assignments,
+            request.request_id,
+            request.recovery_allowed,
+        )
+        return launched(trial_id, case, client, response)
+
+    @router.get("/api/trials/{trial_id}/rerun")
+    def plan_rerun(trial_id: str, reviewer: SignedIn) -> RerunPlan:
+        """The setup of an ended trial, what it would cost now, and whether it can be repeated."""
+        plan, case, obstacles = rerun_setup(trial_id, reviewer)
+        return RerunPlan(
+            mode=plan.mode,
+            assignments=plan.assignments,
+            simulated=plan.synthetic,
+            obstacles=obstacles,
+            estimate=None if obstacles else estimated(reviewer, case, plan.mode, plan.assignments),
+        )
+
+    @router.post("/api/trials/{trial_id}/rerun", status_code=202)
+    async def rerun_trial(
+        trial_id: str, request: RerunRequest, reviewer: SignedIn, response: Response
+    ) -> TrialStarted:
+        """Start a new trial with the setup of an ended one, which stays as it is."""
+        client = model_client(None)  # Before anything is saved, because it can refuse.
+        new_id, case = await asyncio.to_thread(create_rerun, trial_id, request, reviewer)
+        return launched(new_id, case, client, response)
+
+    @router.post("/api/trial-estimates")
+    def estimate_trial(request: ConfigurationRequest, reviewer: SignedIn) -> Estimate:
+        """Calculate the cost of a trial without storing or sending anything."""
+        return estimated(reviewer, get_approved_case(), request.mode, request.assignments)
+
     @router.get("/api/trials")
     def list_trials(
         reviewer: SignedIn,
@@ -302,6 +400,7 @@ def trial_router(
         # One more than asked for shows whether there is another page.
         found = ready_store().list_trials(reviewer.id, limit + 1, before)
         page = found[:limit]
+        clean = ready_store().clean_experiments([trial.id for trial in page])
         return TrialPage(
             trials=[
                 TrialEntry(
@@ -309,6 +408,7 @@ def trial_router(
                     models=list(trial.models),
                     judged=trial.judged,
                     reused_arguments=trial.reused_arguments,
+                    clean_experiment=trial.id in clean,
                 )
                 for trial in page
             ],
@@ -319,11 +419,13 @@ def trial_router(
     def get_trial(trial_id: str, reviewer: SignedIn) -> TrialView:
         trial = own_trial(trial_id, reviewer)
         judgment = trial.human_judgment
+        case, versions = recorded(trial.snapshot_hash)
         return TrialView(
             **facts(trial),
-            question=recorded_case(trial.snapshot_hash).question,
+            question=case.question,
             allowlist_version=trial.allowlist_version,
             snapshot_hash=trial.snapshot_hash,
+            versions=CaseVersions(**asdict(versions)),
             recovery_allowed=trial.recovery_allowed,
             identity=trial.identity,
             roles=[_role(role, trial.synthetic) for role in trial.roles],
@@ -334,6 +436,19 @@ def trial_router(
     def get_trial_case(trial_id: str, reviewer: SignedIn) -> CaseBriefing:
         """The case as this trial used it, even if another version is installed now."""
         return case_briefing(recorded_case(own_trial(trial_id, reviewer).snapshot_hash))
+
+    @router.get("/api/trials/{trial_id}/protocol")
+    def export_protocol(trial_id: str, reviewer: SignedIn) -> Response:
+        """The setup and every original result of an ended trial, as a file."""
+        trial = ended_trial(trial_id, reviewer)
+        exported = protocol(trial, *recorded(trial.snapshot_hash), datetime.now(UTC))
+        return _download(exported, file_name("protocol", trial))
+
+    @router.get("/api/trials/{trial_id}/ledger")
+    def export_ledger(trial_id: str, reviewer: SignedIn) -> Response:
+        """Every recorded model call of an ended trial, as a file."""
+        trial = ended_trial(trial_id, reviewer)
+        return _download(ledger(trial, datetime.now(UTC)), file_name("ledger", trial))
 
     @router.put("/api/trials/{trial_id}/human-judgment")
     def save_judgment(trial_id: str, request: JudgmentRequest, reviewer: SignedIn) -> JudgmentView:
@@ -352,6 +467,14 @@ def trial_router(
         return JudgmentView(**asdict(judgment))
 
     return router
+
+
+def _download(content: BaseModel, name: str) -> Response:
+    return Response(
+        content.model_dump_json(indent=2) + "\n",
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 def _not_found() -> HTTPException:

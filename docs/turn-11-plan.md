@@ -1,6 +1,11 @@
 # Turn 11 plan: comparison, exports, rerun and publication
 
-**Status: proposed on 28 December 2026. Nothing is built before the owner approves it.** Final deadline: 29 December 2026, 23:55 IST.
+**Status: approved on 29 December 2026 with a changed scope.** Final deadline: 29 December 2026, 23:55 IST. The plan below is kept as it was proposed. What applies instead:
+
+- **Parts 1 to 3 are approved.** Part 4, publication, is deferred by the owner (DEC-77).
+- **Rerun:** also refused if the case has changed since the original trial (DEC-80). The plan wanted to run the old case.
+- **How it is built:** the browser compares two trials read from the existing endpoint. New are `GET /api/trials/{id}/protocol`, `GET /api/trials/{id}/ledger`, and `GET` and `POST /api/trials/{id}/rerun`. No migration, and no new right for the hosted site's account.
+- **Not in this turn:** merging, deploying, paid calls, or any change to the hosted site.
 
 ## Order
 

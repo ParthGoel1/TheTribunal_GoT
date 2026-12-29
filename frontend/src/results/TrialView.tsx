@@ -17,7 +17,7 @@ export function TrialStatus({ trial }: { trial: Trial }) {
       {trial.identity === "unverified" && (
         <StatusMessage kind="unknown">
           This isn’t a verified experiment: it isn’t certain who gave every result. Comparisons
-          leave it out. The texts below say which results are affected.
+          leave it out unless you ask for it. The texts below say which results are affected.
         </StatusMessage>
       )}
     </div>

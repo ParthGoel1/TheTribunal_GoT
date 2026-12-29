@@ -56,6 +56,7 @@ function failureReason(trial: Trial): string {
 
 /** Whether a call was recorded but never sent, because the trial's time was up. */
 const wasNotSent = (attempt: Attempt) => attempt.error?.category === "not_sent";
+export const wasSent = (attempt: Attempt) => !wasNotSent(attempt);
 
 /** Whether a role has attempts on record, although nobody was ever asked. */
 const wasNeverAsked = ({ status, attempts }: RoleResult) =>

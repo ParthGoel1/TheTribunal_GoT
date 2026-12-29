@@ -6,6 +6,17 @@ import { CallDetails, count } from "./CallDetails";
 import type { RoleResult, Trial } from "./trial";
 import { attemptProblem, roleState, sourceDoubt } from "./wording";
 
+export const participantColumns = [
+  "Participant",
+  "Status",
+  "Model",
+  "Provider",
+  "Attempts",
+  "Time",
+  "Tokens",
+  "Cost",
+];
+
 /** How the trial ran. Open by itself only if it failed, because then it explains why. */
 export function ExecutionDetails({ trial, children }: { trial: Trial; children?: ReactNode }) {
   return (
@@ -18,18 +29,16 @@ export function ExecutionDetails({ trial, children }: { trial: Trial; children?:
           <table>
             <thead>
               <tr>
-                {["Participant", "Status", "Model", "Provider", "Attempts", "Time", "Tokens", "Cost"].map(
-                  (name) => (
-                    <th key={name} scope="col">
-                      {name}
-                    </th>
-                  ),
-                )}
+                {participantColumns.map((name) => (
+                  <th key={name} scope="col">
+                    {name}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {trial.roles.map((role) => (
-                <Row key={role.role_id} role={role} trial={trial} />
+                <ParticipantRow key={role.role_id} role={role} trial={trial} />
               ))}
             </tbody>
           </table>
@@ -47,13 +56,21 @@ export function ExecutionDetails({ trial, children }: { trial: Trial; children?:
   );
 }
 
-function Row({ role, trial }: { role: RoleResult; trial: Trial }) {
+type ParticipantRowProps = {
+  role: RoleResult;
+  trial: Trial;
+  /** Which trial this is, where a table holds more than one. */
+  of?: string;
+};
+
+export function ParticipantRow({ role, trial, of }: ParticipantRowProps) {
   const { kind, text } = roleState(role, trial);
   const providers = [
     ...new Set(role.attempts.map(({ provider_name }) => provider_name).filter((name) => name)),
   ];
   return (
     <tr>
+      {of && <td>{of}</td>}
       <th scope="row">{participants[role.role_id]!.name}</th>
       <td>
         <span className="cell-status">

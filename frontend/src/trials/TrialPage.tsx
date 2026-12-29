@@ -10,6 +10,7 @@ import { SessionEnd } from "../session/session";
 import { Button } from "../ui/Button";
 import { SectionNav } from "../ui/SectionNav";
 import { StatusMessage } from "../ui/StatusMessage";
+import { AfterTrial } from "./AfterTrial";
 import { isActive, loadTrial, versionName, type StoredTrial } from "./trials";
 import "./trials.css";
 import { YourJudgment } from "./YourJudgment";
@@ -59,7 +60,7 @@ export function TrialPage({ id }: { id: string }) {
   const { trial, problem } = useTrial(id);
   const [showsCase, setShowsCase] = useState(false);
   const casePosition = useRef(0);
-  const redirected = (window.history.state as { redirected?: boolean } | null)?.redirected;
+  const arrival = window.history.state as { redirected?: boolean; rerun?: boolean } | null;
   const title = trial?.case_title;
   useEffect(() => {
     if (title) document.title = `${title} – Tribunal`;
@@ -92,7 +93,12 @@ export function TrialPage({ id }: { id: string }) {
       {trial && (
         <>
           <p className="page-lead">{versionName(trial.mode)}</p>
-          {redirected && isActive(trial) && (
+          {arrival?.rerun && (
+            <StatusMessage kind="success">
+              This is a new trial with the same setup. The earlier one hasn’t changed.
+            </StatusMessage>
+          )}
+          {arrival?.redirected && isActive(trial) && (
             <StatusMessage kind="waiting">
               You already have this trial in progress, so no new one was started.
             </StatusMessage>
@@ -114,7 +120,7 @@ export function TrialPage({ id }: { id: string }) {
           {!isActive(trial) && (
             <SectionNav
               label="Parts of this trial"
-              sections={trialParts}
+              sections={[...trialParts, { id: "after-trial", name: "Export and rerun" }]}
               action={
                 <Button kind="secondary" onClick={openCase}>
                   View case record
@@ -129,6 +135,7 @@ export function TrialPage({ id }: { id: string }) {
             judgment={<YourJudgment trial={trial} />}
             facts={<TrialFacts trial={trial} />}
           />
+          {!isActive(trial) && <AfterTrial trial={trial} />}
           {showsCase && (
             <CaseDrawer trialId={id} onClose={() => setShowsCase(false)} position={casePosition} />
           )}

@@ -57,9 +57,10 @@ A test checks that every `/api` endpoint outside the public list refuses visitor
 
 ### Comparing two trials
 
-There is no comparison endpoint. The page reads both trials with `GET /api/trials/{id}`, so ownership is checked as usual and no model is called. Two fields help it:
+There is no comparison endpoint. The page reads both trials with `GET /api/trials/{id}`, so ownership is checked as usual and no model is called. Three fields help it:
 
-- `versions` in a trial has the hashes of its case, prompts, output format and settings. Different hashes are shown as a limit of the comparison.
+- `versions` in a trial has the hashes of its case, prompts, output format and settings. Different hashes are shown as a limit of the comparison. The settings leave out when calls are sent.
+- `schedule` says when calls were sent: how many at once, for which models fewer, and how long the waits were. A difference is mentioned, but it changes nothing that anyone was asked.
 - `clean_experiment` in the list says whether a trial is completed, reused no argument, and has no unconfirmed source. Only these are offered at first.
 
 ### Exports
@@ -69,7 +70,8 @@ There is no comparison endpoint. The page reads both trials with `GET /api/trial
 | `tribunal-protocol-DATE-ID.json` | `tribunal.trial-protocol` | The trial, the case with its hashes, every participant with model, status and original output, and the cost |
 | `tribunal-ledger-DATE-ID.json` | `tribunal.model-calls` | Every recorded attempt, including failed and unsent ones, and the totals |
 
-- `schema_version` is `1.0`. It changes when a field changes its meaning or disappears.
+- The protocol has the trial's `schedule`, and each call in the ledger a `rate_limit_reason`. Both were added in Turn 11.1.
+- `schema_version` changes when a field changes its meaning or disappears. The ledger has `1.0`. The protocol has `1.1` since Turn 11.1, because `versions.settings` no longer covers when calls were sent. That hash therefore differs from the one in a protocol downloaded earlier.
 - `null` means unknown or not available, never zero. Each total has the `known` sum and says whether it is `complete`.
 - Amounts in USD are text, so no program rounds them.
 - **Reasoning tokens are part of the output tokens**, as the name `reasoning_included_in_output` says. Never add the two.
@@ -91,6 +93,7 @@ Opening an old trial is a replay: it shows saved results and is free. A rerun is
 - Everything is checked again at the start, with the same budget, limits and rule of one trial at a time as any other start. Repeating the same `request_id` returns the same trial.
 - The new trial never reuses earlier arguments. The original and its human judgment don't change, and the judgment isn't copied.
 - Any trial that has ended can be run again, including a failed one.
+- `schedule_changed` says that calls would now be sent at other times than in the original. That is no obstacle, and the page mentions it before the start. The new trial then has its own snapshot.
 
 | Obstacle | Meaning |
 |---|---|

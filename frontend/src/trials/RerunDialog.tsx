@@ -116,6 +116,12 @@ function Confirmation({ trial, plan, onClose }: RerunDialogProps & { plan: Rerun
           The rerun gets its own page and records. This trial, its results and your judgment of it
           stay as they are.
         </li>
+        {plan.schedule_changed && (
+          <li>
+            Calls are now sent on a different schedule than in this trial, so a rerun can take longer
+            or cope better with a busy model. The participants still get the same questions.
+          </li>
+        )}
         <li>
           No earlier argument is reused if an advocate fails
           {trial.recovery_allowed && ", although this trial allowed it"}.

@@ -10,7 +10,7 @@ import json
 import re
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import fields
+from dataclasses import fields, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
@@ -20,7 +20,7 @@ import httpx2
 from pydantic import SecretStr
 
 from app.costs import requested_settings
-from app.journal import CallDetails, FailureCategory
+from app.journal import CallDetails, FailureCategory, RateLimitReason
 from app.model_config import RegisteredModel, check_identity
 from app.pipeline import ModelError, ModelRequest, OutcomeUnknown, Reply
 from app.roles import ROLES
@@ -51,6 +51,12 @@ REFUSALS: dict[int, FailureCategory] = {429: "rate_limited", 503: "provider_unav
 REFUSAL_TYPES = {None, "rate_limit_exceeded", "provider_overloaded"}
 # Credit that is only held by calls in progress. It passes, but only after the wait asked for.
 IN_FLIGHT = "openrouter_in_flight_budget"
+# OpenRouter's names for limits, and ours. Anything else it says about a limit is dropped.
+LIMIT_SOURCES: dict[str, RateLimitReason] = {
+    IN_FLIGHT: "held_credit",
+    "openrouter_guardrail_rate_limit": "account",
+    "openrouter_new_account": "new_account",
+}
 
 
 class OpenRouterClient:
@@ -221,8 +227,11 @@ def _failure(
         if headers.get("X-Should-Retry", "").lower() == "false":
             retryable = False
         wait = _requested_wait(headers)
+        known = details
+        if category == "rate_limited":
+            known = replace(details, rate_limit_reason=_limit_reason(metadata))
         return ModelError(
-            category, retryable=retryable, category=category, retry_after=wait, details=details
+            category, retryable=retryable, category=category, retry_after=wait, details=known
         )
 
     untouched = status != 200 and explained and not _shows_work(body, details)
@@ -240,6 +249,19 @@ def _failure(
     if status != 200 and not explained:
         return OutcomeUnknown(f"Status {status} without a readable reason", details=details)
     return OutcomeUnknown(f"Status {status}", category="provider_error", details=details)
+
+
+def _limit_reason(metadata: Mapping[str, Any]) -> RateLimitReason:
+    source = metadata.get("limit_source")
+    if source is not None:
+        return LIMIT_SOURCES.get(source, "unspecified") if type(source) is str else "unspecified"
+    # OpenRouter names the provider, or its code, only if the provider refused.
+    named = (metadata.get("provider_name"), metadata.get("provider_code"))
+    return (
+        "provider"
+        if any(isinstance(name, str | int) and name for name in named)
+        else ("unspecified")
+    )
 
 
 def _shows_work(body: Mapping[str, Any], details: CallDetails) -> bool:

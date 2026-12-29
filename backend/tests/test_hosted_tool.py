@@ -307,3 +307,16 @@ def test_secrets_never_appear_in_a_process_list(filled, run, tmp_path, monkeypat
     monkeypatch.setattr(hosted.subprocess, "run", record)
     run("backup", "--folder", str(tmp_path / "backups"))
     assert calls and not any("PGPASSWORD=" in call or ":boss" in call for call in calls)
+
+
+def test_the_previous_app_can_be_let_back_in_without_losing_records(run, filled) -> None:
+    before = hosted.fingerprints(engine(filled))
+    code, shown = run("allow-previous-app")
+    assert (code, storage_status(engine(filled))) == (0, "needs_migration")
+    assert "No record was changed" in shown
+    assert run("allow-previous-app")[0] == 1, "there is only one step back"
+    assert run("prepare")[0] == 0
+    assert storage_status(engine(filled)) == "ready"
+    after = hosted.fingerprints(engine(filled))
+    changed = {line.split()[0] for line in before ^ after}
+    assert not changed

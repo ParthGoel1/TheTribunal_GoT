@@ -63,7 +63,7 @@ def test_the_protocol_holds_every_original_result(client) -> None:
     trial = begin(client)
     shown = finish(client, trial)
     found = export(client, trial, "protocol")
-    assert (found["schema_name"], found["schema_version"]) == ("tribunal.trial-protocol", "1.0")
+    assert (found["schema_name"], found["schema_version"]) == ("tribunal.trial-protocol", "1.1")
     assert (found["trial"]["id"], found["trial"]["mode"]) == (trial, "seven_models")
     assert found["trial"]["status"] == "completed"
     assert found["trial"]["simulated"] is True

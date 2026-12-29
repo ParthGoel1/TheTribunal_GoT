@@ -46,7 +46,7 @@ Constraints and triggers apply these rules, so a bug in the application can't br
 - At most two attempts per role, and one unresolved and one successful attempt at most.
 - Judges start only with four saved arguments; a trial completes only with seven saved results.
 - A trial with a reused argument can end only as `completed_recovered`, never `completed`.
-- A reused argument must be an exact copy from the same reviewer, role, model and snapshot, in a trial that completed without reusing anything, and only if the reviewer allowed it. Judgments can't be reused.
+- A reused argument must be an exact copy from the same reviewer, role, model and snapshot, in a trial that completed without reusing anything, and only if the reviewer allowed it. Two snapshots also agree if they differ only in [when calls are sent](inference.md#when-calls-are-sent). The app compares the provider and requested settings too. Judgments can't be reused.
 - A trial can't be marked failed while a role is still running.
 - Snapshots, trial setup, accepted outputs, saved replies and finished attempts can't be changed. No attempt of a finished trial can change at all. Trials, roles, attempts, snapshots and addenda can't be deleted.
 - Addenda can't be changed. A late reply is accepted only for an `uncertain` attempt of a finished trial, and only once.
@@ -166,10 +166,13 @@ Budget decisions wait for a lock and then read what others have committed. That 
 | `0006` | `not_sent` attempts |
 | `0007` | The isolation rule, and the lock for new limits and corrected costs |
 | `0008` | Rules for human judgments. The table itself exists since `0001` |
+| `0009` | `rate_limit_reason` for calls, and reuse of arguments across schedules (`snapshots_agree`) |
 
 No migration changes an existing row. Older paid calls therefore have no reservation: see [older paid records](inference.md#older-paid-records).
 
 **With `0007`, the app of Turn 9 still shows every stored trial.** It refuses new trials and judgments and says that the setup isn't finished, until `0008` is applied.
+
+**Apply `0009` before the app of Turn 11.1 is deployed**, because the new app can't show any trial without it. With `0009`, the app of Turn 11 still shows every trial, but refuses new trials and judgments. `tools.hosted allow-previous-app` lifts that by changing the recorded version, for which `0009` can be applied again. See [the deployment steps](hosting.md#deploying-turn-111).
 
 - Apply them with `alembic upgrade head`. The app never migrates by itself; it reports `needs_migration`.
 - Change the schema only by adding a migration. Never edit one that has been applied to a shared database.

@@ -501,3 +501,34 @@ def test_no_test_can_reach_another_machine() -> None:
         socket.create_connection(("openrouter.ai", 443), timeout=1)
     with pytest.raises(AssertionError, match="network"):
         asyncio.run(OpenRouterClient(KEY, [MODEL]).complete(request()))
+
+
+# Why the service was too busy, in our own words only
+
+REASONS = {
+    "the provider": ({"provider_name": "Test Provider", "raw": "SECRET"}, "provider"),
+    "the provider's code": ({"provider_code": "SECRET"}, "provider"),
+    "a limit of the account": ({"limit_source": "openrouter_guardrail_rate_limit"}, "account"),
+    "a new account": ({"limit_source": "openrouter_new_account"}, "new_account"),
+    "something unknown": ({"limit_source": "SECRET"}, "unspecified"),
+    "nothing": ({}, "unspecified"),
+    "nonsense": ({"limit_source": ["SECRET"], "provider_name": 7}, "unspecified"),
+}
+
+
+@pytest.mark.parametrize(("metadata", "reason"), REASONS.values(), ids=REASONS)
+def test_only_known_reasons_of_a_rate_limit_are_kept(metadata, reason) -> None:
+    error = refused(answer(429, failure(429, "SECRET", **metadata)))
+    assert (error.category, error.details.rate_limit_reason) == ("rate_limited", reason)
+    assert "SECRET" not in repr(error.details)
+
+
+def test_credit_held_by_running_calls_is_a_reason_of_its_own() -> None:
+    body = failure(402, limit_source="openrouter_in_flight_budget")
+    error = refused(answer(402, body, retry_after="3"))
+    assert (error.category, error.details.rate_limit_reason) == ("rate_limited", "held_credit")
+
+
+def test_other_failures_have_no_such_reason() -> None:
+    error = refused(answer(503, failure(503, provider_name="Test Provider")))
+    assert (error.category, error.details.rate_limit_reason) == ("provider_unavailable", None)

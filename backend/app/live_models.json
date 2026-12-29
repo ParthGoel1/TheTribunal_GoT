@@ -1,5 +1,5 @@
 {
-  "version": "live-2026-12-28",
+  "version": "live-2026-12-29",
   "synthetic": false,
   "default_assignments": {
     "single_model": {
@@ -50,7 +50,8 @@
         "effort": "low",
         "within_output_limit": true
       },
-      "output_limit": 3000
+      "output_limit": 3000,
+      "max_concurrent_calls": 1
     },
     {
       "id": "openai/gpt-6-luna",

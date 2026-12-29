@@ -123,6 +123,34 @@ export const runningTrial = variant(
   },
 );
 
+const busy = (number: number): Attempt => ({
+  ...failed(number, "rate_limited"),
+  rate_limit_reason: "provider",
+});
+
+/** Version 1 with a busy model: one waits for its retry, and the others for their turn. */
+export const takingTurnsTrial = variant(
+  { status: "running_advocates" },
+  {
+    jon_snow: { status: "failed", attempts: [busy(1)] },
+    tyrion_lannister: { status: "running", attempts: [{ number: 1, status: "pending", error: null }] },
+    daenerys_targaryen: notStarted,
+    grey_worm: notStarted,
+    ...noJudges,
+  },
+);
+
+/** What the owner's testing found on 29 December 2026: three advocates were refused twice. */
+export const busyTrial = variant(
+  { status: "failed", error_category: "role_failed" },
+  {
+    jon_snow: { status: "failed", attempts: [busy(1), busy(2)] },
+    daenerys_targaryen: { status: "failed", attempts: [busy(1), busy(2)] },
+    grey_worm: { status: "failed", attempts: [busy(1), busy(2)] },
+    ...noJudges,
+  },
+);
+
 export const recoveredTrial = variant(
   { status: "completed_recovered" },
   {

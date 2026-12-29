@@ -4,7 +4,7 @@ import { StatusIcon } from "../ui/StatusMessage";
 import { Arguments } from "./Arguments";
 import type { RoleResult, Trial } from "./trial";
 import { advocatesOf, judgesOf } from "./trialParts";
-import { roleState } from "./wording";
+import { roleState, waitsForTurn } from "./wording";
 
 type RunningTrialProps = { trial: Trial; tag?: string; onShowCase?: () => void };
 
@@ -30,6 +30,12 @@ export function RunningTrial({ trial, tag, onShowCase }: RunningTrialProps) {
             trial={trial}
           />
         </ol>
+        {trial.roles.some((role) => waitsForTurn(role, trial)) && (
+          <p className="stages-note">
+            Some models take one question at a time, so participants with the same model take turns.
+            None of them sees what another one wrote.
+          </p>
+        )}
         <p className="stages-note">
           The trial runs on the server. You can reload or leave this page and come back; that
           neither stops the trial nor starts another.

@@ -30,6 +30,8 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-72 to DEC-75 | Approved as proposed | 28 December 2026 | Approval of the Turn 10 pull request, by number |
 | DEC-76, DEC-77 | The owner's own decisions | 29 December 2026 | Instructions for Turn 11 |
 | DEC-78 to DEC-82 | Approved as proposed | 29 December 2026 | Acceptance of Turn 11, by number. DEC-80 narrows AC-22, subject to a new assessment of operational scheduling compatibility in Turn 11.1 |
+| DEC-83 to DEC-86 | Approved with the owner's revisions, for local implementation and testing. **Not yet for deployment** | 29 December 2026 | The owner's answer to the diagnosis of the failed live trial |
+| DEC-87, DEC-88 | Approved as proposed | 29 December 2026 | Approval to open the pull request of Turn 11.1, by number |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -145,6 +147,21 @@ DEC-76 and DEC-77 are the owner's decisions of 29 December 2026. DEC-78 to DEC-8
 | DEC-80 | Refuse a rerun if anything it needs differs from the original: the case, prompts, output format, settings, or a model's approval, identity, provider or requested settings. A changed price is no obstacle, because the current estimate is shown. **This narrows AC-22:** it said that a rerun uses the original snapshot even after the assets change. | Rerun the old case from its snapshot | The owner's instruction for Turn 11 asks for compatibility with the current case. A rerun still has exactly the original's snapshot, because only an identical one is accepted. Only one version of the case exists. | FR-13, FR-18, AC-13, AC-22 |
 | DEC-81 | A rerun never reuses earlier arguments, even if the original trial allowed it. The confirmation says so. | Copy the original's choice | The owner wants fresh answers from a rerun. | FR-08, FR-13, AC-13 |
 | DEC-82 | Don't store which trial a rerun came from. The new trial says so once, right after the start. | A new column | Avoids a migration on the last day. Both trials show the same setup and snapshot. | FR-13, NFR-08 |
+
+## Decisions of Turn 11.1
+
+An engineering change that arose from the owner's own testing: a live trial of Version 1 failed on 29 December 2026 because its model was busy. The owner approved DEC-83 to DEC-86 for local work, and then DEC-87 and DEC-88, which the agent had proposed. Deployment needs a separate approval.
+
+| ID | Choice | Alternatives | Reason | Affected |
+|---|---|---|---|---|
+| DEC-83 | A model in the approved list can have its own limit of simultaneous calls (`max_concurrent_calls`). `gpt-oss-120b` gets 1; the others have none. A role keeps its turn while it waits for its retry. | A lower limit for all models; staggered starts; another default model | Version 1 sent four calls to one busy model at once. Version 2 uses seven models and stays parallel. If the turn were given away during the wait, the next role would ask a model that is known to be busy. The limit is saved with each trial. | FR-05, FR-06, NFR-01, NFR-03 |
+| DEC-84 | After a 429 without a waiting time, wait 30 seconds instead of 15, plus up to 5 random ones. **Changes DEC-58.** Everything else about retries stays. | More attempts; growing waits | All four retries came back within 3 seconds of each other, and too early. More attempts would cost more and change DEC-31. | FR-08, NFR-01 |
+| DEC-85 | A failed trial says what happened, what it means and what to do next. Waiting for a turn, waiting to try again and working are shown differently. Only our own words for the kind of limit are stored: `provider`, `account`, `new_account`, `held_credit`, `unspecified`. | Show the provider's message | The provider's text is outside our control and could contain anything. | FR-08, FR-11, NFR-02, NFR-05 |
+| DEC-86 | Five settings that only decide when calls are sent no longer count when a trial is compared, rerun or used for recovery: `concurrency`, `retry_delay_seconds`, `rate_limit_delay_seconds`, `max_retry_after_seconds`, `deadline_seconds`. A difference is disclosed. Every snapshot stays complete and unchanged. **Changes DEC-80:** an accepted rerun has the same case, prompts, output format and model settings as the original, but its own snapshot if the schedule has changed. | Keep refusing every difference | Otherwise the new wait would have made every earlier trial impossible to rerun or reuse. No prompt or requested setting depends on these five. The call timeout still counts, because it is a requested setting of a call. | FR-08, FR-13, FR-14, FR-18, AC-13, AC-22, AC-23 |
+| DEC-87 | An argument from an earlier paid trial is reused only if its model had the same identity, provider and requested settings as now. | Compare only the model ID, as before | Found while working on DEC-86: the snapshot doesn't hold the provider or a model's own settings, so recovery could have mixed two of them. Reruns already checked this. | FR-08, AC-23 |
+| DEC-88 | Once the budget, the deadline or a storage failure has stopped a trial, no role that is still waiting asks. | Let each one find out for itself | With turns, roles can wait for minutes. The budget is still enforced by PostgreSQL. | NFR-01, NFR-03 |
+
+Two details that the rehearsal of the deployment added, as part of DEC-83 and DEC-86: the limit is saved beside the model entries of a trial, so that the app of Turn 11 can still read it, and the protocol export has version `1.1`.
 
 ## Revisions in Turn 8A.1
 

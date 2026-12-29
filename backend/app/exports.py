@@ -8,7 +8,7 @@ A change to the form of a file needs a new schema version.
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from app.case_assets import Case
 from app.contracts import AdvocateResult, JudgeResult
 from app.issues import Issue
-from app.journal import RecoverySource, RoleStatus, TrialStatus
+from app.journal import RateLimitReason, RecoverySource, RoleStatus, TrialStatus
 from app.model_config import Mode
 from app.roles import ROLES
 from app.snapshots import SnapshotVersions
@@ -53,6 +53,34 @@ class CaseVersions(BaseModel):
     prompts: str | None
     output_format: str | None
     settings: str | None
+
+
+class Schedule(BaseModel):
+    """When calls were sent. It can change how long a trial takes and whether it fails, but not what
+    anyone was asked. Null for something that older trials didn't record."""
+
+    parallel_calls: int | None
+    # Lower limits of single models, if this trial used them.
+    parallel_calls_by_model: Mapping[str, int]
+    # Before the one retry, if the provider doesn't say how long to wait.
+    busy_wait_seconds: float | None
+    other_wait_seconds: float | None
+    # A longer wait that the provider asks for ends the participant's attempts.
+    longest_requested_wait_seconds: float | None
+    # Until when calls could run, counted from the start.
+    sending_limit_seconds: float | None
+
+    @classmethod
+    def of(cls, settings: Mapping[str, float | None], limits: Mapping[str, int]) -> Self:
+        """`settings` are those of `snapshot_schedule`."""
+        return cls(
+            parallel_calls=settings["concurrency"],
+            parallel_calls_by_model=limits,
+            busy_wait_seconds=settings["rate_limit_delay_seconds"],
+            other_wait_seconds=settings["retry_delay_seconds"],
+            longest_requested_wait_seconds=settings["max_retry_after_seconds"],
+            sending_limit_seconds=settings["deadline_seconds"],
+        )
 
 
 class CaseReference(BaseModel):
@@ -93,11 +121,13 @@ class Participant(BaseModel):
 
 class Protocol(BaseModel):
     schema_name: Literal["tribunal.trial-protocol"] = "tribunal.trial-protocol"
-    schema_version: Literal["1.0"] = "1.0"
+    # 1.1: `versions.settings` no longer covers when calls were sent, which is in `schedule`.
+    schema_version: Literal["1.1"] = "1.1"
     exported_at: datetime
     not_included: list[str] = NOT_INCLUDED
     trial: TrialHeader
     case: CaseReference
+    schedule: Schedule
     participants: list[Participant]
 
 
@@ -141,6 +171,7 @@ class Call(BaseModel):
     validation_issues: list[Issue]
     http_status: int | None
     retry_after_ms: int | None
+    rate_limit_reason: RateLimitReason | None
     requested_model: str
     returned_model: str | None
     requested_provider: str | None
@@ -216,7 +247,11 @@ class Ledger(BaseModel):
 
 
 def protocol(
-    trial: TrialRecord, case: Case, versions: SnapshotVersions, exported_at: datetime
+    trial: TrialRecord,
+    case: Case,
+    versions: SnapshotVersions,
+    schedule: Schedule,
+    exported_at: datetime,
 ) -> Protocol:
     known = {role.id: role for role in ROLES}
     return Protocol(
@@ -230,6 +265,7 @@ def protocol(
             snapshot_sha256=trial.snapshot_hash,
             versions=CaseVersions(**vars(versions)),
         ),
+        schedule=schedule,
         participants=[
             Participant(
                 role_id=role.role_id,
@@ -332,6 +368,7 @@ def _call(role: RoleRecord, attempt: AttemptRecord, simulated: bool) -> Call:
         validation_issues=list(attempt.validation_issues),
         http_status=attempt.http_status,
         retry_after_ms=attempt.retry_after_ms,
+        rate_limit_reason=attempt.rate_limit_reason,
         requested_model=attempt.requested_model,
         returned_model=attempt.returned_model,
         requested_provider=(attempt.requested_settings or {}).get("provider"),

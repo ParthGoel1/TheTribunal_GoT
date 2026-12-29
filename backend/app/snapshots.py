@@ -58,7 +58,7 @@ class SnapshotVersions:
     """A hash for each part of a trial's snapshot, to say what differs between two of them.
 
     None for a part that the snapshot doesn't contain. The prompts quote the profiles, so a changed
-    profile changes them too.
+    profile changes them too. The settings leave out the schedule (see `SCHEDULING`).
     """
 
     case: str
@@ -67,11 +67,21 @@ class SnapshotVersions:
     settings: str | None
 
 
+# When calls are sent, and until when. This decides how long a trial takes and whether it copes with
+# a busy service, but not what anyone is asked. Migration 0009 has the same list. The timeout of one
+# call isn't here, because it is one of the requested settings of a call.
+SCHEDULING = (
+    "concurrency",
+    "retry_delay_seconds",
+    "rate_limit_delay_seconds",
+    "max_retry_after_seconds",
+    "deadline_seconds",
+)
 PROMPT_PARTS = ("system_prompts", "user_templates", "retry_template", "max_attempts")
 
 
 def snapshot_versions(snapshot: Snapshot) -> SnapshotVersions:
-    payload = json.loads(snapshot.content)
+    payload = _without_schedule(snapshot)
 
     def version(*names: str) -> str | None:
         if any(name not in payload for name in names):
@@ -84,6 +94,27 @@ def snapshot_versions(snapshot: Snapshot) -> SnapshotVersions:
         output_format=version("output_schemas"),
         settings=version("settings"),
     )
+
+
+def snapshots_agree(one: Snapshot, other: Snapshot) -> bool:
+    """Whether two trials asked the same questions in the same way, whatever their schedules were.
+
+    Only what is known not to matter is left out, so any other difference counts."""
+    return one == other or _without_schedule(one) == _without_schedule(other)
+
+
+def snapshot_schedule(snapshot: Snapshot) -> dict[str, float | None]:
+    """The settings that `snapshots_agree` leaves out. None for one that isn't on record."""
+    settings = json.loads(snapshot.content).get("settings", {})
+    return {name: settings.get(name) for name in SCHEDULING}
+
+
+def _without_schedule(snapshot: Snapshot) -> dict[str, Any]:
+    payload = json.loads(snapshot.content)
+    if "settings" in payload:
+        kept = {name: v for name, v in payload["settings"].items() if name not in SCHEDULING}
+        payload["settings"] = kept
+    return payload
 
 
 def restore_case(snapshot: Snapshot) -> Case:

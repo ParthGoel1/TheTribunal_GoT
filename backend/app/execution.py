@@ -161,7 +161,7 @@ async def run_stored_trial(
             await journal.finish("failed", "case_changed")
         else:
             try:
-                await conduct_trial(case, plan.assignments, client, settings, journal)
+                await conduct_trial(case, plan.assignments, client, settings, journal, plan.limits)
             except (StorageUnavailable, DBAPIError):
                 store.mark_calls_over(trial_id)  # The pipeline waits for every call it sent.
                 raise

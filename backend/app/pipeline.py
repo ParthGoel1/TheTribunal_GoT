@@ -9,6 +9,7 @@ import asyncio
 import logging
 import random
 from collections.abc import Callable, Coroutine, Iterable, Mapping
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 from time import monotonic
 from typing import Annotated, Any, Protocol
@@ -73,15 +74,17 @@ class Settings(Frozen):
     max_output_tokens: Annotated[int, Field(gt=0)] = DEFAULT_OUTPUT_TOKENS
     # One call. Provisional until real models have been measured.
     timeout_seconds: Annotated[float, Field(gt=0)] = 90
+    # Of all models together. The list of approved models can set a lower limit for one of them.
     concurrency: Annotated[int, Field(ge=1)] = 4
     # Before the one retry, if the provider doesn't say how long to wait.
     retry_delay_seconds: Annotated[float, Field(ge=0)] = 2
-    rate_limit_delay_seconds: Annotated[float, Field(ge=0)] = 15
+    rate_limit_delay_seconds: Annotated[float, Field(ge=0)] = 30
     # A longer requested wait ends the role instead.
     max_retry_after_seconds: Annotated[float, Field(ge=0)] = 60
     # Until when calls may run, counted from the start of the trial. No call is sent that could
     # still be running then. Two stages of two calls and one wait take at most 490 seconds; the
-    # rest is for saving. The last results may still be saved after it (see docs/inference.md).
+    # rest is for saving. Roles that take turns can need longer, and are then cut short here. The
+    # last results may still be saved after it (see docs/inference.md).
     deadline_seconds: Annotated[float, Field(gt=0)] = 540
 
     @property
@@ -166,12 +169,13 @@ async def run_trial(
     approved: Mapping[str, str],
     client: ModelClient,
     settings: Settings | None = None,
+    limits: Mapping[str, int] | None = None,
 ) -> TrialResult:
     """Run a trial that is kept only in memory."""
     if issues := configuration_issues(mode, assignments, approved):
         raise ConfigurationInvalid(issues)
     journal = MemoryJournal(mode, assignments)
-    await conduct_trial(case, assignments, client, settings or Settings(), journal)
+    await conduct_trial(case, assignments, client, settings or Settings(), journal, limits)
     return journal.trial
 
 
@@ -181,11 +185,15 @@ async def conduct_trial(
     client: ModelClient,
     settings: Settings,
     journal: Journal,
+    limits: Mapping[str, int] | None = None,
 ) -> None:
     """Run both stages, reporting each step to the journal. If the journal can't record a step,
-    its error ends the trial after the calls already in progress have settled."""
+    its error ends the trial after the calls already in progress have settled.
+
+    `limits` says how many roles may ask one model at the same time. The others wait for their
+    turn. That changes only when a role is asked, never what it is asked."""
     try:
-        await _run_stages(case, assignments, client, settings, journal)
+        await _run_stages(case, assignments, client, settings, journal, limits or {})
     except TrialStopped as stop:
         await journal.finish("failed", stop.category)
 
@@ -196,8 +204,9 @@ async def _run_stages(
     client: ModelClient,
     settings: Settings,
     journal: Journal,
+    limits: Mapping[str, int],
 ) -> None:
-    limit = asyncio.Semaphore(settings.concurrency)
+    schedule = _Schedule(settings, limits)
     clock = _Clock(settings)
 
     def play[T: AdvocateResult | JudgeResult](
@@ -210,7 +219,7 @@ async def _run_stages(
             output_schema=OUTPUT_SCHEMAS[role.kind],
             settings=settings,
         )
-        return _play_role(request, parse, client, journal, limit, clock)
+        return _play_role(request, parse, client, journal, schedule, clock)
 
     async def advocate(role: Role) -> tuple[AdvocateResult | None, bool]:
         """Return the argument, and whether it was reused."""
@@ -220,7 +229,7 @@ async def _run_stages(
         return await journal.recover(role.id), True
 
     await journal.advance("running_advocates")
-    results = await _settle_all(advocate(role) for role in ADVOCATES)
+    results = await _settle_all(schedule.watch(advocate(role)) for role in ADVOCATES)
     arguments = {
         role.id: argument
         for role, (argument, _) in zip(ADVOCATES, results, strict=True)
@@ -231,7 +240,8 @@ async def _run_stages(
 
     await journal.advance("running_judges")
     judgments = await _settle_all(
-        play(role, judge_prompt(case, role.id, arguments), parse_judge_result) for role in JUDGES
+        schedule.watch(play(role, judge_prompt(case, role.id, arguments), parse_judge_result))
+        for role in JUDGES
     )
     if None in judgments:
         return await journal.finish("failed", "role_failed")
@@ -253,13 +263,29 @@ async def _play_role[T: AdvocateResult | JudgeResult](
     parse: Callable[[str], T],
     client: ModelClient,
     journal: Journal,
-    limit: asyncio.Semaphore,
+    schedule: "_Schedule",
     clock: "_Clock",
 ) -> T | None:
-    """Ask one role, with at most one retry. Returns None if there is no valid result."""
+    """Ask one role once its model is free, with at most one retry. Returns None if there is no
+    valid result."""
+    # Kept while the role waits for its retry. Otherwise the next one would ask a model that is
+    # known to be busy, and use up one of its own two attempts.
+    async with schedule.turn(request.model):
+        return await _ask(request, parse, client, journal, schedule, clock)
+
+
+async def _ask[T: AdvocateResult | JudgeResult](
+    request: ModelRequest,
+    parse: Callable[[str], T],
+    client: ModelClient,
+    journal: Journal,
+    schedule: "_Schedule",
+    clock: "_Clock",
+) -> T | None:
     original = request.prompt
     while True:
-        async with limit:
+        async with schedule.calls:
+            schedule.check()
             if not clock.allows_call():
                 raise TrialStopped("deadline_passed")
             attempt = await journal.begin(request)
@@ -297,6 +323,30 @@ async def _play_role[T: AdvocateResult | JudgeResult](
             return None
         if wait:
             await _pause(wait)
+
+
+class _Schedule:
+    """Decides when each role of one trial may ask. It never sees a prompt or an answer."""
+
+    def __init__(self, settings: Settings, limits: Mapping[str, int]) -> None:
+        self.calls = asyncio.Semaphore(settings.concurrency)
+        self._turns = {model: asyncio.Semaphore(limit) for model, limit in limits.items()}
+        self._stopped_by: Exception | None = None
+
+    def turn(self, model: str) -> AbstractAsyncContextManager[Any]:
+        return self._turns.get(model) or nullcontext()
+
+    async def watch[T](self, role: Coroutine[Any, Any, T]) -> T:
+        """Remember an error that ends the trial, so that no role still waiting asks after it."""
+        try:
+            return await role
+        except Exception as error:
+            self._stopped_by = self._stopped_by or error
+            raise
+
+    def check(self) -> None:
+        if self._stopped_by is not None:
+            raise self._stopped_by
 
 
 class _Clock:

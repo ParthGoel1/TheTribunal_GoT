@@ -2,6 +2,7 @@
 
     uv run python -m tools.hosted connect              save the database's address, asked secretly
     uv run python -m tools.hosted prepare              migrations, limited account, budget of $0
+    uv run python -m tools.hosted allow-previous-app   go back to the app of Turn 11
     uv run python -m tools.hosted app-url              copy the app's own address, for Render
     uv run python -m tools.hosted case FOLDER          copy the verified case, for Render
     uv run python -m tools.hosted add "Professor"      create a reviewer and copy their code
@@ -155,6 +156,20 @@ def prepare(engine: Engine) -> None:
         set_budget(engine, Decimal(0), 5, "No paid calls approved")
     print("The database is up to date, and the app's account has only the rights it needs.")
     _show(engine)
+
+
+def allow_previous_app(engine: Engine) -> None:
+    """Migration 0009 only adds things that the app of Turn 11 ignores. But that app accepts new
+    trials and judgments only if the database names the version it knows."""
+    with transaction(engine) as connection:
+        changed = run(
+            connection,
+            "UPDATE alembic_version SET version_num = '0008' WHERE version_num = '0009'",
+        ).rowcount
+    if not changed:
+        raise Problem("Nothing was changed. This works only if the database is at 0009.")
+    print("The app of Turn 11 can work with this database again. No record was changed.")
+    print("Run `prepare` before you deploy the newer app again.")
 
 
 def copy_app_address(engine: Engine) -> None:
@@ -404,6 +419,8 @@ def _manage(engine: Engine, options: argparse.Namespace) -> None:
     match options.action:
         case "prepare":
             prepare(engine)
+        case "allow-previous-app":
+            allow_previous_app(engine)
         case "app-url":
             copy_app_address(engine)
         case "add":
@@ -436,7 +453,7 @@ def _parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     actions = parser.add_subparsers(dest="action", required=True, metavar="COMMAND")
-    for name in ("connect", "prepare", "app-url", "list", "status"):
+    for name in ("connect", "prepare", "allow-previous-app", "app-url", "list", "status"):
         actions.add_parser(name)
     actions.add_parser("case").add_argument("folder", type=Path)
     add = actions.add_parser("add")

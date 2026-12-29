@@ -22,9 +22,9 @@ from app.case_assets import Case
 from app.contracts import AdvocateResult, JudgeResult
 from app.costs import trial_cost
 from app.database import storage_status
-from app.exports import CaseVersions, file_name, ledger, protocol
+from app.exports import CaseVersions, Schedule, file_name, ledger, protocol
 from app.http_rules import problem, storage_problem
-from app.journal import RecoverySource, RoleError, RoleStatus, TrialStatus
+from app.journal import RateLimitReason, RecoverySource, RoleError, RoleStatus, TrialStatus
 from app.live import LiveInference
 from app.model_api import ConfigurationRequest
 from app.model_config import Allowlist, Mode, configuration_issues
@@ -32,7 +32,13 @@ from app.pipeline import ConfigurationInvalid, ModelClient, Settings
 from app.reruns import Obstacle, rerun_obstacles
 from app.roles import ROLES
 from app.sample import Behavior
-from app.snapshots import SnapshotVersions, restore_case, snapshot_versions
+from app.snapshots import (
+    SnapshotVersions,
+    restore_case,
+    snapshot_schedule,
+    snapshot_trial,
+    snapshot_versions,
+)
 from app.store import (
     UNSTORABLE,
     ActiveTrialExists,
@@ -92,6 +98,8 @@ class RerunPlan(BaseModel):
     simulated: bool
     # A rerun is refused if there are any.
     obstacles: list[Obstacle]
+    # Whether calls would be sent at other times than in the original. That is no obstacle.
+    schedule_changed: bool
     # At current prices. None if a rerun is impossible.
     estimate: Estimate | None
 
@@ -151,6 +159,8 @@ class AttemptView(BaseModel):
     provider_name: str | None
     provider_request_id: str | None
     finish_reason: str | None
+    # Which kind of limit a refused call ran into. Never the provider's own text.
+    rate_limit_reason: RateLimitReason | None
     latency_ms: int | None
     input_tokens: int | None
     output_tokens: int | None
@@ -206,6 +216,7 @@ class TrialView(TrialFacts):
     snapshot_hash: str
     # Hashes of the parts of the snapshot, to say what differs from another trial.
     versions: CaseVersions
+    schedule: Schedule
     recovery_allowed: bool
     # "verified" only if all seven results are. Others are no clean experiments. None until then.
     identity: Literal["simulated", "verified", "unverified"] | None
@@ -238,9 +249,12 @@ def trial_router(
         return store
 
     @lru_cache(maxsize=16)  # Snapshots never change, and most trials share one.
-    def recorded(snapshot_hash: str) -> tuple[Case, SnapshotVersions]:
+    def recorded(snapshot_hash: str) -> tuple[Case, SnapshotVersions, dict[str, float | None]]:
         snapshot = ready_store().get_snapshot(snapshot_hash)
-        return restore_case(snapshot), snapshot_versions(snapshot)
+        return restore_case(snapshot), snapshot_versions(snapshot), snapshot_schedule(snapshot)
+
+    def schedule_of(trial: TrialRecord) -> Schedule:
+        return Schedule.of(recorded(trial.snapshot_hash)[2], trial.model_limits)
 
     def recorded_case(snapshot_hash: str) -> Case:
         return recorded(snapshot_hash)[0]
@@ -335,6 +349,15 @@ def trial_router(
         original = ready_store().get_snapshot(plan.snapshot_hash)
         return plan, case, rerun_obstacles(plan, original, case, allowlist)
 
+    def schedule_changed(plan: TrialPlan, case: Case) -> bool:
+        original = Schedule.of(recorded(plan.snapshot_hash)[2], plan.limits)
+        limits = {
+            model.id: model.max_concurrent_calls
+            for model in allowlist.models
+            if model.max_concurrent_calls and model.id in plan.assignments.values()
+        }
+        return original != Schedule.of(snapshot_schedule(snapshot_trial(case, Settings())), limits)
+
     def create_rerun(trial_id: str, request: RerunRequest, reviewer: Reviewer) -> tuple[UUID, Case]:
         plan, case, obstacles = rerun_setup(trial_id, reviewer)
         if obstacles:
@@ -344,7 +367,8 @@ def trial_router(
                 "This trial can’t be run again with the same setup.",
                 obstacles=[obstacle.model_dump() for obstacle in obstacles],
             )
-        # The installed case is the original one, or there would be an obstacle.
+        # The installed case is the original one, or there would be an obstacle. The rerun gets a
+        # snapshot of its own if calls are scheduled differently now.
         return create(reviewer, case, plan.mode, plan.assignments, request.request_id), case
 
     @router.post("/api/trials", status_code=202)
@@ -374,6 +398,7 @@ def trial_router(
             assignments=plan.assignments,
             simulated=plan.synthetic,
             obstacles=obstacles,
+            schedule_changed=schedule_changed(plan, case),
             estimate=None if obstacles else estimated(reviewer, case, plan.mode, plan.assignments),
         )
 
@@ -419,13 +444,14 @@ def trial_router(
     def get_trial(trial_id: str, reviewer: SignedIn) -> TrialView:
         trial = own_trial(trial_id, reviewer)
         judgment = trial.human_judgment
-        case, versions = recorded(trial.snapshot_hash)
+        case, versions, _ = recorded(trial.snapshot_hash)
         return TrialView(
             **facts(trial),
             question=case.question,
             allowlist_version=trial.allowlist_version,
             snapshot_hash=trial.snapshot_hash,
             versions=CaseVersions(**asdict(versions)),
+            schedule=schedule_of(trial),
             recovery_allowed=trial.recovery_allowed,
             identity=trial.identity,
             roles=[_role(role, trial.synthetic) for role in trial.roles],
@@ -441,7 +467,8 @@ def trial_router(
     def export_protocol(trial_id: str, reviewer: SignedIn) -> Response:
         """The setup and every original result of an ended trial, as a file."""
         trial = ended_trial(trial_id, reviewer)
-        exported = protocol(trial, *recorded(trial.snapshot_hash), datetime.now(UTC))
+        case, versions, _ = recorded(trial.snapshot_hash)
+        exported = protocol(trial, case, versions, schedule_of(trial), datetime.now(UTC))
         return _download(exported, file_name("protocol", trial))
 
     @router.get("/api/trials/{trial_id}/ledger")
@@ -574,6 +601,7 @@ def _attempt(attempt: AttemptRecord, simulated: bool) -> AttemptView:
         provider_name=attempt.provider_name,
         provider_request_id=attempt.provider_request_id,
         finish_reason=attempt.finish_reason,
+        rate_limit_reason=attempt.rate_limit_reason,
         latency_ms=attempt.latency_ms,
         input_tokens=attempt.input_tokens,
         output_tokens=attempt.output_tokens,

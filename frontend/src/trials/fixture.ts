@@ -16,12 +16,22 @@ const facts = {
   cost: null,
 } as const;
 
+const schedule = {
+  parallel_calls: 4,
+  parallel_calls_by_model: {},
+  busy_wait_seconds: 30,
+  other_wait_seconds: 2,
+  longest_requested_wait_seconds: 60,
+  sending_limit_seconds: 540,
+};
+
 export const storedTrial: StoredTrial = {
   ...trialFixture,
   ...facts,
   allowlist_version: "synthetic-1",
   snapshot_hash: "abcdef0123456789".repeat(4),
   versions: { case: "c1", prompts: "p1", output_format: "o1", settings: "s1" },
+  schedule,
   recovery_allowed: false,
   question: "Was borrowing the kettle justified?",
   human_judgment: null,

@@ -112,7 +112,7 @@ test("switches between judges and between advocates with the keyboard", async ()
 test("says that both trials had the same conditions if they had", async () => {
   open();
   const notes = await screen.findByRole("region", { name: "What limits this comparison" });
-  expect(notes).toHaveTextContent(/same case, prompts, answer format and settings/);
+  expect(notes).toHaveTextContent(/same case, prompts, answer format and model settings/);
   expect(notes).toHaveTextContent(/doesn’t show that a model or a version is better/);
 });
 
@@ -259,4 +259,33 @@ test("has no detectable accessibility violations", async () => {
     rules: { "color-contrast": { enabled: false } },
   });
   expect(violations).toEqual([]);
+});
+
+// Calls can be sent at other times without changing what anyone is asked (owner's testing, 29 Dec).
+test("discloses another schedule without calling the questions different", async () => {
+  const schedule = {
+    ...laterTrial.schedule,
+    busy_wait_seconds: 15,
+    parallel_calls_by_model: { "synthetic/model-1": 1 },
+  };
+  open(storedTrial, { ...laterTrial, schedule });
+  const notes = await screen.findByRole("region", { name: "What limits this comparison" });
+  expect(notes).toHaveTextContent(/same case, prompts, answer format and model settings/);
+  expect(notes).toHaveTextContent(
+    /calls were sent on different schedules.*time.*not what anyone was asked/i,
+  );
+  expect(cells(await row("Records", "Calls at the same time"))).toEqual([
+    "Up to 4",
+    "Up to 4, but 1 for synthetic/model-1",
+  ]);
+  expect(cells(await row("Records", "Wait after a busy reply"))).toEqual([
+    "30 seconds",
+    "15 seconds",
+  ]);
+});
+
+test("doesn’t mention schedules that are the same", async () => {
+  open();
+  const notes = await screen.findByRole("region", { name: "What limits this comparison" });
+  expect(notes).not.toHaveTextContent(/schedule/i);
 });

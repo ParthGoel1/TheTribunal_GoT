@@ -14,12 +14,15 @@ import { useRequest } from "../useRequest";
 import "../results/results.css";
 import "./compare.css";
 import {
+  busyWait,
+  callsAtOnce,
   limits,
   loadPair,
   NotComparable,
   repeatedRoles,
   reusedRoles,
   sameConditions,
+  schedulesDiffer,
   trialTokens,
   type Pair,
 } from "./comparison";
@@ -189,7 +192,13 @@ function Limits({ pair }: { pair: Pair }) {
       <h4 id="limits-title">What limits this comparison</h4>
       <ul>
         {sameConditions(pair) && (
-          <li>Both trials used the same case, prompts, answer format and settings.</li>
+          <li>Both trials used the same case, prompts, answer format and model settings.</li>
+        )}
+        {schedulesDiffer(pair) && (
+          <li>
+            The calls were sent on different schedules. This can change the time a trial takes and
+            whether it succeeds, but not what anyone was asked.
+          </li>
         )}
         {found.map((note) => (
           <li key={note} className="limit">
@@ -290,6 +299,8 @@ function Execution({ pair }: { pair: Pair }) {
             code("Prompts", (trial) => trial.versions.prompts),
             code("Answer format", (trial) => trial.versions.output_format),
             code("Settings", (trial) => trial.versions.settings),
+            row("Calls at the same time", callsAtOnce),
+            row("Wait after a busy reply", busyWait),
           ]}
         />
       </details>

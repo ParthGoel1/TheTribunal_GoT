@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_CEILING, Decimal
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol, get_args
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -66,6 +66,21 @@ DoubtCategory = Literal[
 ]
 
 
+# Why a service was too busy, in our own words. The provider's text is never kept.
+RateLimitReason = Literal[
+    # The provider of the model.
+    "provider",
+    # A limit that the account's administrator has set.
+    "account",
+    # A temporary limit for accounts that have only just added credit.
+    "new_account",
+    # Credit that is held by calls in progress.
+    "held_credit",
+    # It gave no reason, or one that we don't know.
+    "unspecified",
+]
+
+
 # The largest values the database columns hold.
 MAX_COUNT = 2**31 - 1
 MAX_COST_USD = Decimal("999999")
@@ -101,6 +116,7 @@ class CallDetails:
     latency_ms: int | None = None
     http_status: int | None = None
     retry_after_ms: int | None = None
+    rate_limit_reason: RateLimitReason | None = None
 
     def __post_init__(self) -> None:
         ignored = []
@@ -108,6 +124,7 @@ class CallDetails:
             (NAMES, _name),
             (NUMBERS, _whole_number),
             (("actual_cost_usd",), _cost),
+            (("rate_limit_reason",), _reason),
         ):
             for name in names:
                 value = getattr(self, name)
@@ -139,6 +156,10 @@ def _name(value: object) -> str | None:
 
 def _whole_number(value: object) -> int | None:
     return value if type(value) is int and 0 <= value <= MAX_COUNT else None
+
+
+def _reason(value: object) -> str | None:
+    return value if value in get_args(RateLimitReason) else None
 
 
 def _cost(value: object) -> Decimal | None:

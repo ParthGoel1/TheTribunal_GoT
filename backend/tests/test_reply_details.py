@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy.exc import DBAPIError
 
 from app.execution import run_stored_trial
-from app.journal import Reply
+from app.journal import CallDetails, Reply
 from app.pipeline import ModelRequest
 from app.store import StorageUnavailable
 from tests.test_execution import FlakyStore, begin, run  # noqa: F401 (fixtures)
@@ -140,3 +140,10 @@ def test_a_temporary_failure_is_still_repeated(store, database, begin, run) -> N
     flaky = FlakyStore(database, "record_reply", times=3)
     assert run(begin(), client, using=flaky).status == "completed"
     assert len(client.requests) == count(store, "model_calls") == 7
+
+
+@pytest.mark.parametrize("value", ["the provider's own words", "", 429, ["provider"], None])
+def test_a_reason_that_isnt_ours_is_dropped(value) -> None:
+    """Even if a future adapter hands on what a provider wrote."""
+    assert CallDetails(rate_limit_reason=value).rate_limit_reason is None
+    assert CallDetails(rate_limit_reason="account").rate_limit_reason == "account"

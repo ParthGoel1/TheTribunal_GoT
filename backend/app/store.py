@@ -33,9 +33,17 @@ from app.contracts import (
     parse_advocate_result,
     parse_judge_result,
 )
-from app.costs import trial_cost
+from app.costs import asked_alike, trial_cost
 from app.issues import Issue
-from app.journal import NAMES, CallDetails, RecoverySource, Reply, RoleStatus, TrialStatus
+from app.journal import (
+    NAMES,
+    CallDetails,
+    RateLimitReason,
+    RecoverySource,
+    Reply,
+    RoleStatus,
+    TrialStatus,
+)
 from app.model_config import (
     Allowlist,
     Identity,
@@ -149,6 +157,11 @@ class TrialPlan:
     # The registry entries as they were at the start, by model ID.
     models: Mapping[str, RegisteredModel]
 
+    @property
+    def limits(self) -> Mapping[str, int]:
+        """How many roles may ask a model at the same time, for models with a limit."""
+        return _limits(self.models)
+
 
 @dataclass(frozen=True)
 class Addendum:
@@ -164,6 +177,7 @@ class Addendum:
     finish_reason: str | None
     http_status: int | None
     retry_after_ms: int | None
+    rate_limit_reason: RateLimitReason | None
     input_tokens: int | None
     output_tokens: int | None
     reasoning_tokens: int | None
@@ -188,6 +202,7 @@ class AttemptRecord:
     finish_reason: str | None
     http_status: int | None
     retry_after_ms: int | None
+    rate_limit_reason: RateLimitReason | None
     status: AttemptStatus
     response_text: str | None
     response_original: bytes | None
@@ -246,6 +261,8 @@ class TrialRecord:
     mode: Mode
     synthetic: bool
     allowlist_version: str
+    # How many roles could ask a model at the same time, for models with a limit.
+    model_limits: Mapping[str, int]
     snapshot_hash: str
     recovery_allowed: bool
     status: TrialStatus
@@ -497,10 +514,7 @@ class TrialStore:
             snapshot_hash=trial.snapshot_hash,
             status=trial.status,
             synthetic=trial.synthetic,
-            models={
-                model_id: RegisteredModel.model_validate(model)
-                for model_id, model in trial.model_configuration.get("models", {}).items()
-            },
+            models=_models(trial.model_configuration),
         )
 
     def comparable_trials(
@@ -830,9 +844,10 @@ class TrialStore:
     def recover_argument(self, trial_id: UUID, role_id: str) -> AdvocateResult | None:
         """Reuse the reviewer's latest compatible argument, if they chose that. Otherwise None.
 
-        The source must be the same role and model with the same snapshot (which covers the case,
-        profile, evidence rules, prompts, schema and settings), in a trial that completed without
-        reusing anything. PostgreSQL checks the same conditions again. An argument that was cut
+        The source must be the same role, with the same model, provider and requested settings, in
+        a trial that completed without reusing anything. Their snapshots must agree in the case,
+        profile, evidence rules, prompts, schema and settings. Only the schedule of the calls may
+        differ. PostgreSQL checks the snapshots, role and model again. An argument that was cut
         off, or that turned out to come from another model or provider, is not reused.
         """
         if role_id not in ADVOCATE_IDS:
@@ -851,11 +866,14 @@ class TrialStore:
                 return _parse_stored(role_id, role.output)
             candidates = run(
                 connection,
-                "SELECT source.accepted_attempt_id AS attempt_id, source.output, origin.id"
-                " FROM trials current JOIN trials origin USING (reviewer_id, snapshot_hash,"
-                " synthetic) JOIN role_executions source ON source.trial_id = origin.id"
+                "SELECT source.accepted_attempt_id AS attempt_id, source.output, origin.id,"
+                " origin.synthetic, origin.model_configuration -> 'models' -> :model AS before,"
+                " current.model_configuration -> 'models' -> :model AS now"
+                " FROM trials current JOIN trials origin USING (reviewer_id, synthetic)"
+                " JOIN role_executions source ON source.trial_id = origin.id"
                 " WHERE current.id = :trial AND current.recovery_allowed"
                 " AND origin.status = 'completed'"
+                " AND snapshots_agree(origin.snapshot_hash, current.snapshot_hash)"
                 " AND source.role_id = :role AND source.model = :model"
                 " ORDER BY origin.finished_at DESC",
                 trial=trial_id,
@@ -870,6 +888,10 @@ class TrialStore:
             for source in candidates:
                 answer = answers[source.id]
                 if answer.finish_reason == TRUNCATED or _identity(answer) == "conflicting":
+                    continue
+                if not source.synthetic and not asked_alike(
+                    _registered(source.before), _registered(source.now)
+                ):
                     continue
                 try:
                     output = _parse_stored(role_id, source.output)
@@ -1335,6 +1357,7 @@ def _trial_record(
         mode=trial.mode,
         synthetic=trial.synthetic,
         allowlist_version=configuration["allowlist_version"],
+        model_limits=_limits(_models(configuration)),
         snapshot_hash=trial.snapshot_hash,
         recovery_allowed=trial.recovery_allowed,
         status=trial.status,
@@ -1359,6 +1382,24 @@ def _trial_record(
         ),
         human_judgment=judgment,
     )
+
+
+def _registered(entry: Any) -> RegisteredModel | None:
+    return None if entry is None else RegisteredModel.model_validate(entry)
+
+
+def _models(configuration: Mapping[str, Any]) -> dict[str, RegisteredModel]:
+    """The registry entries saved with a trial. Very old trials have none."""
+    entries = configuration.get("models", {})
+    return {name: RegisteredModel.model_validate(entry) for name, entry in entries.items()}
+
+
+def _limits(models: Mapping[str, RegisteredModel]) -> dict[str, int]:
+    return {
+        name: model.max_concurrent_calls
+        for name, model in models.items()
+        if model.max_concurrent_calls
+    }
 
 
 def _parse_stored(role_id: str, output: Any) -> Any:

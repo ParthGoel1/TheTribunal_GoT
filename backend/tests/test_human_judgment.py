@@ -395,16 +395,21 @@ def test_the_migration_preserves_every_earlier_record(empty_database: Engine) ->
     trial = records.trial_with_roles(reviewer=owner, model_configuration=configuration)
     complete(records, trial)
     records.run(INSERT, t=trial, r=owner, v="NOT JUSTIFIED", why="Earlier")
-    names = [
-        row[0]
-        for row in records.run(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
-            " AND tablename <> 'alembic_version' ORDER BY 1"
-        )
-    ]
+    # A later migration may add columns, but every value that was there must stay.
+    tables = records.run(
+        "SELECT c.table_name, string_agg(quote_ident(c.column_name), ', '"
+        " ORDER BY ordinal_position) FROM information_schema.columns c"
+        " JOIN pg_tables t ON t.tablename = c.table_name"
+        " AND t.schemaname = c.table_schema WHERE c.table_schema = 'public'"
+        " AND c.table_name <> 'alembic_version' GROUP BY 1 ORDER BY 1"
+    )
+    assert {"trials", "role_executions", "model_calls", "snapshots"} <= {row[0] for row in tables}
 
     def content() -> str:
-        rows = [sorted(map(repr, records.run(f"SELECT * FROM {name}"))) for name in names]
+        rows = [
+            sorted(map(repr, records.run(f"SELECT {columns} FROM {name}")))
+            for name, columns in tables
+        ]
         return hashlib.sha256(repr(rows).encode()).hexdigest()
 
     before = content()

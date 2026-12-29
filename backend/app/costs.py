@@ -60,6 +60,17 @@ def requested_settings(model: RegisteredModel | None, settings: Settings) -> dic
     }
 
 
+def asked_alike(before: RegisteredModel | None, now: RegisteredModel | None) -> bool:
+    """Whether the same model at the same provider would be asked with the same settings. Without
+    both records nobody can tell. Prices and turns may differ, because no answer depends on them."""
+    return (
+        before is not None
+        and now is not None
+        and before.underlying_model == now.underlying_model
+        and requested_settings(before, Settings()) == requested_settings(now, Settings())
+    )
+
+
 def call_cost(
     model: RegisteredModel, prompt: Prompt, schema: Mapping[str, Any], settings: Settings
 ) -> CostRange:

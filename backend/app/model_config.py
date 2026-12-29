@@ -104,6 +104,9 @@ class RegisteredModel(_Entry):
     reasoning: Reasoning | None = None
     # The limit to request, if the shared one doesn't suit this model.
     output_limit: Tokens | None = None
+    # How many roles of a trial may ask it at the same time, if its provider can't take them all.
+    # None for no limit of its own. It changes when a role is asked, never what it is asked.
+    max_concurrent_calls: Annotated[int, Field(gt=0)] | None = None
 
     @model_validator(mode="after")
     def _leave_room_for_an_answer(self) -> Self:

@@ -195,7 +195,7 @@ def test_other_waits_depend_on_the_problem(case, waits) -> None:
     run(case, RecordingClient(jon_snow=[failing("rate_limited"), None]), settings=DEFAULTS)
     run(case, RecordingClient(jon_snow=[failing("provider_unavailable"), None]), settings=DEFAULTS)
     limited, unavailable = waits
-    assert 15 <= limited <= 20
+    assert 30 <= limited <= 35
     assert 2 <= unavailable <= 4
 
 
@@ -271,6 +271,7 @@ def test_a_failure_keeps_what_the_provider_said_about_it(store, reviewer, start,
     details = CallDetails(
         http_status=429,
         retry_after_ms=0,
+        rate_limit_reason="provider",
         provider_name="Test Provider",
         provider_request_id="gen-1",
         reasoning_tokens=7,
@@ -286,7 +287,8 @@ def test_a_failure_keeps_what_the_provider_said_about_it(store, reviewer, start,
     asyncio.run(run_stored_trial(store, trial, case, RecordingClient(jon_snow=[limited, None])))
     first, second = store.get_trial(trial, reviewer).roles[0].attempts
     assert (first.status, first.error_category) == ("failed", "rate_limited")
-    for name in ("http_status", "retry_after_ms", "provider_name", "provider_request_id"):
+    kept = ("http_status", "retry_after_ms", "rate_limit_reason", "provider_name")
+    for name in (*kept, "provider_request_id"):
         assert getattr(first, name) == getattr(details, name)
     assert (first.reasoning_tokens, first.output_tokens) == (7, 9)
     assert (first.finish_reason, first.actual_cost_usd) == ("error", Decimal("0.004"))

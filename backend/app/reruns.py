@@ -1,8 +1,8 @@
 """Whether an earlier trial can be run again with exactly the same setup.
 
 A rerun is a new trial. It must ask the same models the same questions, so anything that differs
-from the original is an obstacle and is never replaced. Only prices may differ, because the reviewer
-sees the current estimate before confirming.
+from the original is an obstacle and is never replaced. Two things may differ, and the reviewer is
+told before confirming: prices, and when calls are sent (see SCHEDULING in snapshots.py).
 """
 
 from collections.abc import Collection
@@ -11,11 +11,11 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.case_assets import Case
-from app.costs import requested_settings
-from app.model_config import Allowlist, RegisteredModel, configuration_issues
+from app.costs import asked_alike
+from app.model_config import Allowlist, configuration_issues
 from app.pipeline import Settings
 from app.roles import ROLES
-from app.snapshots import Snapshot, snapshot_trial, snapshot_versions
+from app.snapshots import Snapshot, snapshot_trial, snapshot_versions, snapshots_agree
 from app.store import TrialPlan
 
 
@@ -47,8 +47,7 @@ def rerun_obstacles(
     plan: TrialPlan, original: Snapshot, case: Case, allowlist: Allowlist
 ) -> list[Obstacle]:
     """Everything that stops a rerun; an empty list means it would repeat the original setup."""
-    settings = Settings()
-    found = _changed_parts(original, snapshot_trial(case, settings))
+    found = _changed_parts(original, snapshot_trial(case, Settings()))
     if plan.synthetic != allowlist.synthetic:
         # None of the models can match, so naming each of them would say nothing.
         found.append(
@@ -62,11 +61,11 @@ def rerun_obstacles(
             )
         )
         return found
-    return found + _model_obstacles(plan, allowlist, settings)
+    return found + _model_obstacles(plan, allowlist)
 
 
 def _changed_parts(original: Snapshot, current: Snapshot) -> list[Obstacle]:
-    if original == current:
+    if snapshots_agree(original, current):
         return []
     before, now = snapshot_versions(original), snapshot_versions(current)
     changed = [part for part in CHANGED if getattr(before, part) != getattr(now, part)]
@@ -76,7 +75,7 @@ def _changed_parts(original: Snapshot, current: Snapshot) -> list[Obstacle]:
     return [Obstacle(code=CHANGED[p][0], message=CHANGED[p][1]) for p in changed or ["settings"]]
 
 
-def _model_obstacles(plan: TrialPlan, allowlist: Allowlist, settings: Settings) -> list[Obstacle]:
+def _model_obstacles(plan: TrialPlan, allowlist: Allowlist) -> list[Obstacle]:
     issues = configuration_issues(plan.mode, plan.assignments, allowlist.approved)
     refused = {issue.path.removeprefix("assignments.") for issue in issues}
     listed = {model.id: model for model in allowlist.models}
@@ -86,7 +85,7 @@ def _model_obstacles(plan: TrialPlan, allowlist: Allowlist, settings: Settings) 
         if model_id not in allowlist.approved:
             unavailable.append(role.id)
         elif role.id in refused or not (
-            plan.synthetic or _is_same(plan.models.get(model_id), listed[model_id], settings)
+            plan.synthetic or asked_alike(plan.models.get(model_id), listed[model_id])
         ):
             changed.append(role.id)
     found = []
@@ -97,15 +96,6 @@ def _model_obstacles(plan: TrialPlan, allowlist: Allowlist, settings: Settings) 
         message = f"Provider, settings or identity have changed: {_names(plan, changed)}."
         found.append(Obstacle(code="model_changed", message=message, role_ids=changed))
     return found
-
-
-def _is_same(before: RegisteredModel | None, now: RegisteredModel, settings: Settings) -> bool:
-    """Whether the same model would be asked in the same way. Without a record nobody can tell."""
-    return (
-        before is not None
-        and before.underlying_model == now.underlying_model
-        and requested_settings(before, settings) == requested_settings(now, settings)
-    )
 
 
 def _names(plan: TrialPlan, role_ids: Collection[str]) -> str:

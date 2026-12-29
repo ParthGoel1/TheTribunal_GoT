@@ -1329,7 +1329,7 @@ The owner started one trial of each version on the hosted site, with the officia
 
 ## Turn 11: comparison, exports and rerun (29 December 2026, 12:41 to 13:10)
 
-**Agent checks only. The owner hasn't reviewed this turn yet.** Pre-run commit: `97ff086`, equal to `main` on GitHub, with a clean tree. Branch: `review/turn-11-comparison-exports-rerun`.
+**The evidence in this part comes from the agent's checks before the owner's review.** The acceptance is recorded in the next part. Pre-run commit: `97ff086`, equal to `main` on GitHub, with a clean tree. Branch: `review/turn-11-comparison-exports-rerun`.
 
 **Task, in short:** let a reviewer compare two of their completed trials, download a trial's protocol and call ledger, and run a setup again after a confirmation. Defer publication. No paid calls, and no change to prompts, models, the hosted site, its database or its budget.
 
@@ -1389,3 +1389,46 @@ The app ran in simulation mode on a disposable copy of the private database. The
 - Any of this on the hosted site, which still runs the code of Turn 10
 - A real screen reader, Safari, Firefox and physical phones
 - That a person finds the comparison clear. That is the owner's to judge
+
+## Turn 11: acceptance and hosted checks (29 December 2026, 13:11 to 13:45)
+
+**The owner accepted Turn 11 and approved DEC-78 to DEC-82.** The narrowing of AC-22 is accepted subject to a new assessment of operational scheduling compatibility in Turn 11.1. The checks below are the agent's, not a human review.
+
+| Step | Observed |
+|---|---|
+| Before the merge | [Pull request 6](https://github.com/ParthGoel1/TheTribunal_GoT/pull/6) was still at the reviewed `ad9af94` with all checks green, and `main` at `97ff086`. No hosted trial was running |
+| Backup | Made at 13:12 and restored into a disposable database with identical records |
+| Private material | No case files, credentials or 12-word passages of the case in the merged tree |
+| Merge | `f48bd9f`, a merge commit that keeps all five commits |
+| GitHub Actions on `main` | [Passed](https://github.com/ParthGoel1/TheTribunal_GoT/actions/runs/52475269302) |
+| Render | The new version was seen at 13:14:52. Its script and style files have the same names as the local build. Render's own dashboard wasn't opened |
+
+### On the hosted site
+
+The owner signed in on the site in the app's browser. The agent never saw the code.
+
+| Checked | Observed |
+|---|---|
+| Public pages, health and storage | Available |
+| Private addresses without signing in | 401, including both exports and the rerun |
+| Another reviewer's trial, signed in as the owner | 404 for the trial, its case, both exports and the rerun |
+| Comparison of the two live trials of 28 December | Opened from the history. Models, verdicts, times, tokens and costs are shown, equal to the records of Turn 10. No winner or merged verdict |
+| Both exports of all four live trials | Valid JSON with the expected names and versions. No provider request IDs, no IDs other than the trial's own, no keys or addresses, no human judgment |
+| Case text in the exports | The question of the case, by design. Two protocols also hold one sentence of the case each, because a model quoted it. The files must stay private, as the page says |
+| Rerun preview | The original models, an estimate of $0.0139 with $0.1159 reserved for Version 2, and $0.0031 with $0.0256 for Version 1 |
+| Rerun without a confirmation | Refused with 422, twice. **Start paid rerun was never pressed** |
+| Records | Trials, calls, results, judgments, reviewers and budgets had the same fingerprints before the merge and after all checks. $0.0238 of $0.50 is committed |
+
+The files were read through the signed-in page. The download buttons themselves were only pressed locally.
+
+### Two more live trials, found before the merge
+
+They were started from the project owner's account on 29 December, with the code of Turn 10. The agent didn't start them.
+
+| | Version 1, 12:47 | Version 2, 12:51 |
+|---|---|---|
+| Trial | `cb4ca3d8-5649-46e3-a28f-fc07802f2da7` | `0bcb37b6-581a-45c6-b1a7-8c5806c31d32` |
+| Result | **Failed:** seven of eight calls were refused with HTTP 429, without a waiting time from the provider | Completed, 7 results, no retries |
+| Cost | $0.00016499 known, seven costs unknown | $0.00808933 |
+
+All four advocates of Version 1 ask the same model at the same provider at almost the same time. Each was asked once more about 17 to 19 seconds later, and only one got an answer. The judges were never asked. This is the first real trial that failed because of rate limits. **Open:** the seven unknown costs count with their reservations until the owner settles them.

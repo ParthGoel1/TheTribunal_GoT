@@ -28,6 +28,8 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-69 | Decided by the owner | 28 December 2026 | Acceptance of Turn 9, confirmed in the approval of Turn 10 |
 | DEC-70, DEC-71 | Decided by the owner | 28 December 2026 | Approval of Turn 10 and a message during it. The agent worked out the exact sums in DEC-70, and showed them to the owner before the merge |
 | DEC-72 to DEC-75 | Approved as proposed | 28 December 2026 | Approval of the Turn 10 pull request, by number |
+| DEC-76, DEC-77 | The owner's own decisions | 29 December 2026 | Instructions for Turn 11 |
+| DEC-78 to DEC-82 | Approved as proposed | 29 December 2026 | Acceptance of Turn 11, by number. DEC-80 narrows AC-22, subject to a new assessment of operational scheduling compatibility in Turn 11.1 |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -132,7 +134,7 @@ DEC-70 and DEC-71 record the owner's decisions. DEC-72 to DEC-75 were proposed b
 
 ## Decisions of Turn 11
 
-DEC-76 and DEC-77 are the owner's decisions of 29 December 2026. **DEC-78 to DEC-82 are proposed by the agent and wait for the owner's review.**
+DEC-76 and DEC-77 are the owner's decisions of 29 December 2026. DEC-78 to DEC-82 were proposed by the agent and approved by the owner the same day. The narrowing of AC-22 by DEC-80 is to be assessed again in Turn 11.1, for its effect on operational scheduling.
 
 | ID | Choice | Alternatives | Reason | Affected |
 |---|---|---|---|---|

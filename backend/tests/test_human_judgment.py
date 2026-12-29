@@ -290,6 +290,7 @@ def test_a_trial_shows_its_own_case_after_the_installed_case_changed(
         trial = begin(client)
         finish(client, trial)
         original = client.get("/api/case").json()
+        del original["background"]  # For readers only, never in the case of a trial (DEC-89).
         assert client.get(f"/api/trials/{trial}/case").json() == original
     changed = synthetic_assets()
     changed["charge_sheet"]["title"] = "The stolen lamp"

@@ -1,0 +1,156 @@
+/* The earlier trial is always on the left, or first. Neither trial ever looks better. */
+.compared {
+  width: 100%;
+  margin-top: var(--space-6);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.compared :is(th, td) {
+  padding: var(--space-3) var(--space-6) var(--space-3) 0;
+  border-bottom: 1px solid var(--color-rule);
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+
+.compared thead th {
+  border-color: var(--color-control);
+  vertical-align: bottom;
+}
+
+.compared thead strong {
+  display: block;
+  font: 700 var(--text-subheading) / 1.2 var(--font-display);
+}
+
+.compared thead a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size);
+}
+
+.compared tbody th {
+  color: var(--color-ink-soft);
+}
+
+.compared-detail {
+  display: block;
+  color: var(--color-ink-soft);
+}
+
+.compared tbody th .tag {
+  display: inline-block;
+  margin-top: var(--space-2);
+}
+
+/* One neutral style for both verdicts, whether or not they differ. */
+.compared .verdict,
+.paired .verdict {
+  font: 700 1.3125rem/1.25 var(--font-display);
+}
+
+.limits {
+  max-width: 50rem;
+  margin-top: var(--space-6);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+  border: 1px solid var(--color-control);
+  background: var(--color-sheet);
+}
+
+.limits h4 {
+  font-size: 1.3125rem;
+}
+
+.limits ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-left: 1.2em;
+}
+
+.limits .limit {
+  font-weight: 500;
+}
+
+.paired {
+  border: 1px solid var(--color-rule);
+  background: var(--color-sheet);
+  overflow-wrap: anywhere;
+}
+
+.paired-part {
+  padding: var(--space-6);
+}
+
+.paired-part + .paired-part {
+  border-top: 1px solid var(--color-rule);
+}
+
+.paired-part h4 {
+  font-size: 1.3125rem;
+}
+
+.paired-sides {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-3);
+}
+
+.paired-sides > div {
+  min-width: 0;
+  max-width: var(--measure);
+}
+
+.paired-trial {
+  margin-bottom: 0.25rem;
+  color: var(--color-ink-soft);
+  font-size: var(--text-small);
+}
+
+.lead-text {
+  font: 500 var(--text-lead) / 1.4 var(--font-display);
+}
+
+.execution .compared {
+  min-width: 0;
+}
+
+@media (min-width: 52rem) {
+  .paired-sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-10);
+  }
+
+  .paired-sides > div + div {
+    padding-left: var(--space-10);
+    border-left: 1px solid var(--color-rule);
+  }
+}
+
+/* On phones two values fit beside each other only if their name stands above them. */
+@media (max-width: 51.99rem) {
+  .compared,
+  .compared :is(thead, tbody) {
+    display: block;
+  }
+
+  .compared tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem var(--space-4);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .compared :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .compared tr > :first-child {
+    grid-column: 1 / -1;
+  }
+}

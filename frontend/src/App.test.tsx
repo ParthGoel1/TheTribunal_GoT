@@ -333,3 +333,14 @@ test("offers a way past the navigation", async () => {
   fireEvent.click(screen.getByRole("link", { name: "Skip to the content" }));
   expect(screen.getByRole("main")).toHaveFocus();
 });
+
+// FR-14, NFR-05: the comparison has an address of its own, and belongs to the history.
+test("opens a comparison by its address, under the reviewer's trials", async () => {
+  session = signedIn;
+  window.history.replaceState(null, "", `/trials/compare/${trialId}/${trialId}`);
+  stubFetch(async () => healthy());
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Compare two trials" })).toBeVisible();
+  expect(document.title).toBe("Compare two trials – Tribunal");
+  expect(screen.getByRole("link", { name: "Your trials", current: true })).toBeVisible();
+});

@@ -71,6 +71,23 @@ test("labels a simulated trial on the page and on every card", async () => {
   for (const card of cards) expect(within(card).getByText("Simulated")).toBeInTheDocument();
 });
 
+test("offers downloads and a rerun only once the trial has ended", async () => {
+  const ended = await open(async () => json(storedTrial));
+  expect(screen.getByRole("button", { name: "Rerun trial" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Export and rerun" })).toBeVisible();
+  ended.unmount();
+  await open(async () => json(running));
+  expect(screen.queryByRole("button", { name: "Rerun trial" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Download/ })).not.toBeInTheDocument();
+});
+
+test("says that a trial is a rerun right after its start", async () => {
+  window.history.replaceState({ rerun: true }, "");
+  await open(async () => json(running));
+  expect(screen.getByText(/new trial with the same setup/)).toBeVisible();
+  window.history.replaceState(null, "");
+});
+
 test("does not call a real trial simulated", async () => {
   const cost = { ...foreseen, known_usd: "0.03000000", complete: true };
   await open(async () => json({ ...storedTrial, simulated: false, cost }));
@@ -310,6 +327,7 @@ test("links to its parts, which come in reading order", async () => {
     "Advocate arguments",
     "Your judgment",
     "Execution details",
+    "Export and rerun",
   ]);
   fireEvent.click(links[2]!);
   expect(screen.getByRole("heading", { name: "Your judgment" })).toHaveFocus();

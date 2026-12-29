@@ -1,6 +1,7 @@
-import { callApi } from "../api";
+import { callApi, loadFile } from "../api";
 import { isConsistent, type Trial } from "../results/trial";
 import { isRunning } from "../results/wording";
+import type { Estimate } from "../setup/api";
 import { versions, type Assignments, type Mode } from "../setup/configuration";
 
 export const humanVerdicts = ["JUSTIFIED", "NOT JUSTIFIED", "UNDECIDED"] as const;
@@ -45,11 +46,20 @@ export type TrialEntry = Facts & {
   models: string[];
   /** Whether the reviewer has saved a judgment. */
   judged: boolean;
+  /** Complete, fresh and from confirmed sources, or simulated throughout. */
+  clean_experiment: boolean;
 };
 export type StoredTrial = Trial &
   Facts & {
     allowlist_version: string;
     snapshot_hash: string;
+    /** A hash of each part of the snapshot. Null if the trial didn't record that part. */
+    versions: {
+      case: string;
+      prompts: string | null;
+      output_format: string | null;
+      settings: string | null;
+    };
     recovery_allowed: boolean;
     question: string;
     human_judgment: HumanJudgment | null;
@@ -91,6 +101,55 @@ export async function saveJudgment(
   return saved;
 }
 
+export type ExportKind = "protocol" | "ledger";
+
+/** Saves one file of an ended trial exactly as the server sent it, and returns its name. */
+export async function saveExport(
+  trialId: string,
+  kind: ExportKind,
+  signal: AbortSignal,
+): Promise<string> {
+  const { name, content } = await loadFile(
+    `/api/trials/${encodeURIComponent(trialId)}/${kind}`,
+    signal,
+  );
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(content);
+  link.download = name;
+  link.click();
+  // Not at once: some browsers start reading the file only after this code has finished.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  return name;
+}
+
+/** Something that differs from the original trial, so it can't be repeated. */
+export type Obstacle = { code: string; message: string; role_ids: string[] };
+export type RerunPlan = {
+  mode: Mode;
+  assignments: Assignments;
+  simulated: boolean;
+  obstacles: Obstacle[];
+  /** At current prices. Null if a rerun is impossible. */
+  estimate: Estimate | null;
+};
+
+const rerunPath = (trialId: string) => `/api/trials/${encodeURIComponent(trialId)}/rerun`;
+
+/** Asks what a rerun would do. Nothing is started, stored or sent to a model. */
+export async function loadRerunPlan(trialId: string, signal: AbortSignal): Promise<RerunPlan> {
+  const plan = (await callApi(rerunPath(trialId), { signal })) as RerunPlan | null;
+  if (!Array.isArray(plan?.obstacles) || (plan.obstacles.length === 0 && !plan.estimate)) {
+    throw new Error("Unexpected rerun plan");
+  }
+  return plan;
+}
+
+/** Starts a new trial with the setup of an earlier one, after the reviewer has confirmed it. */
+export async function startRerun(trialId: string, requestId: string): Promise<string> {
+  const body = { request_id: requestId, confirmed: true };
+  return startedTrial(await callApi(rerunPath(trialId), { method: "POST", body }));
+}
+
 /** What the fake model can be asked to do, to see how the app handles it. */
 export const behaviors = [
   { id: "completed", name: "Everyone answers" },
@@ -111,9 +170,11 @@ export type Start = {
 };
 
 export async function startTrial(start: Start): Promise<string> {
-  const answer = (await callApi("/api/trials", { method: "POST", body: start })) as {
-    trial_id?: unknown;
-  } | null;
+  return startedTrial(await callApi("/api/trials", { method: "POST", body: start }));
+}
+
+function startedTrial(reply: unknown): string {
+  const answer = reply as { trial_id?: unknown } | null;
   if (typeof answer?.trial_id !== "string") throw new Error("Unexpected start reply");
   return answer.trial_id;
 }

@@ -121,6 +121,98 @@ test("keeps the list when older trials can't be loaded", async () => {
   expect(screen.getByRole("button", { name: "Show older trials" })).toBeEnabled();
 });
 
+// FR-14; AC-14, AC-23: choosing two trials to compare.
+const choices = () => screen.queryAllByRole("checkbox", { name: /^Compare trial of/ });
+const compareLink = () => screen.queryByRole("link", { name: "Compare these two trials" });
+
+test("offers two completed trials for comparison", async () => {
+  open(async () =>
+    page([
+      { ...entry, id: "a" },
+      { ...entry, id: "b", mode: "single_model" },
+      { ...entry, id: "c" },
+      { ...entry, id: "d", status: "failed", clean_experiment: false },
+      { ...entry, id: "e", status: "running_judges", clean_experiment: false },
+    ]),
+  );
+  await screen.findAllByRole("listitem");
+  expect(choices()).toHaveLength(3);
+  expect(compareLink()).toBeNull();
+  fireEvent.click(choices()[0]!);
+  expect(screen.getByText(/Choose one more/)).toBeVisible();
+  fireEvent.click(choices()[1]!);
+  expect(compareLink()).toHaveAttribute("href", "/trials/compare/a/b");
+  expect(choices()[2]).toBeDisabled();
+  expect(screen.getByText(/Clear one to choose another/)).toBeVisible();
+  fireEvent.click(choices()[0]!);
+  expect(compareLink()).toBeNull();
+  expect(choices()[2]).toBeEnabled();
+});
+
+test("never offers a live trial beside a simulated one", async () => {
+  const cost = { ...foreseen, known_usd: "0.02", complete: true };
+  open(async () =>
+    page([
+      { ...entry, id: "a" },
+      { ...entry, id: "b" },
+      { ...entry, id: "c", simulated: false, cost },
+    ]),
+  );
+  await screen.findAllByRole("listitem");
+  fireEvent.click(choices()[0]!);
+  expect(choices()[1]).toBeEnabled();
+  expect(choices()[2]).toBeDisabled();
+  expect(screen.getByText(/only with another simulated trial/)).toBeVisible();
+});
+
+test("offers recovered and unconfirmed trials only on request", async () => {
+  open(async () =>
+    page([
+      { ...entry, id: "a" },
+      {
+        ...entry,
+        id: "b",
+        status: "completed_recovered",
+        reused_arguments: 1,
+        clean_experiment: false,
+      },
+      { ...entry, id: "c", clean_experiment: false },
+    ]),
+  );
+  await screen.findAllByRole("listitem");
+  expect(choices()).toHaveLength(1);
+  const more = screen.getByRole("checkbox", { name: /Also offer trials/ });
+  expect(more).not.toBeChecked();
+  fireEvent.click(more);
+  expect(choices()).toHaveLength(3);
+  fireEvent.click(choices()[1]!);
+  fireEvent.click(choices()[2]!);
+  expect(compareLink()).toHaveAttribute("href", "/trials/compare/b/c");
+  fireEvent.click(more);
+  expect(choices()).toHaveLength(1);
+  expect(compareLink()).toBeNull();
+});
+
+test("explains comparing instead of offering it when there is only one trial", async () => {
+  open(async () => page([entry]));
+  await screen.findAllByRole("listitem");
+  expect(choices()).toHaveLength(0);
+  expect(screen.getByText(/two completed trials/)).toBeVisible();
+});
+
+test("keeps a choice while older trials are added", async () => {
+  open(
+    async () => page([{ ...entry, id: "new" }, { ...entry, id: "mid" }], "mid"),
+    async () => page([{ ...entry, id: "old" }]),
+  );
+  await screen.findAllByRole("listitem");
+  fireEvent.click(choices()[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Show older trials" }));
+  await vi.waitFor(() => expect(choices()).toHaveLength(3));
+  fireEvent.click(choices()[2]!);
+  expect(compareLink()).toHaveAttribute("href", "/trials/compare/new/old");
+});
+
 test("says so when there are no trials, and offers the next step", async () => {
   open(async () => page([]));
   expect(await screen.findByText(/haven’t started a trial/)).toBeVisible();

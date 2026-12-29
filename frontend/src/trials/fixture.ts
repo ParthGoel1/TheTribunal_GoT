@@ -21,6 +21,7 @@ export const storedTrial: StoredTrial = {
   ...facts,
   allowlist_version: "synthetic-1",
   snapshot_hash: "abcdef0123456789".repeat(4),
+  versions: { case: "c1", prompts: "p1", output_format: "o1", settings: "s1" },
   recovery_allowed: false,
   question: "Was borrowing the kettle justified?",
   human_judgment: null,
@@ -32,4 +33,25 @@ export const entry: TrialEntry = {
   reused_arguments: 0,
   models: [1, 2, 3, 4, 5, 6, 7].map((n) => `synthetic/model-${n}`),
   judged: false,
+  clean_experiment: true,
+};
+
+export const laterId = "22222222-2222-4222-8222-222222222222";
+const model = "synthetic/model-1";
+/** A Version 1 trial of the next day, in which Judge B decided differently. */
+export const laterTrial: StoredTrial = {
+  ...storedTrial,
+  id: laterId,
+  mode: "single_model",
+  created_at: "2026-12-29T10:30:00Z",
+  finished_at: "2026-12-29T10:30:20Z",
+  duration_ms: 20_000,
+  roles: storedTrial.roles.map((role) => {
+    if (role.role_id !== "judge_b" || role.kind !== "judge") return { ...role, model };
+    return {
+      ...role,
+      model,
+      output: { ...role.output!, verdict: "JUSTIFIED", main_principle: "Another principle" },
+    };
+  }),
 };

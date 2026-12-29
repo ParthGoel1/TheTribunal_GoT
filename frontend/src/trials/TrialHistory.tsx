@@ -39,6 +39,8 @@ function Entries({ first }: { first: TrialPageData }) {
   const [page, setPage] = useState(first);
   const [older, setOlder] = useState<"idle" | "loading" | "failed">("idle");
   const [firstNew, setFirstNew] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<TrialEntry[]>([]);
+  const [offersAll, setOffersAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const request = useRef<AbortController>(null);
   const endSession = useContext(SessionEnd);
@@ -74,11 +76,43 @@ function Entries({ first }: { first: TrialPageData }) {
     }
   };
 
+  const isCompleted = ({ status }: TrialEntry) => status.startsWith("completed");
+  const isOffered = (trial: TrialEntry) =>
+    isCompleted(trial) && (offersAll || trial.clean_experiment);
+  const choose = (trial: TrialEntry) =>
+    setChosen(
+      chosen.some(({ id }) => id === trial.id)
+        ? chosen.filter(({ id }) => id !== trial.id)
+        : [...chosen, trial],
+    );
+  // With fewer than two there is nothing to choose, but older trials could still be loaded.
+  const canCompare = page.trials.filter(isCompleted).length > 1;
+
   return (
     <>
+      <ComparisonChoice
+        chosen={chosen}
+        possible={canCompare}
+        offersAll={offersAll}
+        onOfferAll={
+          page.trials.some((trial) => isCompleted(trial) && !trial.clean_experiment)
+            ? () => {
+                setChosen(offersAll ? chosen.filter((trial) => trial.clean_experiment) : chosen);
+                setOffersAll(!offersAll);
+              }
+            : undefined
+        }
+      />
       <ul className="docket" ref={list}>
         {page.trials.map((trial) => (
-          <Entry key={trial.id} trial={trial} />
+          <Entry
+            key={trial.id}
+            trial={trial}
+            choice={
+              canCompare &&
+              isOffered(trial) && <Choice trial={trial} chosen={chosen} onChoose={choose} />
+            }
+          />
         ))}
       </ul>
       {older === "loading" && <StatusMessage kind="loading">Loading older trials…</StatusMessage>}
@@ -96,7 +130,78 @@ function Entries({ first }: { first: TrialPageData }) {
   );
 }
 
-function Entry({ trial }: { trial: TrialEntry }) {
+type ComparisonChoiceProps = {
+  chosen: TrialEntry[];
+  possible: boolean;
+  offersAll: boolean;
+  /** Missing if every completed trial is offered anyway. */
+  onOfferAll?: () => void;
+};
+
+/** Stays in reach while the list scrolls, and says what is still missing. */
+function ComparisonChoice({ chosen, possible, offersAll, onOfferAll }: ComparisonChoiceProps) {
+  const [first, second] = chosen;
+  if (!possible) {
+    return (
+      <p className="page-lead">
+        Once you have two completed trials, you can compare them here side by side.
+      </p>
+    );
+  }
+  return (
+    <section className="compare-choice" aria-label="Compare trials">
+      <div>
+        <p role="status">
+          {!first && "To compare two completed trials, choose them in the list."}
+          {first &&
+            !second &&
+            `1 trial chosen. Choose one more. A ${
+              first.simulated ? "simulated" : "live"
+            } trial can be compared only with another ${first.simulated ? "simulated" : "live"} trial.`}
+          {second && "2 trials chosen. Clear one to choose another."}
+        </p>
+        {onOfferAll && (
+          <label>
+            <input type="checkbox" checked={offersAll} onChange={onOfferAll} />
+            Also offer trials with reused arguments or an unconfirmed source
+          </label>
+        )}
+      </div>
+      {first && second && (
+        <ButtonLink href={`/trials/compare/${first.id}/${second.id}`}>
+          Compare these two trials
+        </ButtonLink>
+      )}
+    </section>
+  );
+}
+
+type ChoiceProps = {
+  trial: TrialEntry;
+  chosen: TrialEntry[];
+  onChoose: (trial: TrialEntry) => void;
+};
+
+function Choice({ trial, chosen, onChoose }: ChoiceProps) {
+  const isChosen = chosen.some(({ id }) => id === trial.id);
+  const fits = chosen.length < 2 && chosen.every(({ simulated }) => simulated === trial.simulated);
+  return (
+    <label className="docket-choice">
+      <input
+        type="checkbox"
+        checked={isChosen}
+        disabled={!isChosen && !fits}
+        onChange={() => onChoose(trial)}
+      />
+      <span>
+        Compare{" "}
+        <span className="visually-hidden">trial of {formatPrecisely(trial.created_at)}</span>
+      </span>
+    </label>
+  );
+}
+
+function Entry({ trial, choice }: { trial: TrialEntry; choice: ReactNode }) {
   const { kind, text } = outcome(trial);
   const [onlyModel, ...others] = trial.models;
   return (
@@ -135,13 +240,16 @@ function Entry({ trial }: { trial: TrialEntry }) {
           {trial.cost && !trial.cost.complete && ". Some costs are unknown."}
         </Fact>
       </dl>
-      <ButtonLink
-        kind="secondary"
-        href={`/trials/${trial.id}`}
-        aria-label={`View trial of ${formatPrecisely(trial.created_at)}`}
-      >
-        View trial
-      </ButtonLink>
+      <div className="docket-actions">
+        <ButtonLink
+          kind="secondary"
+          href={`/trials/${trial.id}`}
+          aria-label={`View trial of ${formatPrecisely(trial.created_at)}`}
+        >
+          View trial
+        </ButtonLink>
+        {choice}
+      </div>
     </li>
   );
 }

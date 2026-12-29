@@ -9,9 +9,9 @@ type ReaderProps = {
   /** The entry being read, or null to show all of them beside each other. */
   active: string | null;
   onChange: (active: string | null) => void;
-  /** The choice between one entry and all of them. */
-  oneAtATime: string;
-  together: string;
+  /** The choice between one entry and all of them. Without it, there is always one. */
+  oneAtATime?: string;
+  together?: string;
   className: string;
 };
 
@@ -46,18 +46,20 @@ export function Reader(props: ReaderProps) {
 
   return (
     <div className={`reader ${className}`} ref={root}>
-      <div className="reader-views" role="group" aria-label={`${label}: view`}>
-        <button
-          type="button"
-          aria-pressed={active !== null}
-          onClick={() => active === null && onChange(entries[0]!.id)}
-        >
-          {oneAtATime}
-        </button>
-        <button type="button" aria-pressed={active === null} onClick={() => onChange(null)}>
-          {together}
-        </button>
-      </div>
+      {together && (
+        <div className="reader-views" role="group" aria-label={`${label}: view`}>
+          <button
+            type="button"
+            aria-pressed={active !== null}
+            onClick={() => active === null && onChange(entries[0]!.id)}
+          >
+            {oneAtATime}
+          </button>
+          <button type="button" aria-pressed={active === null} onClick={() => onChange(null)}>
+            {together}
+          </button>
+        </div>
+      )}
       {active !== null && (
         <div className="reader-tabs" role="tablist" aria-label={label} onKeyDown={move}>
           {entries.map(({ id, tab, className: own = "" }) => (

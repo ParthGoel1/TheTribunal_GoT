@@ -31,7 +31,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-76, DEC-77 | The owner's own decisions | 29 December 2026 | Instructions for Turn 11 |
 | DEC-78 to DEC-82 | Approved as proposed | 29 December 2026 | Acceptance of Turn 11, by number. DEC-80 narrows AC-22, subject to a new assessment of operational scheduling compatibility in Turn 11.1 |
 | DEC-83 to DEC-86 | Approved with the owner's revisions, for local implementation and testing. **Not yet for deployment** | 29 December 2026 | The owner's answer to the diagnosis of the failed live trial |
-| DEC-87, DEC-88 | **Proposed** | 29 December 2026 | Written by the agent during Turn 11.1 |
+| DEC-87, DEC-88 | Approved as proposed | 29 December 2026 | Approval to open the pull request of Turn 11.1, by number |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -150,7 +150,7 @@ DEC-76 and DEC-77 are the owner's decisions of 29 December 2026. DEC-78 to DEC-8
 
 ## Decisions of Turn 11.1
 
-An engineering change that arose from the owner's own testing: a live trial of Version 1 failed on 29 December 2026 because its model was busy. The owner approved DEC-83 to DEC-86 for local work. **DEC-87 and DEC-88 are proposed by the agent.**
+An engineering change that arose from the owner's own testing: a live trial of Version 1 failed on 29 December 2026 because its model was busy. The owner approved DEC-83 to DEC-86 for local work, and then DEC-87 and DEC-88, which the agent had proposed. Deployment needs a separate approval.
 
 | ID | Choice | Alternatives | Reason | Affected |
 |---|---|---|---|---|

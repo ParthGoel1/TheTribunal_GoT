@@ -1439,7 +1439,7 @@ All four advocates of Version 1 ask the same model at the same provider at almos
 
 **Task, in short:** the owner's live trial `cb4ca3d8-5649-46e3-a28f-fc07802f2da7` failed because seven of eight calls were refused with HTTP 429. After a read-only diagnosis, the owner approved limits for single models, a longer wait, clearer messages, safe reasons for refusals, and separating the schedule from what makes trials comparable. No paid calls, no production changes, no deployment.
 
-**Covers:** FR-05, FR-06, FR-08, FR-11, FR-13, FR-14, FR-18, NFR-01 to NFR-03; AC-04, AC-06, AC-09, AC-13, AC-14, AC-18, AC-22, AC-23. Decisions DEC-83 to DEC-88; the last two are proposed.
+**Covers:** FR-05, FR-06, FR-08, FR-11, FR-13, FR-14, FR-18, NFR-01 to NFR-03; AC-04, AC-06, AC-09, AC-13, AC-14, AC-18, AC-22, AC-23. Decisions DEC-83 to DEC-88. The owner approved the last two afterwards.
 
 ### The failure, repeated offline
 

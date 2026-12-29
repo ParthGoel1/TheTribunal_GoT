@@ -40,6 +40,16 @@ type Facts = {
   } | null;
 };
 
+export type Schedule = {
+  parallel_calls: number | null;
+  /** Lower limits of single models. */
+  parallel_calls_by_model: Record<string, number>;
+  busy_wait_seconds: number | null;
+  other_wait_seconds: number | null;
+  longest_requested_wait_seconds: number | null;
+  sending_limit_seconds: number | null;
+};
+
 export type TrialEntry = Facts & {
   reused_arguments: number;
   /** Every model that was chosen, each one once. */
@@ -60,6 +70,8 @@ export type StoredTrial = Trial &
       output_format: string | null;
       settings: string | null;
     };
+    /** When calls were sent. It isn't part of the settings above. Null if not recorded. */
+    schedule: Schedule;
     recovery_allowed: boolean;
     question: string;
     human_judgment: HumanJudgment | null;
@@ -129,6 +141,8 @@ export type RerunPlan = {
   assignments: Assignments;
   simulated: boolean;
   obstacles: Obstacle[];
+  /** Whether calls would be sent at other times than in the original. */
+  schedule_changed: boolean;
   /** At current prices. Null if a rerun is impossible. */
   estimate: Estimate | null;
 };

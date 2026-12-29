@@ -4,11 +4,13 @@ import axe from "axe-core";
 import { expect, test } from "vitest";
 import {
   advocateFailedTrial,
+  busyTrial,
   interruptedTrial,
   judgeFailedTrial,
   recoveredTrial,
   retriedTrial,
   runningTrial,
+  takingTurnsTrial,
   trialFixture,
   unknownOutcomeTrial,
 } from "./fixture";
@@ -173,7 +175,7 @@ test("labels a recovered trial and shows where the argument came from", () => {
 test("keeps the other arguments when an advocate fails, and shows no verdict", () => {
   show(advocateFailedTrial);
   expect(screen.getByRole("alert")).toHaveTextContent(
-    /Trial failed.*argument is missing.*judges weren’t asked/,
+    /Trial failed.*no usable reply from one advocate.*judges weren’t asked/,
   );
   expect(roleProgress("Daenerys Targaryen")).toHaveTextContent("Failed after 2 attempts");
   expect(card("Daenerys Targaryen")).toHaveTextContent("No argument");
@@ -218,7 +220,9 @@ test.each<[string, Trial, number]>([
   ["completed", trialFixture, 7],
   ["running", runningTrial, 2],
   ["recovered", recoveredTrial, 7],
+  ["taking turns", takingTurnsTrial, 0],
   ["advocate failed", advocateFailedTrial, 7],
+  ["a model was busy", busyTrial, 7],
   ["judge failed", judgeFailedTrial, 7],
   ["unknown outcome", unknownOutcomeTrial, 7],
 ])("shows every text and has no accessibility violations when %s", async (_state, trial, texts) => {
@@ -230,7 +234,7 @@ test.each<[string, Trial, number]>([
       <TrialView trial={trial} />
     </main>,
   );
-  expect(screen.getAllByRole("article", { hidden: true })).toHaveLength(texts);
+  expect(screen.queryAllByRole("article", { hidden: true })).toHaveLength(texts);
   const { violations } = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
   });
@@ -354,3 +358,103 @@ test("opens the execution details by itself only when a trial failed", () => {
   expect(details()).toHaveAttribute("open");
   expect(details()).toHaveTextContent("Judge C: Attempt 1 failed.");
 });
+
+// The owner's testing on 29 December 2026: a busy model, turns, and what to do about it.
+const icon = (name: string) => roleProgress(name)!.querySelector("svg")!.outerHTML;
+
+test("tells apart who is working, who waits for a turn and who waits to try again", () => {
+  show(takingTurnsTrial);
+  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Working");
+  expect(roleProgress("Daenerys Targaryen")).toHaveTextContent("Waiting for its turn");
+  expect(roleProgress("Jon Snow")).toHaveTextContent("Waiting to try again. The service was busy");
+  expect(roleProgress("Judge A")).toHaveTextContent("Waiting for the arguments");
+  expect(document.body).not.toHaveTextContent(/failed/i);
+  expect(icon("Jon Snow")).toBe(icon("Grey Worm"));
+  expect(icon("Tyrion Lannister")).not.toBe(icon("Grey Worm"));
+  expect(screen.getByText(/models take one question at a time/)).toBeVisible();
+});
+
+test("mentions turns only while somebody waits for one", () => {
+  show(runningTrial);
+  expect(document.body).not.toHaveTextContent(/one question at a time/);
+});
+
+test("a waiting judge isn’t said to wait for arguments that are ready", () => {
+  const roles = trialFixture.roles.map((role) =>
+    role.role_id === "judge_c" ? { ...role, status: "pending", attempts: [], output: null } : role,
+  ) as RoleResult[];
+  show({ ...trialFixture, status: "running_judges", roles });
+  expect(roleProgress("Judge C")).toHaveTextContent("Waiting for its turn");
+});
+
+test("a failure that is never repeated isn’t called waiting", () => {
+  const roles = takingTurnsTrial.roles.map((role) =>
+    role.role_id === "jon_snow"
+      ? {
+          ...role,
+          attempts: [
+            { number: 1, status: "failed", error: { category: "content_refused", issues: [] } },
+          ],
+        }
+      : role,
+  ) as RoleResult[];
+  show({ ...takingTurnsTrial, roles });
+  expect(roleProgress("Jon Snow")).toHaveTextContent("Failed");
+  expect(roleProgress("Jon Snow")).not.toHaveTextContent("Waiting");
+});
+
+test("says why a busy model ended the trial, what is missing and what to do", () => {
+  show(busyTrial);
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent(
+    "Trial failed. The model service was too busy, so three advocates couldn’t answer. " +
+      "The judges weren’t asked. The other results are kept below. " +
+      "This is usually temporary. Wait a few minutes and start a new trial, or choose another model.",
+  );
+  expect(document.body).not.toHaveTextContent(/429|rate.limit|retry-after/i);
+});
+
+const endedBy = (category: string, reason?: Attempt["rate_limit_reason"]): Trial => ({
+  ...busyTrial,
+  roles: busyTrial.roles.map((role) => ({
+    ...role,
+    attempts: role.attempts.map((attempt) =>
+      attempt.error
+        ? { ...attempt, rate_limit_reason: reason, error: { category, issues: [] } }
+        : attempt,
+    ),
+  })),
+});
+
+test.each<[string, Attempt["rate_limit_reason"], RegExp, RegExp]>([
+  ["rate_limited", "account", /reached a limit of this app’s account/, /runs this app/],
+  ["rate_limited", "new_account", /reached a limit of this app’s account/, /runs this app/],
+  ["rate_limited", "held_credit", /too busy/, /Wait a few minutes/],
+  ["rate_limited", null, /too busy/, /Wait a few minutes/],
+  ["provider_unavailable", undefined, /wasn’t available/, /Wait a few minutes/],
+  ["authentication_failed", undefined, /didn’t accept this app’s access/, /runs this app/],
+  ["insufficient_credits", undefined, /no credit left/, /runs this app/],
+  ["invalid_output", undefined, /couldn’t be used/, /start a new trial/i],
+])("gives a next step that fits the problem %s (%s)", (category, limit, cause, next) => {
+  const { text } = trialState(endedBy(category, limit));
+  expect(text).toMatch(cause);
+  expect(text).toMatch(next);
+});
+
+test("doesn’t blame one cause if there were several", () => {
+  const trial = endedBy("rate_limited", "provider");
+  trial.roles[0]!.attempts[1]!.error = { category: "invalid_output", issues: [] };
+  expect(trialState(trial).text).not.toMatch(/too busy/);
+  expect(trialState(trial).text).toMatch(/three advocates.*start a new trial/i);
+});
+
+test("says that a call with an unknown outcome may have been charged before suggesting another", () => {
+  expect(trialState(unknownOutcomeTrial).text).toMatch(/may still have been charged/);
+});
+
+test.each(["deadline_passed", "budget_refused", "storage_failed", "interrupted", "case_changed"])(
+  "says what to do after %s",
+  (error_category) => {
+    expect(trialState({ ...busyTrial, error_category }).text).toMatch(/new trial|runs this app/);
+  },
+);

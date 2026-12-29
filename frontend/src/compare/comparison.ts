@@ -44,7 +44,7 @@ const parts = [
   },
   {
     part: "settings",
-    different: "The settings were different, for example time or length limits.",
+    different: "The model settings were different, for example length limits.",
     unknown: "One of the trials doesn’t say which settings were used.",
   },
 ] as const;
@@ -88,6 +88,25 @@ export const sameConditions = ({ earlier, later }: Pair) =>
     const version = earlier.versions[part];
     return Boolean(version) && version === later.versions[part];
   });
+
+/** Whether calls were sent at other times. That changes nothing that anyone was asked. */
+export const schedulesDiffer = ({ earlier, later }: Pair) =>
+  fingerprint({ ...earlier.schedule, ...limitsOf(earlier) }) !==
+  fingerprint({ ...later.schedule, ...limitsOf(later) });
+
+const limitsOf = ({ schedule }: StoredTrial) => ({
+  parallel_calls_by_model: fingerprint(schedule.parallel_calls_by_model),
+});
+
+export function callsAtOnce({ schedule }: StoredTrial): string {
+  if (schedule.parallel_calls === null) return "Not recorded";
+  const lower = Object.entries(schedule.parallel_calls_by_model);
+  const exceptions = lower.map(([model, limit]) => `, but ${limit} for ${model}`).join("");
+  return `Up to ${schedule.parallel_calls}${exceptions}`;
+}
+
+export const busyWait = ({ schedule }: StoredTrial) =>
+  schedule.busy_wait_seconds === null ? "Not recorded" : `${schedule.busy_wait_seconds} seconds`;
 
 function askedDifferently({ earlier, later }: Pair): string[] {
   return earlier.roles.flatMap((role, index) => {

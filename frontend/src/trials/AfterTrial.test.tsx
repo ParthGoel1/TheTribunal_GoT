@@ -18,7 +18,7 @@ const estimate = {
   maximum_usd: "0.1159",
   refusal: null as string | null,
 };
-const plan = { mode: "seven_models", assignments, simulated: false, obstacles: [], estimate };
+const plan = { mode: "seven_models", assignments, simulated: false, obstacles: [], schedule_changed: false, estimate };
 const started = async () => json({ trial_id: laterId }, 202);
 
 beforeEach(() => window.history.replaceState(null, "", `/trials/${trialId}`));
@@ -254,4 +254,13 @@ test("has no detectable accessibility violations", async () => {
     rules: { "color-contrast": { enabled: false } },
   });
   expect(violations).toEqual([]);
+});
+
+test.each([true, false])("says before a rerun whether the schedule changed (%s)", async (changed) => {
+  open({ plan: [async () => json({ ...plan, schedule_changed: changed })] });
+  const dialog = await ask();
+  await confirm();
+  const note = /Calls are now sent on a different schedule.*the same questions/;
+  if (changed) expect(dialog).toHaveTextContent(note);
+  else expect(dialog).not.toHaveTextContent(note);
 });

@@ -30,6 +30,14 @@ export type Attempt = {
     temperature: number | null;
     reasoning: { effort?: string; max_tokens?: number } | null;
   } | null;
+  /** The kind of limit, if the service refused because of one. */
+  rate_limit_reason?:
+    | "provider"
+    | "account"
+    | "new_account"
+    | "held_credit"
+    | "unspecified"
+    | null;
   provider_name?: string | null;
   provider_request_id?: string | null;
   finish_reason?: string | null;

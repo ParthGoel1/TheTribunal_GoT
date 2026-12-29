@@ -1483,7 +1483,7 @@ A simulated provider refuses everything for 17 seconds and then takes one call a
 | Frontend tests, type check, build | 354 passed; both passed |
 | Ruff lint and format | Passed |
 | Container smoke test | Passed. Only a backend test was added after it |
-| Order of deployment, on throwaway databases | The earlier app reads and runs trials with `0009`. **The new app can't read trials without it** |
+| Order of deployment, on throwaway databases, below the API | The earlier code reads and runs trials with `0009`. **The new app can't read trials without it.** The rehearsal below found that the earlier app itself refuses new trials |
 
 ### In the app's browser
 
@@ -1492,6 +1492,40 @@ With an invented case, a fake busy model and a throwaway database: the failure m
 ### Not verified
 
 - **Anything with the real provider.** Its capacity can't be guaranteed, and one earlier call was refused although it was the only one running
-- The migration on a copy of the hosted database, and the hosted site
+- The hosted site. The migration was rehearsed later, as described below
 - A refusal that forbids a retry is briefly shown as "Waiting to try again" while other roles are still working. The server doesn't report that difference
 - When one advocate has failed for good, the others are still asked, as before. That costs time and money for a trial that can't complete
+
+### Rehearsal with a copy of the hosted database
+
+29 December 2026, 13:35 to 13:50, after the owner had approved the pull request and asked for these checks. **The hosted database was only read.** The copies ran on the owner's computer and were deleted afterwards. All model calls used a fake model, and only counts and yes-or-no results were printed.
+
+**Backup:** made at 13:35:17 and restored into a disposable database with identical records.
+
+The copy had 47 trials, 329 roles, 322 calls, 4 human judgments, 4 reviewers and 1 snapshot. Both versions of the app ran with the site's limited account. In the copy only, revoked reviewers could sign in and the daily limit was raised, so that every trial could be read by its owner.
+
+| Step | Saved trials | New trials | Judgments |
+|---|---|---|---|
+| Turn 11 before the migration | 239 answers, all good | Not tried | Not tried |
+| Turn 11 with `0009` (the transition) | **All 239 answers identical** | Refused (503) | Refused (503) |
+| Turn 11.1 with `0009` | All readable | Both versions and a rerun completed | Saved |
+| Back to Turn 11, after new trials | All readable, also the new ones | Refused (503) | Refused (503) |
+| The same after `allow-previous-app` | All readable | Both versions completed | Saved |
+| Forward again with `prepare` | All readable | Both versions and a rerun completed | Saved |
+
+| Checked after the migration | Result |
+|---|---|
+| Rows of all nine tables and both cost views | Identical in every earlier column |
+| Snapshots | Content still matches its hash |
+| Ownership | 705 requests for other people's trials, all answered 404 |
+| Budget | $0.02376256 committed, as before |
+| Old live trials | All three completed ones and the failed one can be rerun. The changed schedule is mentioned |
+| Answers of the new app | Earlier fields differ only in the settings hash and the version of the protocol, both on purpose |
+
+**The rehearsal found a real problem, which was fixed with tests first.** After one new Version 1 trial, the app of Turn 11 could no longer show that reviewer's history, because the new limit was saved where it accepts no unknown fields. The limit is now saved beside the model entries. Two more things were added: `0009` can be applied again, and `allow-previous-app` lets the earlier app work fully after a rollback.
+
+Two earlier tries of the rehearsal had mistakes in the test program and count for nothing.
+
+**After these changes:** 1,540 backend tests passed and 2 were skipped. The first version of the pull request had passed GitHub Actions at `916893d`.
+
+**Not rehearsed:** Render itself, including its rollback button.

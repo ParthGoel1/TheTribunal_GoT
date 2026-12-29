@@ -162,6 +162,8 @@ An engineering change that arose from the owner's own testing: a live trial of V
 | DEC-87 | An argument from an earlier paid trial is reused only if its model had the same identity, provider and requested settings as now. | Compare only the model ID, as before | Found while working on DEC-86: the snapshot doesn't hold the provider or a model's own settings, so recovery could have mixed two of them. Reruns already checked this. | FR-08, AC-23 |
 | DEC-88 | Once the budget, the deadline or a storage failure has stopped a trial, no role that is still waiting asks. | Let each one find out for itself | With turns, roles can wait for minutes. The budget is still enforced by PostgreSQL. | NFR-01, NFR-03 |
 
+Two details that the rehearsal of the deployment added, as part of DEC-83 and DEC-86: the limit is saved beside the model entries of a trial, so that the app of Turn 11 can still read it, and the protocol export has version `1.1`.
+
 ### Second part: usability
 
 The first part (PR 7) covers reliability. This part answers the other observations of the owner's independent testing. **What the owner observed:** the page assumes that a reader knows the story, model names mean little to most people, and the cost terms aren't explained. **What the owner asked for:** a short background, one sentence for each model, short cost explanations and named progress states. The choices below are the agent's.

@@ -71,7 +71,7 @@ There is no comparison endpoint. The page reads both trials with `GET /api/trial
 | `tribunal-ledger-DATE-ID.json` | `tribunal.model-calls` | Every recorded attempt, including failed and unsent ones, and the totals |
 
 - The protocol has the trial's `schedule`, and each call in the ledger a `rate_limit_reason`. Both were added in Turn 11.1.
-- `schema_version` is `1.0`. It changes when a field changes its meaning or disappears.
+- `schema_version` changes when a field changes its meaning or disappears. The ledger has `1.0`. The protocol has `1.1` since Turn 11.1, because `versions.settings` no longer covers when calls were sent. That hash therefore differs from the one in a protocol downloaded earlier.
 - `null` means unknown or not available, never zero. Each total has the `known` sum and says whether it is `complete`.
 - Amounts in USD are text, so no program rounds them.
 - **Reasoning tokens are part of the output tokens**, as the name `reasoning_included_in_output` says. Never add the two.

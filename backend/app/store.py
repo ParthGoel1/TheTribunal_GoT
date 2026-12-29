@@ -156,11 +156,8 @@ class TrialPlan:
     synthetic: bool
     # The registry entries as they were at the start, by model ID.
     models: Mapping[str, RegisteredModel]
-
-    @property
-    def limits(self) -> Mapping[str, int]:
-        """How many roles may ask a model at the same time, for models with a limit."""
-        return _limits(self.models)
+    # How many roles may ask a model at the same time, for models with a limit.
+    limits: Mapping[str, int]
 
 
 @dataclass(frozen=True)
@@ -394,9 +391,16 @@ class TrialStore:
             "allowlist_version": allowlist.version,
             "assignments": dict(assignments),
             "models": {
-                model.id: model.model_dump(mode="json")
+                model.id: model.model_dump(mode="json", exclude={"max_concurrent_calls"})
                 for model in allowlist.models
                 if model.id in assignments.values()
+            },
+            # Beside the entries and not in them: the app of Turn 11 refuses fields that it doesn't
+            # know, so it couldn't show these trials if it had to be deployed again.
+            "limits": {
+                model.id: model.max_concurrent_calls
+                for model in allowlist.models
+                if model.id in assignments.values() and model.max_concurrent_calls is not None
             },
         }
         trial_id = uuid4()
@@ -515,6 +519,7 @@ class TrialStore:
             status=trial.status,
             synthetic=trial.synthetic,
             models=_models(trial.model_configuration),
+            limits=trial.model_configuration.get("limits", {}),
         )
 
     def comparable_trials(
@@ -1357,7 +1362,7 @@ def _trial_record(
         mode=trial.mode,
         synthetic=trial.synthetic,
         allowlist_version=configuration["allowlist_version"],
-        model_limits=_limits(_models(configuration)),
+        model_limits=configuration.get("limits", {}),
         snapshot_hash=trial.snapshot_hash,
         recovery_allowed=trial.recovery_allowed,
         status=trial.status,
@@ -1392,14 +1397,6 @@ def _models(configuration: Mapping[str, Any]) -> dict[str, RegisteredModel]:
     """The registry entries saved with a trial. Very old trials have none."""
     entries = configuration.get("models", {})
     return {name: RegisteredModel.model_validate(entry) for name, entry in entries.items()}
-
-
-def _limits(models: Mapping[str, RegisteredModel]) -> dict[str, int]:
-    return {
-        name: model.max_concurrent_calls
-        for name, model in models.items()
-        if model.max_concurrent_calls
-    }
 
 
 def _parse_stored(role_id: str, output: Any) -> Any:

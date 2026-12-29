@@ -3,7 +3,7 @@
 **Reviewer** Parth Goel  
 **Date** 29 December 2026  
 **Environment** Hosted Render application with live inference  
-**Build tested** Turn 11, before the Turn 11.1 reliability and interface changes. I did not capture the exact deployed commit during testing.
+**Build tested** Before the Turn 11.1 reliability and interface changes. According to the development record, the 12:47 trial ran on Turn 10. I did not capture the exact deployed commit during testing.
 
 I used the application myself. I discussed the arguments with ChatGPT afterwards, and it helped draft this account from my observations. I distinguish my own experience from the coding agent's follow-up checks below.
 

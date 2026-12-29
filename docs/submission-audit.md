@@ -30,7 +30,7 @@ Made by the coding agent on 29 December 2026, for `main` at `3fdc514` and the ho
 | AC-18 Interrupted trials | Met | Tests; one was settled on the site |
 | AC-19 The whole journey in a browser | Met in Chrome | Not checked: Safari, Firefox, a real screen reader, physical phones |
 | AC-20 Hosted, with one live trial of each version | Met | Live trials `4c97b684…` (Version 1) and `e3cbd20e…` (Version 2) of 28 December, verified from their records |
-| AC-21 Public, honest repository | Met | Real history, specification, decisions and evidence. The owner's own review is in [owner-review.md](owner-review.md) (A7-18). The agent didn't write or certify it |
+| AC-21 Public, honest repository | Met | Real history, specification, decisions and evidence. The owner's own review is in [owner-review.md](owner-review.md) (A7-18). The agent didn't write or certify it. On the owner's instruction it corrected one line, the build tested, from the deployment record |
 | AC-22 Exact snapshots | Met as revised | Tests. DEC-80 and DEC-86 narrow it: a rerun after a change of case, prompts, format or models is refused |
 | AC-23 Reused arguments | Met | Tests; shown on the site with the simulated model |
 | AC-24 Failed saves | Met | Tests, including a killed database |

@@ -105,8 +105,8 @@ export function App() {
       {session.status === "unavailable" && (
         <Panel title="Reviewer sign-in">
           <p className="note">
-            Sign-in isn’t available on this server, because its trial storage isn’t ready. Samples
-            still work.
+            Sign-in isn’t available on this server, because its trial storage isn’t ready. You
+            can still look at the setup below.
           </p>
           <Button kind="secondary" onClick={retrySession}>
             Check again

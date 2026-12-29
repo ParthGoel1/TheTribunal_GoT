@@ -115,7 +115,7 @@ It saves a dump in `~/Tribunal-private-backups`, readable only by you. It then r
 
 ## Deploying Turn 11.1
 
-**Needs the owner's separate approval. Not done yet.** The order was rehearsed on 29 December 2026 with a restored copy of the hosted database ([evidence](verification.md#rehearsal-with-a-copy-of-the-hosted-database)).
+**Done on 29 December 2026, 13:52 to 13:55** ([evidence](verification.md#turn-111-deployment-and-turn-12-submission-audit-29-december-2026-started-1352)). The order was rehearsed on 29 December 2026 with a restored copy of the hosted database ([evidence](verification.md#rehearsal-with-a-copy-of-the-hosted-database)).
 
 **Migrate first, then deploy.** The new app can't show any trial without migration `0009`. The app of Turn 11 shows every saved trial with it.
 

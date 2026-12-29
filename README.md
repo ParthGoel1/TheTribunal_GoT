@@ -6,7 +6,7 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 
 > The application supports moral and political deliberation; it does not determine a correct moral answer or issue a legal judgment.
 
-**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. By default a fake model writes placeholder text. Seven real models are approved and were tested in private live trials of both versions, and the hosted site uses them within a small budget. After reading a completed trial, a reviewer can record a private judgment of their own. They can also compare two of their trials, download a trial's records, and run a trial again. All three are on the hosted site. Nobody has run a rerun with real models yet. Publishing real trials is deferred.  
+**Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. Seven real models are approved and were tested in live trials of both versions, and the hosted site uses them within a small budget. Everywhere else a fake model writes placeholder text by default. After reading a completed trial, a reviewer can record a private judgment of their own. They can also compare two of their trials, download a trial's records, and run a trial again. Nobody has run a rerun with real models yet. Publishing real trials is deferred. The [submission audit](docs/submission-audit.md) lists what is met and what isn't.  
 **Live application:** https://tribunal-6rzy.onrender.com (the case and trials need a private access code; visitors can see the setup; the first visit after a quiet period can take about a minute).
 
 ## How the Tribunal works
@@ -62,11 +62,11 @@ The app deploys as one container serving both the built frontend and the API, wi
 
 ## Running the project
 
-**Without signing in**, visitors can check a trial setup and use **Show sample results**, which runs the seven-role pipeline with a fake model on an invented case. **Sample to show** also offers retries, a trial in progress, a reused argument and three kinds of failure. This needs no database.
+**Without signing in**, visitors can check a trial setup. While real models are off, they can also use **Show sample results**, which runs the seven-role pipeline with a fake model on an invented case. **Sample to show** also offers retries, a trial in progress, a reused argument and three kinds of failure. This needs no database. The hosted site uses real models, so it has no public samples.
 
 **After signing in** with an access code, a reviewer has three pages: **Case briefing**, **New trial** and **Your trials**. A trial keeps running if its page is closed. Opening an earlier one never calls a model, and live trials can be read in simulation mode too. Below the results, **Your judgment** saves one optional, private verdict per trial. **Your trials** offers two completed trials for comparison: their verdicts, arguments, time, tokens and cost beside each other, without a winner or score. **Export and rerun**, below an ended trial, has two private JSON files and starts the same setup again after a confirmation that shows the cost. This needs PostgreSQL, and the case files for the briefing and trials.
 
-**Real models** are prepared but off by default. Seven approved models have each answered in live tests with an invented case; and one live trial of each version with the official case was completed on 28 December 2026. Their records are private and stay on the owner's computer. See [docs/inference.md](docs/inference.md).
+**Real models** are off by default and on at the hosted site. Every trial there costs a little money, and the database refuses calls beyond the approved budget. Trial records are private. See [docs/inference.md](docs/inference.md).
 
 **Prerequisites:** [uv](https://docs.astral.sh/uv/) (it provides Python 3.12), Node.js 26, and Docker for the container.
 
@@ -154,7 +154,7 @@ GitHub Actions is set up to run the same checks and the container smoke test for
 
 To host the application, follow [docs/hosting.md](docs/hosting.md).
 
-The case, live execution and trial data require an individual reviewer access code. Only the simulated samples are public. Publishing real trials (FR-20) was deferred by the project owner, because the case and the answers may contain restricted course material. One OpenRouter key with a $5 limit is shared by development (at most $0.80) and hosted trials (at most $3). That targets roughly ten live trials, subject to actual usage and model prices.
+The case, live execution and trial data require an individual reviewer access code. No trial is public. Publishing real trials (FR-20) was deferred by the project owner, because the case and the answers may contain restricted course material. One OpenRouter key with a $5 limit is shared by development (at most $0.80) and hosted trials (at most $3, of which $0.50 is approved so far). Ten live trials were a target, not a quota.
 
 The official case asset pack is not included in this repository because redistribution permission has not been confirmed. Hosting is separate.
 
@@ -173,6 +173,7 @@ The official case asset pack is not included in this repository because redistri
 | [docs/hosting.md](docs/hosting.md) | Setting up the hosted site, reviewers, backups, limits of the free plan |
 | [docs/audit-turn-7.md](docs/audit-turn-7.md) | Audit of the project after Turn 7 |
 | [docs/remediation-turn-7-5.md](docs/remediation-turn-7-5.md) | What was done about each audit finding |
+| [docs/submission-audit.md](docs/submission-audit.md) | Final audit: every acceptance criterion, security, access and remaining limits |
 | [docs/verification.md](docs/verification.md) | Real build turns, test results, live evaluations, limitations |
 
 Development uses bounded agent turns with a Git commit before each run. TDD is used for deterministic behavior, fake model responses for repeatable testing, PostgreSQL integration and browser checks for full workflows, and explicit budgeted live evaluations for AI quality. No tests are claimed to pass before they are actually run.

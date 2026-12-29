@@ -1569,3 +1569,42 @@ The makers' own pages, read on 29 December 2026: the model cards of `gpt-oss-120
 - The background isn't on the hosted site. It needs a secret file there (`docs/hosting.md`)
 - Not checked: a real screen reader, Safari, Firefox, and any real provider
 - The judges' prompts and formats are unchanged. The assessment, and a limitation that the owner found in a real judgment, are in `docs/assessment-judge-output.md`
+
+## Turn 11.1 deployment and Turn 12 submission audit (29 December 2026, started 13:52)
+
+**Task, in short:** the owner approved DEC-89 to DEC-92, deferred the judge changes, and asked to deploy both parts of Turn 11.1 and then audit the submission without new features, paid calls, budget changes or changes to old records. The checks are the agents', not a human review. Pre-run commits: `362c2af` for the first deployment, `5357b00` for the rest.
+
+### Deployment of the first part (pull request 7)
+
+Done and reported by the session that built it. This session confirmed the migration, the merge and the unchanged tables itself.
+
+| Step | Observed |
+|---|---|
+| Before | Checks green at `362c2af`, no running trial, database at `0008` |
+| Backup | `tribunal-hosted-20261229-135248.dump`, restored with identical records |
+| Migration | `0009` was started at 13:53:22. Every earlier column stayed identical |
+| Merge | 13:54:08, `dd6c32b`. The new version answered at 13:54:50, so new trials and judgments were refused for at most about 90 seconds |
+| GitHub Actions on `main` | Passed |
+| Merged code with the hosted records, only reading | All 47 trials and both exports of each were readable, and 4 judgments. 47 of 47 reads by another reviewer were refused. All 4 live trials can be rerun |
+
+### Deployment of the second part (pull request 8)
+
+| Step | Observed |
+|---|---|
+| Difference to `main` | Only the usability part: no migration, prompt, format, model, budget or pipeline change |
+| Checks at `fbcd829` | Passed: 1,553 backend tests (2 skipped), 379 interface tests, the container test |
+| Before the merge | No running trial |
+| Merge | 14:09, `3fdc514`, a merge commit with the tested files. A first try was refused because the agent had mistyped the expected commit |
+| Render | The new version was seen at 14:10:16 |
+| Records | All tables identical before and after |
+| Site | Pages and health answer, private addresses 401, a wrong code 401, a request from another site 403. No sideways scrolling at 390 pixels. The background's text isn't in the public script |
+
+**Not checked after either deployment:** anything behind sign-in, because nobody signed in. The new waiting policy with the real provider.
+
+### The audit
+
+The result is in [submission-audit.md](submission-audit.md). The search of the Git history covered all branches. A first run reported 26 matching passages; they came from the invented test case, whose texts are quoted here on purpose, and without that trial there were none.
+
+**One defect was found:** the hosted page promised samples that it hides while real models are on. RED: 1 of 35 tests in `StartTrial.test.tsx` failed. GREEN: all 381 interface tests pass, and the build succeeds. The message shown when sign-in is unavailable had the same mistake and was corrected too, without a test of its own.
+
+**An unreliable test was found and corrected.** On the audit's pull request, `test_runner_stops_when_its_trial_was_settled_elsewhere` failed once on GitHub, although the pull request changed no backend code and the same test had passed on `main`. Its helper asked PostgreSQL to end the other sessions but didn't wait until they had. For a moment they still held their claim, so the app rightly refused to settle the trial. Measured without a pause between the two steps: still held in 60 of 60 tries, and in 0 of 60 once the helper waits. The app wasn't changed.

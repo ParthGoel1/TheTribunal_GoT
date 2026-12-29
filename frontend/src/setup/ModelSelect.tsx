@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { aboutModel, modelName } from "../models";
 import type { ModelList } from "./api";
 
 type ModelSelectProps = {
@@ -14,6 +15,9 @@ type ModelSelectProps = {
 export function ModelSelect({ label, detail, models, value, problem, onChange }: ModelSelectProps) {
   const id = useId();
   const problemId = `${id}-problem`;
+  const aboutId = `${id}-about`;
+  const about = aboutModel(value);
+  const describedBy = [about && aboutId, problem && problemId].filter(Boolean).join(" ");
   return (
     <div className="field">
       <label htmlFor={id}>
@@ -24,17 +28,22 @@ export function ModelSelect({ label, detail, models, value, problem, onChange }:
         id={id}
         value={value}
         aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? problemId : undefined}
+        aria-describedby={describedBy || undefined}
         onChange={(event) => onChange(event.target.value)}
       >
         <option value="">Choose a model</option>
         {models.map((model) => (
           <option key={model.id} value={model.id} disabled={model.problem !== null}>
-            {model.label}
+            {nameOf(model)}
             {model.problem !== null && ` (${problemText(model.problem)})`}
           </option>
         ))}
       </select>
+      {about && (
+        <p id={aboutId} className="field-about">
+          {about}
+        </p>
+      )}
       {problem && (
         <p id={problemId} className="field-problem">
           {problem}
@@ -42,6 +51,12 @@ export function ModelSelect({ label, detail, models, value, problem, onChange }:
       )}
     </div>
   );
+}
+
+/** The list's own label serves for models without a friendly name, such as simulated ones. */
+function nameOf({ id, label }: ModelList["models"][number]): string {
+  const name = modelName(id);
+  return name === id ? label : name;
 }
 
 function problemText(problem: string): string {

@@ -166,7 +166,7 @@ test("an unknown cost is neither zero nor an estimate", async () => {
   const changes = { cost, provider_name: null, input_tokens: null, output_tokens: null };
   const call_ = await openCall({ ...changes, reasoning_tokens: null, finish_reason: null });
   expect(screen.getByRole("row", { name: /^Jon Snow/, hidden: true })).toHaveTextContent(/Unknown$/);
-  expect(facts()).toHaveTextContent("The cost of 1 call is unknown.");
+  expect(facts()).toHaveTextContent("Some charges have not yet been confirmed: 1 call.");
   expect(call_).toHaveTextContent(
     "Actual costUnknown. The $0.0052 reserved for it counts until it is known",
   );
@@ -195,7 +195,7 @@ test("says when part of a real cost is unknown", async () => {
   const cost = { ...foreseen, known_usd: "0.01230000", complete: false };
   await open(async () => json({ ...storedTrial, simulated: false, cost }));
   expect(facts()).toHaveTextContent("At least $0.0123");
-  expect(facts()).toHaveTextContent(/some costs are unknown/i);
+  expect(facts()).toHaveTextContent("Some charges have not yet been confirmed.");
 });
 
 test("follows a running trial until it ends, then stops asking", async () => {
@@ -391,4 +391,19 @@ test("asks for no judgment while a trial runs, and accepts none after it failed"
   const mine = screen.getByRole("region", { name: "Your judgment" });
   expect(within(mine).queryByRole("radio")).toBeNull();
   expect(mine).toHaveTextContent(/no complete set/);
+});
+
+test("shortens the cost at the top and keeps the exact one in the details", async () => {
+  const cost = { ...foreseen, known_usd: "0.00423817", complete: true };
+  await open(async () => json({ ...storedTrial, simulated: false, cost }));
+  expect(facts()).toHaveTextContent("Actual cost$0.0042");
+  expect(facts()).toHaveTextContent("How much the model providers reported charging.");
+  expect(facts()).not.toHaveTextContent("0.00423817");
+  const details = screen.getByRole("region", { name: "Execution details", hidden: true });
+  expect(details).toHaveTextContent("Actual cost$0.00423817");
+});
+
+test("doesn't explain charges for a simulated trial", async () => {
+  await open(async () => json(storedTrial));
+  expect(facts()).not.toHaveTextContent(/reported charging/);
 });

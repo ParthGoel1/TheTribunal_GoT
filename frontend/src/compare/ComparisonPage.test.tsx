@@ -167,7 +167,7 @@ test("never shows an unknown cost or number of tokens as if it were known", asyn
   open(live(storedTrial), live(laterTrial, false));
   expect(cells(await row("Summary", "Actual cost"))).toEqual([
     "$0.014",
-    "At least $0.012. Some costs are unknown.",
+    "At least $0.012. Some charges have not yet been confirmed.",
   ]);
   expect(cells(await row("Summary", "Tokens"))).toEqual([
     "7,000 read, 2,100 written (840 of them for reasoning)",

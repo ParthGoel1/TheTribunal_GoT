@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { ApiError } from "../api";
-import { formatCost, formatDate, formatDuration, formatUtc } from "../format";
+import { formatCost, formatDate, formatDuration, formatUtc, UNCONFIRMED } from "../format";
+import { modelName } from "../models";
 import { ParticipantRow, participantColumns } from "../results/ExecutionDetails";
 import type { JudgeRole } from "../results/trial";
 import { judgesOf } from "../results/trialParts";
@@ -164,7 +165,7 @@ function summary({ earlier, later }: Pair): ComparedRow[] {
     ),
     row("Actual cost", (trial) =>
       trial.cost && !trial.cost.complete
-        ? `${formatCost(trial.cost)}. Some costs are unknown.`
+        ? `${formatCost(trial.cost)}. ${UNCONFIRMED}.`
         : formatCost(trial.cost),
     ),
     row("Tokens", trialTokens),
@@ -182,7 +183,7 @@ function summary({ earlier, later }: Pair): ComparedRow[] {
 
 function models({ roles }: StoredTrial) {
   const chosen = new Set(roles.map(({ model }) => model));
-  return chosen.size === 1 ? [...chosen][0] : `${chosen.size} different models`;
+  return chosen.size === 1 ? modelName([...chosen][0]!) : `${chosen.size} different models`;
 }
 
 function Limits({ pair }: { pair: Pair }) {
@@ -240,7 +241,7 @@ function Verdict({ judge }: { judge: JudgeRole }) {
   return (
     <>
       <span className="verdict">{judge.output?.verdict ?? "No judgment"}</span>{" "}
-      <span className="compared-detail">{judge.model}</span>
+      <span className="compared-detail">{modelName(judge.model)}</span>
     </>
   );
 }

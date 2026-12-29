@@ -37,6 +37,10 @@
   margin-top: var(--space-6);
 }
 
+.background p {
+  margin-top: var(--space-3);
+}
+
 .background .note {
   color: var(--color-ink-soft);
 }

@@ -5,6 +5,7 @@ import { Arguments } from "./Arguments";
 import type { RoleResult, Trial } from "./trial";
 import { advocatesOf, judgesOf } from "./trialParts";
 import { roleState, waitsForTurn } from "./wording";
+import { modelName } from "../models";
 
 type RunningTrialProps = { trial: Trial; tag?: string; onShowCase?: () => void };
 
@@ -71,7 +72,7 @@ function Stage({ title, note, roles, trial }: StageProps) {
                 <strong>{name}</strong> <span>{text}</span>
                 <span className="model stage-model">
                   {framework && `${framework}. `}
-                  {role.model}
+                  {modelName(role.model)}
                 </span>
               </span>
             </li>

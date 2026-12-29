@@ -76,7 +76,7 @@ test("lists each trial with its state, version, time, cost and origin", async ()
   expect(failed).toHaveTextContent("Modelsynthetic/model-3");
   expect(active).toHaveTextContent("In progress");
   expect(real).toHaveTextContent("At least $0.02");
-  expect(real).toHaveTextContent("Some costs are unknown.");
+  expect(real).toHaveTextContent("Some charges have not yet been confirmed.");
   expect(real).toHaveTextContent("Live");
   expect(real).not.toHaveTextContent("Simulated");
 });

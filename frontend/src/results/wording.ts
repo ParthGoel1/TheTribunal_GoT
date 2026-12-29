@@ -163,7 +163,7 @@ export function roleState(role: RoleResult, trial: Trial): State {
   if (waitsForRetry(role, trial)) {
     const busy = role.attempts[0]!.error?.category === "rate_limited";
     const reason = busy ? ". The service was busy" : "";
-    return { kind: "waiting", text: `Waiting to try again${reason}` };
+    return { kind: "waiting", text: `Waiting to retry${reason}` };
   }
   switch (role.status) {
     case "pending":
@@ -176,10 +176,10 @@ export function roleState(role: RoleResult, trial: Trial): State {
     case "running":
       return {
         kind: "loading",
-        text: attempts > 1 ? `Trying again, attempt ${attempts} of 2` : "Working",
+        text: attempts > 1 ? `Generating response, attempt ${attempts} of 2` : "Generating response",
       };
     case "succeeded":
-      return { kind: "success", text: attempts > 1 ? `Done on attempt ${attempts}` : "Done" };
+      return { kind: "success", text: attempts > 1 ? `Completed on attempt ${attempts}` : "Completed" };
     case "recovered":
       return { kind: "reused", text: "Reused from an earlier trial" };
     case "failed":

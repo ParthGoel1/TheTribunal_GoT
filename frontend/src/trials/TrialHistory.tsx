@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, isSignedOut } from "../api";
-import { formatCost, formatDate, formatDuration, formatPrecisely } from "../format";
+import { formatCost, formatDate, formatDuration, formatPrecisely, UNCONFIRMED } from "../format";
+import { modelName } from "../models";
 import { Link } from "../router";
 import { SessionEnd } from "../session/session";
 import { Button } from "../ui/Button";
@@ -233,11 +234,11 @@ function Entry({ trial, choice }: { trial: TrialEntry; choice: ReactNode }) {
           {trial.duration_ms === null ? "Unknown" : formatDuration(trial.duration_ms)}
         </Fact>
         <Fact name={others.length > 0 ? "Models" : "Model"}>
-          {others.length > 0 ? `${trial.models.length} different models` : (onlyModel ?? "Unknown")}
+          {others.length > 0 ? `${trial.models.length} different models` : (onlyModel ? modelName(onlyModel) : "Unknown")}
         </Fact>
         <Fact name="Cost">
           {formatCost(trial.cost)}
-          {trial.cost && !trial.cost.complete && ". Some costs are unknown."}
+          {trial.cost && !trial.cost.complete && `. ${UNCONFIRMED}.`}
         </Fact>
       </dl>
       <div className="docket-actions">

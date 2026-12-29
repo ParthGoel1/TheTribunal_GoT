@@ -136,7 +136,8 @@ test("shows the setup and the current cost, and starts nothing before the confir
   expect(dialog).toHaveTextContent("Version 2: Multi-model Tribunal");
   for (const role of storedTrial.roles) expect(dialog).toHaveTextContent(role.model);
   expect(dialog).toHaveTextContent("Estimated cost$0.0139");
-  expect(dialog).toHaveTextContent("Reserved from the budget$0.1159");
+  expect(dialog).toHaveTextContent("Reserved amount$0.1159");
+  expect(dialog).toHaveTextContent(/temporarily set aside/);
   expect(dialog).toHaveTextContent(/costs money again/);
   expect(dialog).toHaveTextContent(/can be different/);
   expect(dialog).toHaveTextContent(/judgment .* stay as they are/);

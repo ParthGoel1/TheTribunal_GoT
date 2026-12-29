@@ -335,10 +335,11 @@ def test_same_process_keeps_its_trial_when_the_database_drops_the_claim(
 
 
 def disconnect_everyone(store: TrialStore) -> None:
+    """Return only when the other sessions have ended. Until then they still hold their claims."""
     with store.engine.connect() as connection:
         connection.execute(
             text(
-                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity"
                 " WHERE datname = current_database() AND pid <> pg_backend_pid()"
             )
         )

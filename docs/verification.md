@@ -1390,7 +1390,7 @@ The app ran in simulation mode on a disposable copy of the private database. The
 - A real screen reader, Safari, Firefox and physical phones
 - That a person finds the comparison clear. That is the owner's to judge
 
-## Turn 11: acceptance and hosted checks (29 December 2026, 13:11 to 13:45)
+## Turn 11: acceptance and hosted checks (29 December 2026, 13:11 to 13:31)
 
 **The owner accepted Turn 11 and approved DEC-78 to DEC-82.** The narrowing of AC-22 is accepted subject to a new assessment of operational scheduling compatibility in Turn 11.1. The checks below are the agent's, not a human review.
 

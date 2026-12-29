@@ -34,6 +34,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-87, DEC-88 | Approved as proposed | 29 December 2026 | Approval to open the pull request of Turn 11.1, by number |
 | DEC-89 to DEC-92 | Approved as proposed. For DEC-89 the owner asked that the sentence about Westeros is neutral, accurate and clearly set apart from evidence | 29 December 2026 | Turn 11.1, second part, by number |
 | DEC-93, DEC-94 | Decided by the owner | 29 December 2026 | The same message |
+| DEC-95 | Decided by the owner | 29 December 2026 | Final Version 1 trial |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -177,6 +178,7 @@ The first part (PR 7) covers reliability. This part answers the other observatio
 | DEC-92 | Progress uses the owner's words: Generating response, Waiting to retry, Completed, Failed, Reused. "Waiting" also says what for. | The words of the first part | They say more plainly what happens. | FR-11, NFR-05 |
 | DEC-93 | **Both changes to the judges' output are deferred:** the plain justification and the stronger instruction for the doubt. Prompts, formats and the rerun of earlier trials stay as they are. The limitation the owner found is documented instead. | Build both before the live trials, as the agent had recommended | Earlier trials stay comparable and can be rerun. | FR-06, FR-13, AC-13 |
 | DEC-94 | Ten live trials are a planning target, not a quota. No further paid calls are made for the submission, and features are frozen. | Run the remaining trials | The live trials so far cover both versions, and money and time are limited. | AC-21 |
+| DEC-95 | **One exception to DEC-94:** the owner runs exactly one more hosted Version 1 trial with the default model, within the existing budget. For it, the daily limit was raised from 5 to 6 trials and then set back to 5. | Submit without a successful Version 1 trial since the failed one; wait until the daily limit allowed another | Version 1 had not completed on the site since its failure and the change of schedule. | FR-02, AC-20 |
 
 ## Revisions in Turn 8A.1
 

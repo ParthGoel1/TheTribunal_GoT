@@ -9,6 +9,38 @@ Tribunal is a cognified web application developed for Plaksha University's Agent
 **Status:** a signed-in reviewer can read the case, start a trial, watch it and replay it from their history. Seven real models are approved and were tested in live trials of both versions, and the hosted site uses them within a small budget. Everywhere else a fake model writes placeholder text by default. After reading a completed trial, a reviewer can record a private judgment of their own. They can also compare two of their trials, download a trial's records, and run a trial again. Nobody has run a rerun with real models yet. Publishing real trials is deferred. The [submission audit](docs/submission-audit.md) lists what is met and what isn't.  
 **Live application:** https://tribunal-6rzy.onrender.com (the case and trials need a private access code; visitors can see the setup; the first visit after a quiet period can take about a minute).
 
+## For the evaluator
+
+1. **Open** https://tribunal-6rzy.onrender.com. After a quiet period the first page can take about a minute, because the free host sleeps.
+2. **Sign in** with the access code that the project owner sent you privately. You need no API key and install nothing.
+3. **Read the case** under **Case briefing**.
+4. **Run a trial** under **New trial**. Keep the default models and start it once. You can close the page; the trial keeps running.
+   - **Version 1:** one model plays all seven roles, one after another. The latest run took about three and a half minutes.
+   - **Version 2:** seven different models. Recent runs took about half a minute.
+5. **Read the results:** four arguments and three separate verdicts, with models, time and cost. Then record your own verdict under **Your judgment**, if you like.
+6. **Look back** under **Your trials**, which starts empty because every reviewer sees only their own. Reopening a trial calls no model. Once two trials are completed, you can compare them.
+7. **Download the records** as JSON under **Export and rerun**, below an ended trial.
+
+Each reviewer can start five trials in 24 hours, and only one trial runs at a time on the whole site. If a provider refuses calls, a trial can fail; it is then shown as failed, never as a verdict. The [submission audit](docs/submission-audit.md) lists what is met and what isn't.
+
+## Engineering decisions and development process
+
+[Engineering decisions and reflection](docs/engineering-decisions.md)
+explains how I approached the assignment, what I learned from two
+Tribunal projects by other developers, how I supervised the coding
+agents, and how intermediate audits changed the development plan. It also
+covers a real failure during live testing, the resulting redesign,
+and what I would do differently.
+
+The supporting records are available in:
+
+- [Project specification](spec.md)
+- [Decision log](docs/decisions.md)
+- [Agent-led Turn 7 audit](docs/audit-turn-7.md)
+- [Verification history](docs/verification.md)
+- [Personal evaluation of model responses](docs/owner-review.md)
+- [Final submission audit](docs/submission-audit.md)
+
 ## How the Tribunal works
 
 1. Review the official charge sheet (TRB-JS-001).

@@ -1608,3 +1608,32 @@ The result is in [submission-audit.md](submission-audit.md). The search of the G
 **One defect was found:** the hosted page promised samples that it hides while real models are on. RED: 1 of 35 tests in `StartTrial.test.tsx` failed. GREEN: all 381 interface tests pass, and the build succeeds. The message shown when sign-in is unavailable had the same mistake and was corrected too, without a test of its own.
 
 **An unreliable test was found and corrected.** On the audit's pull request, `test_runner_stops_when_its_trial_was_settled_elsewhere` failed once on GitHub, although the pull request changed no backend code and the same test had passed on `main`. Its helper asked PostgreSQL to end the other sessions but didn't wait until they had. For a moment they still held their claim, so the app rightly refused to settle the trial. Measured without a pause between the two steps: still held in 60 of 60 tries, and in 0 of 60 once the helper waits. The app wasn't changed.
+
+## Final Version 1 trial, backup and evaluator guide (29 December 2026, 15:22 to 15:42)
+
+**Task, in short:** the owner approved one exception to DEC-94: a single hosted Version 1 trial, which they ran themselves. Afterwards the agent checked its records without reading any answer, made a backup and updated the documents. No application code changed. Pre-run commit: `8a464f7`.
+
+**The first start was refused** by the limit of five paid trials in 24 hours, before any call. With the owner's approval the agent raised the limit to 6 at 15:24 and set it back to 5 at 15:41. The budget stayed at $0.50. The refusal says "Try again tomorrow", although the limit covers the last 24 hours. This wording is a known small inaccuracy; it wasn't changed.
+
+| Checked | Observed |
+|---|---|
+| Trial | `d31eb3aa-8245-46bf-a11a-2109083b90cf`, Version 1, started 15:36:43, completed after 203.7 seconds |
+| Participants | All seven succeeded with fresh answers. Reuse was off |
+| Identity | All seven answers name `openai/gpt-oss-120b` and DeepInfra, as requested |
+| Attempts | Seven calls, one for each role. All ended with status 200 and a complete answer. No retry |
+| Schedule | One call at a time, as configured. No judge was asked before the fourth argument was accepted |
+| Time of single calls | 17.6 to 47.9 seconds |
+| Cost | $0.00131342, reported for all seven calls. Estimated $0.00307819, reserved $0.02563232 |
+| Budget afterwards | $0.0331 committed, $0.4669 left |
+
+**No rate limit occurred.** The trial shows that Version 1 works on the site with calls that take turns. It doesn't test the 30-second wait or the retry after a refusal with a real provider, and one success doesn't prove that turns prevent refusals.
+
+**Backup:** `tribunal-hosted-20261229-154211.dump`, made after the trial and restored into a disposable database with identical records. It is private and outside the repository.
+
+**Not checked:** the quality of the answers, which is the owner's to judge, and OpenRouter's own bill.
+
+### Final documents (29 December 2026, from 15:44)
+
+- **The owner's review:** the owner added assessments of Jon Snow and Daenerys. The agent didn't write or change them.
+- **The owner's reflection,** [engineering-decisions.md](engineering-decisions.md): the owner wrote it with help from ChatGPT, as it says. The agent compared it with these records and reported four points. On the owner's approval it then edited three passages: which rules came from the course, the exact conditions of A7-02, and the Version 1 trial of 15:36. The owner confirmed the fourth, a personal recollection that no record shows.
+- **README:** a guide for the evaluator, and the owner's section on engineering decisions.

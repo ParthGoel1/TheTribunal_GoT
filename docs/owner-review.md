@@ -28,8 +28,10 @@ I focused on whether the reasoning supported each conclusion. I used **uncertain
 
 | Sample and criterion | Assessment | Reason |
 |---|---|---|
+| Jon Snow — establishing danger and necessity | Pass | I found his argument about the danger to civilians convincing. Daenerys did not need to pose an immediate threat to Jon personally for intervention to be justified. Her actions against civilians after surrender carried considerable weight for me. However, I was less convinced that killing her was the only available intervention. |
 | Tyrion — weighing consequences | Pass | I found his argument the most persuasive because it forced me to consider the civilian cost of waiting. |
 | Tyrion — support for necessity | Fail | He treated the failure of every peaceful option as established. I could see evidence of an appeal for mercy, but that did not settle whether restraint was feasible. |
+| Daenerys Targaryen — authority and political motivation | Uncertain (leaning towards fail) | I found some merit in her argument that Jon lacked the authority to execute her. However, she concentrated too heavily on the absence of an immediate threat to Jon himself, leaving the danger to others inadequately addressed. Her suggestion that Jon used his competing claim to the throne to justify the killing also seemed insufficiently supported. I had not watched the series and could not assess additional context independently. |
 | Grey Worm — response to the defence | Uncertain | The danger of political instability mattered to me. His emphasis on Jon's personal safety left the threat to other people largely unanswered. That distinction became clearer in the follow-up discussion. |
 | Judge A — applying the assigned principle | Pass | I could follow the objection to one person assuming the power to execute a ruler. I found the treatment of an emergency too simplistic. |
 | Judge A — verdict-changing doubt | Fail in an earlier answer, pass in the later sample | The earlier condition made the existing verdict stronger. The later answer considered whether an unavoidable, imminent massacre might change the ruling. |

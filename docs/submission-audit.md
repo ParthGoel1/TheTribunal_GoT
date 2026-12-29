@@ -30,7 +30,7 @@ Made by the coding agent on 29 December 2026, for `main` at `3fdc514` and the ho
 | AC-18 Interrupted trials | Met | Tests; one was settled on the site |
 | AC-19 The whole journey in a browser | Met in Chrome | Not checked: Safari, Firefox, a real screen reader, physical phones |
 | AC-20 Hosted, with one live trial of each version | Met | Live trials `4c97b684…` (Version 1) and `e3cbd20e…` (Version 2) of 28 December, verified from their records |
-| AC-21 Public, honest repository | Met | Real history, specification, decisions and evidence. The owner's own review is in [owner-review.md](owner-review.md) (A7-18). The agent didn't write or certify it. On the owner's instruction it corrected one line, the build tested, from the deployment record |
+| AC-21 Public, honest repository | Met | Real history, specification, decisions and evidence. The owner's own review is in [owner-review.md](owner-review.md) (A7-18). The agent didn't write or certify it. On the owner's instruction it corrected one line, the build tested, from the owner's account, the deployment record and trial timings |
 | AC-22 Exact snapshots | Met as revised | Tests. DEC-80 and DEC-86 narrow it: a rerun after a change of case, prompts, format or models is refused |
 | AC-23 Reused arguments | Met | Tests; shown on the site with the simulated model |
 | AC-24 Failed saves | Met | Tests, including a killed database |
@@ -69,7 +69,7 @@ Made by the coding agent on 29 December 2026, for `main` at `3fdc514` and the ho
 
 - **Judgments can be formally right and still weak.** The owner found a "doubt that could change the verdict" that couldn't have changed it ([details](assessment-judge-output.md)). Changes to the judges' prompts are deferred (DEC-93).
 - **The new waiting policy for a busy model hasn't been confirmed with a real refusal.** That the failed trial of 29 December was caused by a shortage of capacity is a hypothesis.
-- Five live trials with the official case completed and one failed: two private ones on the owner's computer and four on the site. Ten was a target, not a quota (DEC-94). The owner's account has one more trial on the site, started after the first deployment of Turn 11.1. The agent didn't start it and hasn't checked its result. The latest backup, from 13:52, doesn't contain it.
+- Six live trials with the official case completed and one failed: two private ones on the owner's computer and five on the site. Ten was a target, not a quota (DEC-94). The newest, `a541493b…` (Version 2), was started from the owner's account at 14:44 on Turn 11.1. Its metadata shows seven successful calls without retries, for $0.0080. Its answers weren't read. The latest backup, from 13:52, doesn't contain it.
 - The agents haven't signed in on the site since the deployments of Turn 11.1. Its records and the merged code were checked together, but only from the owner's computer.
 - A cold start of the free service was probably seen once: at 15:05 the first answer took 27.7 seconds. The cause wasn't confirmed. The first visit can take about a minute.
 - The free database expires on 27 January 2027.

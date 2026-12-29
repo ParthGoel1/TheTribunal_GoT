@@ -30,7 +30,7 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-72 to DEC-75 | Approved as proposed | 28 December 2026 | Approval of the Turn 10 pull request, by number |
 | DEC-76, DEC-77 | The owner's own decisions | 29 December 2026 | Instructions for Turn 11 |
 | DEC-78 to DEC-82 | Approved as proposed | 29 December 2026 | Acceptance of Turn 11, by number. DEC-80 narrows AC-22, subject to a new assessment of operational scheduling compatibility in Turn 11.1 |
-| DEC-83 to DEC-86 | Approved with the owner's revisions, for local implementation and testing. **Not yet for deployment** | 29 December 2026 | The owner's answer to the diagnosis of the failed live trial |
+| DEC-83 to DEC-86 | Approved with the owner's revisions. Deployment was approved later the same day | 29 December 2026 | The owner's answer to the diagnosis of the failed live trial |
 | DEC-87, DEC-88 | Approved as proposed | 29 December 2026 | Approval to open the pull request of Turn 11.1, by number |
 | DEC-89 to DEC-92 | Approved as proposed. For DEC-89 the owner asked that the sentence about Westeros is neutral, accurate and clearly set apart from evidence | 29 December 2026 | Turn 11.1, second part, by number |
 | DEC-93, DEC-94 | Decided by the owner | 29 December 2026 | The same message |

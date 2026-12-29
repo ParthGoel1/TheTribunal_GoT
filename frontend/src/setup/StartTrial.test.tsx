@@ -33,7 +33,7 @@ beforeEach(() => window.history.replaceState(null, "", "/"));
 
 async function open(
   replies: Array<() => Promise<Response>> = [started],
-  access: "signed_in" | "unavailable" = "signed_in",
+  access: "signed_in" | "signed_out" | "unavailable" = "signed_in",
   list: unknown = models,
   estimate: () => Promise<Response> = async () => json(roughly),
 ) {
@@ -186,6 +186,19 @@ test("starts a trial with real models without any simulation control", async () 
   fireEvent.click(start);
   await vi.waitFor(() => expect(starts()).toHaveLength(1));
   expect(starts()[0]).not.toHaveProperty("behavior");
+});
+
+// NFR-05: with real models there are no public samples, so the page must not promise them.
+test("promises visitors samples only where there are some", async () => {
+  await open([], "signed_out", live);
+  expect(screen.queryByText(/sample/i)).toBeNull();
+  expect(screen.getByText("Choose a version to see which models take part.")).toBeVisible();
+});
+
+test("offers visitors samples with the simulated models", async () => {
+  await open([], "signed_out");
+  expect(screen.getByText(/then look at sample results/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Show sample results" })).toBeVisible();
 });
 
 // FR-10; AC-27: costs before the start.

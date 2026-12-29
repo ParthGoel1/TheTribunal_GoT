@@ -14,6 +14,8 @@ export type Access = "signed_in" | "signed_out" | "unavailable";
 export function TrialSetup({ access }: { access: Access }) {
   const { state, retry, container } = useRequest<ModelList, HTMLElement>(loadModels);
   const [sample, setSample] = useState<Trial | null>(null);
+  // With real models there are no public samples.
+  const live = state.status === "ready" && !state.data.synthetic;
   return (
     <>
       <section className="page setup" aria-labelledby="setup-title" tabIndex={-1} ref={container}>
@@ -23,7 +25,9 @@ export function TrialSetup({ access }: { access: Access }) {
         <p className="page-lead">
           {access === "signed_in"
             ? "The case, the profiles and the steps are the same in both versions. Only the models differ."
-            : "Choose a version, then look at sample results about an invented case."}
+            : live
+              ? "Choose a version to see which models take part."
+              : "Choose a version, then look at sample results about an invented case."}
         </p>
         {state.status === "loading" && (
           <StatusMessage kind="loading">Loading models…</StatusMessage>

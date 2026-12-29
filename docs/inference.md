@@ -171,7 +171,7 @@ OpenRouter answers 200 as soon as a provider accepts, so an error inside such an
 | Recorded as | Cause | Retry |
 |---|---|---|
 | `invalid_json`, `invalid_output` | Not JSON, or JSON that breaks the contract | Yes, if the reply was complete |
-| `rate_limited` | 429, or credit held by running calls (402) | Yes, after the requested wait. For 429 without one, 15 seconds. **For 402 only with a `Retry-After` above zero** |
+| `rate_limited` | 429, or credit held by running calls (402) | Yes, after the requested wait. For 429 without one, 30 seconds (DEC-84). **For 402 only with a `Retry-After` above zero** |
 | `provider_unavailable` | 503, or no connection | Yes, after the requested wait, or 2 seconds |
 | `truncated` | The output limit was reached, **even if the text parses** | No: the same limit would cut it off again |
 | `authentication_failed`, `insufficient_credits`, `request_rejected`, `content_refused` | Needs a person | No |
@@ -184,12 +184,34 @@ OpenRouter answers 200 as soon as a provider accepts, so an error inside such an
 - A requested wait of more than 60 seconds ends the role instead of being shortened. Up to 5 random seconds are added, so roles don't return together. `X-Should-Retry: false` is obeyed.
 - A failed or uncertain call can have been charged. Its text, usage and cost are saved with it, and the budget counts them. If they arrive after the trial was settled, they are kept as later information.
 
+### When calls are sent
+
+A trial has at most four calls running. A model can also have its own limit, `max_concurrent_calls` in `live_models.json`. **`gpt-oss-120b` has a limit of 1**, because four calls at once were refused in the owner's trial of 29 December 2026. To change it, change the number and the list's `version`. No code depends on it.
+
+- **Version 1** asks its seven roles one after the other. **Version 2** has seven different models, so nobody waits.
+- A role keeps its turn until it has a result or has failed, also while it waits for its retry.
+- Taking turns shares nothing: every prompt is made exactly as before, and tests compare them.
+- Once the trial has been stopped, nobody who still waits is asked.
+- The limit belongs to one trial. That is enough, because only one paid trial can run at a time.
+
+At the speeds seen so far, seven calls in turn take one to three minutes, or about seven if every one is refused once. **Seven very slow calls don't fit into 540 seconds.** The trial then ends as `deadline_passed` and keeps its results.
+
+When the service refuses because of a limit, we save its kind and nothing else that it said:
+
+| `rate_limit_reason` | Meaning |
+|---|---|
+| `provider` | The model's provider was busy or limits us |
+| `account` | A limit that was set for the account |
+| `new_account` | A temporary limit for new accounts |
+| `held_credit` | Credit was held by calls in progress (402) |
+| `unspecified` | No reason, or one we don't know |
+
 ### Time limits
 
 | Limit | Value | Reason |
 |---|---|---|
 | One call | 90 seconds, provisional | To be measured in Turn 8B |
-| Sending calls in a trial | 540 seconds | Two stages of two calls and one wait take at most 2 × (90 + 65 + 90) = 490 seconds, which leaves 50 for saving |
+| Sending calls in a trial | 540 seconds | Two stages of two calls and one wait take at most 2 × (90 + 65 + 90) = 490 seconds, which leaves 50 for saving. Roles that take turns can need longer: see [below](#when-calls-are-sent) |
 
 No call is sent that could still be running at the deadline. This is checked before an attempt is recorded, and again right before sending, because saving can take most of a minute. A trial that runs out of time keeps its results and fails as `deadline_passed`, or as `role_failed` if a retry no longer fitted.
 

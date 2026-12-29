@@ -130,6 +130,20 @@ DEC-70 and DEC-71 record the owner's decisions. DEC-72 to DEC-75 were proposed b
 | DEC-74 | Give the case to the host as one secret file. The recorded hashes are still checked. | Ten separate files; store it in the image or the database | One paste instead of ten, and a changed character is refused. | FR-01, NFR-07 |
 | DEC-75 | Backups are made by hand, and each one is proved by restoring it. Sign-ins are left out. | Scheduled backups to another service | Free, and no other service receives private records. It depends on the owner remembering. | NFR-01, AC-20 |
 
+## Decisions of Turn 11
+
+DEC-76 and DEC-77 are the owner's decisions of 29 December 2026. **DEC-78 to DEC-82 are proposed by the agent and wait for the owner's review.**
+
+| ID | Choice | Alternatives | Reason | Affected |
+|---|---|---|---|---|
+| DEC-76 | Build three things in Turn 11: comparing two of one's own completed trials, two private JSON exports, and an explicitly confirmed rerun. No paid calls, no changes to prompts, models, hosting or budget. | The whole plan in [turn-11-plan.md](turn-11-plan.md), including publication | The owner's approved scope for the last day. | FR-13, FR-14, FR-16, AC-13, AC-14, AC-16 |
+| DEC-77 | **Defer publishing and unpublishing real trials (FR-20, AC-25). They are not implemented.** The requirement keeps its wording, and the public simulated samples stay. | Build a public page with verdicts only | The owner's decision. The professor evaluates the app with reviewer access; the public samples already show the workflow; the case and the answers may contain restricted course content, and permission to redistribute it is unconfirmed; the signed-in core and final checks come first. Postpones DEC-06. | FR-20, AC-25 |
+| DEC-78 | The browser compares two saved trials that it reads one by one. By default only clean trials are offered; recovered ones and those with an unconfirmed source need an extra choice. A simulated trial can't be compared with a live one. The columns are called **Earlier trial** and **Later trial**. | A comparison endpoint; offering everything at once; "Trial A" and "Trial B" | Section 9 of the specification allows it, and ownership is checked by the endpoint that exists. The default follows FR-14 and DEC-54. Placeholder text beside real answers would mean nothing. Letters look like the judges' names, and numbers like the versions. | FR-14, AC-14 |
+| DEC-79 | Exports name the case, its versions and hashes, but contain no charge sheet, profiles, prompts, rejected replies, provider references or human judgment. Each file lists what it leaves out. A running trial can't be exported. | Include the case text, as section 9 of the specification suggests; an option to add one's own judgment | A file leaves the protected site. Arguments can still quote the case, so the files stay private. | FR-16, NFR-07, AC-16 |
+| DEC-80 | Refuse a rerun if anything it needs differs from the original: the case, prompts, output format, settings, or a model's approval, identity, provider or requested settings. A changed price is no obstacle, because the current estimate is shown. **This narrows AC-22:** it said that a rerun uses the original snapshot even after the assets change. | Rerun the old case from its snapshot | The owner's instruction for Turn 11 asks for compatibility with the current case. A rerun still has exactly the original's snapshot, because only an identical one is accepted. Only one version of the case exists. | FR-13, FR-18, AC-13, AC-22 |
+| DEC-81 | A rerun never reuses earlier arguments, even if the original trial allowed it. The confirmation says so. | Copy the original's choice | The owner wants fresh answers from a rerun. | FR-08, FR-13, AC-13 |
+| DEC-82 | Don't store which trial a rerun came from. The new trial says so once, right after the start. | A new column | Avoids a migration on the last day. Both trials show the same setup and snapshot. | FR-13, NFR-08 |
+
 ## Revisions in Turn 8A.1
 
 **Accepted by the owner on 28 December 2026, for offline implementation and verification.** Written as proposals earlier that day, after the review of Turn 8A. The rows above keep their original wording; where they differ, the text here applies. DEC-53 and DEC-57 are unchanged. None of this has been seen with a real provider.
@@ -155,4 +169,4 @@ Lessons noted by the owner: atomic run claims, budget preflight, per-attempt cos
 
 ## Still open
 
-Whether to send `zdr: true`; asset redistribution permission, including public display of the case text in the app.
+Whether to send `zdr: true`; asset redistribution permission, including public display of the case text in the app; publishing real trials (deferred by DEC-77).

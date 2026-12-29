@@ -95,12 +95,13 @@ function Background({ text }: { text: string[] }) {
   return (
     <details className="background">
       <summary>New to Game of Thrones?</summary>
+      <p className="note">
+        This introduction only helps you find your way. It isn’t evidence, and the participants
+        never see it.
+      </p>
       {text.map((paragraph) => (
         <p key={paragraph}>{paragraph}</p>
       ))}
-      <p className="note">
-        This is only an introduction. It isn’t evidence, and the participants never see it.
-      </p>
     </details>
   );
 }

@@ -163,6 +163,10 @@ test("offers a background that is closed at first and marked as no evidence", as
   expect(background).toHaveAttribute("open");
   for (const paragraph of paragraphs) expect(within(background).getByText(paragraph)).toBeVisible();
   expect(background).toHaveTextContent(/isn’t evidence.*participants never see it/);
+  // The label comes before the text, so nobody reads the text as part of the record.
+  const label = within(background).getByText(/isn’t evidence/);
+  const first = within(background).getByText(paragraphs[0]!);
+  expect(label.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   // Near the beginning, and outside the official record.
   const record = screen.getByRole("heading", { level: 3, name: "Case overview" });
   expect(background.compareDocumentPosition(record)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

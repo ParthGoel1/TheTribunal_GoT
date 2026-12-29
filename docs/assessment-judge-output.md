@@ -1,6 +1,15 @@
 # Assessment: plainer judgments (Turn 11.1, section 6)
 
-**Nothing here is built.** The owner asked for an assessment only. Prompts and output formats are unchanged. The agent wrote this on 29 December 2026.
+**Nothing here is built, and the owner has deferred both changes (DEC-93).** Prompts and output formats are unchanged. The agent wrote this on 29 December 2026.
+
+## What the owner found
+
+These are the owner's observations from testing the hosted site, not findings of the agent:
+
+- A judgment opens with a philosophical principle, which is hard to follow for a general reader.
+- **In one hosted trial, Judge A's "doubt that could change the verdict" couldn't have changed it.** The verdict was NOT JUSTIFIED, and the condition the judge named would have supported that verdict further instead of reversing it.
+
+**The second one is a known limitation.** The app checks that a judgment has every part in the right form. It can't check whether the content does what the part asks for. So a reader has to judge whether a doubt is a real one. The case pack does tell judges to name the assumption that would most likely flip their verdict, but a model can still get it wrong. The saved judgment is not corrected.
 
 ## The two proposals
 
@@ -24,7 +33,7 @@ Both come from the judge's existing call. No extra call is needed.
 | Neutrality | The instruction must not suggest a verdict, mention the other judges or ask for agreement |
 | Quality | Tests with a fake model can't show whether the texts get better. Only live trials and a person can |
 
-## Recommendation
+## Recommendation before the decision
 
 **Do both, together, in one small change, and before the ten trials of Turn 12.** A change after them would leave two formats in the evaluation. If there is no time for it before Turn 12, leave it out: the present judgments contain every part the case pack requires.
 

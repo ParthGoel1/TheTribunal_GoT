@@ -1565,7 +1565,7 @@ The makers' own pages, read on 29 December 2026: the model cards of `gpt-oss-120
 
 ### Limits
 
-- The background has 195 words. It follows the charge sheet and the profiles, except for its first sentence about Westeros, which is general knowledge of the series. The owner hasn't approved the text yet
+- The background has 198 words. It follows the charge sheet and the profiles, except for its first paragraph about Westeros, which is general knowledge of the series. The owner approved the approach and asked for a neutral, accurate opening. The agent rewrote it, and the label "It isn’t evidence" now comes before the text. The owner still has to read the final 198 words
 - The background isn't on the hosted site. It needs a secret file there (`docs/hosting.md`)
 - Not checked: a real screen reader, Safari, Firefox, and any real provider
-- The judges' prompts and formats are unchanged. The assessment is in `docs/assessment-judge-output.md`
+- The judges' prompts and formats are unchanged. The assessment, and a limitation that the owner found in a real judgment, are in `docs/assessment-judge-output.md`

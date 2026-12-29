@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from app.database import storage_status, upgrade
 from app.execution import run_stored_trial
 from app.journal import CallDetails
 from app.model_config import Allowlist
@@ -40,6 +41,7 @@ from tests.test_reruns import (  # noqa: F401
     rerun,
     site,
 )
+from tests.test_scheduling import paid_v1
 from tests.test_store import count
 from tests.test_store_recovery import PAID_SETUP, complete, fail, role_of
 from tests.test_store_recovery import begin as begin_attempt
@@ -243,3 +245,29 @@ def test_the_reason_reaches_the_reviewer(client, site) -> None:
     site.model = RecordingClient(jon_snow=[busy, None])
     first, second = finish(client, begin(client))["roles"][0]["attempts"]
     assert (first["rate_limit_reason"], second["rate_limit_reason"]) == ("provider", None)
+
+
+# Going back to the app of Turn 11 (rehearsed on 29 December 2026 with a copy of the hosted data)
+
+
+def test_the_earlier_app_can_read_the_models_of_a_new_trial(store, reviewer, start, budget) -> None:
+    """It refuses fields that it doesn't know, and then couldn't show the reviewer's history."""
+    trial = start(reviewer, **paid_v1())
+    with store.engine.connect() as connection:
+        saved = connection.execute(
+            text("SELECT model_configuration FROM trials WHERE id = :id"), {"id": trial}
+        ).scalar_one()
+    assert all("max_concurrent_calls" not in entry for entry in saved["models"].values())
+    assert store.trial_plan(trial).limits == {"paid/one": 1}
+    assert store.get_trial(trial, reviewer).model_limits == {"paid/one": 1}
+
+
+def test_the_newest_migration_can_be_repeated(store, reviewer, start) -> None:
+    complete(store, start(reviewer))
+    before = store.get_trial(store.comparable_trials(reviewer, simulated=True)[0], reviewer)
+    with store.engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = '0008'"))
+    assert storage_status(store.engine) == "needs_migration"
+    upgrade(store.engine)
+    assert storage_status(store.engine) == "ready"
+    assert store.get_trial(before.id, reviewer) == before

@@ -2,6 +2,9 @@
 
 No stored record is changed. Snapshots stay complete, and only the comparison of two of them leaves
 out when calls were sent.
+
+It can be applied again, because `tools.hosted allow-previous-app` lets the app of Turn 11 back in
+by changing only the recorded version. That app works with everything added here.
 """
 
 from alembic import op
@@ -13,7 +16,8 @@ COMPARISON = """
 -- Whether two trials asked the same questions in the same way. The settings left out here decide
 -- only when calls are sent. SCHEDULING in app/snapshots.py is the same list, and a test compares
 -- them. Anything else that differs counts.
-CREATE FUNCTION snapshots_agree(one text, other text) RETURNS boolean LANGUAGE plpgsql STABLE AS $$
+CREATE OR REPLACE FUNCTION snapshots_agree(one text, other text) RETURNS boolean
+LANGUAGE plpgsql STABLE AS $$
 DECLARE
     contents jsonb[];
 BEGIN
@@ -115,12 +119,13 @@ END $$;
 
 REASONS = """
 -- Our own words for the kinds of limit. The provider's text is never stored.
-ALTER TABLE model_calls ADD COLUMN rate_limit_reason text
+ALTER TABLE model_calls DROP CONSTRAINT IF EXISTS only_rate_limits_have_a_reason;
+ALTER TABLE model_calls ADD COLUMN IF NOT EXISTS rate_limit_reason text
     CONSTRAINT known_rate_limit_reasons CHECK (rate_limit_reason IN
         ('provider', 'account', 'new_account', 'held_credit', 'unspecified')),
     ADD CONSTRAINT only_rate_limits_have_a_reason CHECK (
         rate_limit_reason IS NULL OR error_category IS NOT DISTINCT FROM 'rate_limited');
-ALTER TABLE call_addenda ADD COLUMN rate_limit_reason text
+ALTER TABLE call_addenda ADD COLUMN IF NOT EXISTS rate_limit_reason text
     CONSTRAINT known_rate_limit_reasons CHECK (rate_limit_reason IN
         ('provider', 'account', 'new_account', 'held_credit', 'unspecified'));
 

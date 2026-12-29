@@ -121,7 +121,8 @@ class Participant(BaseModel):
 
 class Protocol(BaseModel):
     schema_name: Literal["tribunal.trial-protocol"] = "tribunal.trial-protocol"
-    schema_version: Literal["1.0"] = "1.0"
+    # 1.1: `versions.settings` no longer covers when calls were sent, which is in `schedule`.
+    schema_version: Literal["1.1"] = "1.1"
     exported_at: datetime
     not_included: list[str] = NOT_INCLUDED
     trial: TrialHeader

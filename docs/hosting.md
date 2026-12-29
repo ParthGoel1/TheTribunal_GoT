@@ -112,6 +112,32 @@ It saves a dump in `~/Tribunal-private-backups`, readable only by you. It then r
 4. Run `uv run python -m tools.hosted restore FILE`. It accepts only an empty database.
 5. Run `app-url`, and replace `TRIBUNAL_DATABASE_URL` at Render. Codes, trials and judgments work as before.
 
+## Deploying Turn 11.1
+
+**Needs the owner's separate approval. Not done yet.** The order was rehearsed on 29 December 2026 with a restored copy of the hosted database ([evidence](verification.md#rehearsal-with-a-copy-of-the-hosted-database)).
+
+**Migrate first, then deploy.** The new app can't show any trial without migration `0009`. The app of Turn 11 shows every saved trial with it.
+
+| Step | Where | Effect on visitors |
+|---|---|---|
+| 1. Check that no trial is running: `uv run python -m tools.hosted status` shows 0 unfinished | Terminal, in `backend/` of the branch of pull request 7 | None |
+| 2. `uv run python -m tools.hosted backup`. Go on only if it reports identical records | Terminal | None |
+| 3. `uv run python -m tools.hosted prepare` applies `0009` and sets the rights again | Terminal | **Saved trials stay readable. New trials and judgments are refused until step 4 is finished** |
+| 4. Merge the pull request at once. If Render doesn't deploy by itself, start the deployment there | GitHub, Render | The old app answers until the new one is healthy |
+| 5. Check that the foot of the page says "Trial storage is ready". Open the history, an old trial, a comparison and a rerun preview. Don't start a trial | The site | None |
+
+The refusals in step 3 last as long as a deployment, a few minutes. Announce it to reviewers if somebody may be writing a judgment.
+
+### Going back
+
+1. In Render, open the service's **Events** and roll back to the deployment of `92dcaab` or `f48bd9f`. **Saved trials can be read at once, including those of the new app.** Check afterwards whether automatic deployments are still on.
+2. Run `uv run python -m tools.hosted allow-previous-app`. New trials and judgments work again. It changes only the recorded version of the database, and no record.
+3. To return to the new app, run `prepare`, then deploy.
+
+**Don't restore the backup to go back**, because that would lose everything saved since. It is only for damaged records: see [Moving to a new database](#moving-to-a-new-database).
+
+If step 3 of the deployment fails, nothing was changed, because a migration is applied completely or not at all. The old app goes on as before.
+
 ## Who can do what
 
 | Account | Used by | Rights |

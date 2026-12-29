@@ -161,6 +161,8 @@ An engineering change that arose from the owner's own testing: a live trial of V
 | DEC-87 | An argument from an earlier paid trial is reused only if its model had the same identity, provider and requested settings as now. | Compare only the model ID, as before | Found while working on DEC-86: the snapshot doesn't hold the provider or a model's own settings, so recovery could have mixed two of them. Reruns already checked this. | FR-08, AC-23 |
 | DEC-88 | Once the budget, the deadline or a storage failure has stopped a trial, no role that is still waiting asks. | Let each one find out for itself | With turns, roles can wait for minutes. The budget is still enforced by PostgreSQL. | NFR-01, NFR-03 |
 
+Two details that the rehearsal of the deployment added, as part of DEC-83 and DEC-86: the limit is saved beside the model entries of a trial, so that the app of Turn 11 can still read it, and the protocol export has version `1.1`.
+
 ## Revisions in Turn 8A.1
 
 **Accepted by the owner on 28 December 2026, for offline implementation and verification.** Written as proposals earlier that day, after the review of Turn 8A. The rows above keep their original wording; where they differ, the text here applies. DEC-53 and DEC-57 are unchanged. None of this has been seen with a real provider.

@@ -172,7 +172,7 @@ No migration changes an existing row. Older paid calls therefore have no reserva
 
 **With `0007`, the app of Turn 9 still shows every stored trial.** It refuses new trials and judgments and says that the setup isn't finished, until `0008` is applied.
 
-**Apply `0009` before the app of Turn 11.1 is deployed.** Tested in both orders: the earlier app still reads and runs trials on a database with `0009`, but the new app can't show any trial without it.
+**Apply `0009` before the app of Turn 11.1 is deployed**, because the new app can't show any trial without it. With `0009`, the app of Turn 11 still shows every trial, but refuses new trials and judgments. `tools.hosted allow-previous-app` lifts that by changing the recorded version, for which `0009` can be applied again. See [the deployment steps](hosting.md#deploying-turn-111).
 
 - Apply them with `alembic upgrade head`. The app never migrates by itself; it reports `needs_migration`.
 - Change the schema only by adding a migration. Never edit one that has been applied to a shared database.

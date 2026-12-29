@@ -221,6 +221,12 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
           </div>
         </fieldset>
 
+        {!list.synthetic && isApproved(mode) && (
+          <p className="setup-hint">
+            Not sure which model to choose? The default selection has been tested with this case. You
+            can start a trial without changing anything.
+          </p>
+        )}
         {mode === "single_model" ? (
           <ModelSelect
             label="Model for all seven roles"
@@ -251,13 +257,6 @@ export function SetupForm({ list, access, onSample }: SetupFormProps) {
             ))}
           </div>
         )}
-        {defaults && (
-          <p className="setup-hint">
-            The form starts with the approved model for each role. You can choose others from the
-            approved list.
-          </p>
-        )}
-
         {canStart && list.synthetic && (
           <div className="field">
             <label htmlFor="behavior">Simulation scenario</label>

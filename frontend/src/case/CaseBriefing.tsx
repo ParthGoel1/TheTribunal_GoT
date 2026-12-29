@@ -78,6 +78,7 @@ function Briefing({ data }: { data: CaseBriefingData }) {
           </dl>
         )}
       </div>
+      {data.background && data.background.length > 0 && <Background text={data.background} />}
       <SectionNav label="Parts of the case" sections={caseParts} />
       <CaseRecord data={data} shown={["Question", ...CONTEXT]} onOpenProfile={setOpen} />
       {open && (
@@ -86,5 +87,21 @@ function Briefing({ data }: { data: CaseBriefingData }) {
         </Drawer>
       )}
     </>
+  );
+}
+
+/** An aid for readers. It stays outside the record, because the participants never see it. */
+function Background({ text }: { text: string[] }) {
+  return (
+    <details className="background">
+      <summary>New to Game of Thrones?</summary>
+      <p className="note">
+        This introduction only helps you find your way. It isn’t evidence, and the participants
+        never see it.
+      </p>
+      {text.map((paragraph) => (
+        <p key={paragraph}>{paragraph}</p>
+      ))}
+    </details>
   );
 }

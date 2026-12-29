@@ -6,6 +6,7 @@ import { JudgmentText } from "./ResultText";
 import type { JudgeRole, Trial } from "./trial";
 import { judgesOf } from "./trialParts";
 import { outcomeNote, roleState } from "./wording";
+import { modelName } from "../models";
 
 type JudgmentsProps = { trial: Trial; tag?: string };
 
@@ -80,7 +81,7 @@ function Seat({ judge, trial, tag, onRead }: SeatProps) {
       ) : (
         <p className="verdict verdict-missing">{roleState(judge, trial).text}</p>
       )}
-      <p className="model">{judge.model}</p>
+      <p className="model">{modelName(judge.model)}</p>
       <div className="seat-note">
         {tag && <span className="tag">{tag}</span>}
         <span>{outcomeNote(judge)}</span>

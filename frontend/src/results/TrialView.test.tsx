@@ -42,9 +42,9 @@ test("lists all seven roles with their progress", () => {
     within(screen.getByRole("list", { name })).getAllByRole("listitem"),
   );
   expect(lists.map((items) => items.length)).toEqual([4, 3]);
-  expect(roleProgress("Jon Snow")).toHaveTextContent("Done");
-  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Trying again, attempt 2 of 2");
-  expect(roleProgress("Grey Worm")).toHaveTextContent("Working");
+  expect(roleProgress("Jon Snow")).toHaveTextContent("Completed");
+  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Generating response, attempt 2 of 2");
+  expect(roleProgress("Grey Worm")).toHaveTextContent("Generating response");
   expect(roleProgress("Judge A")).toHaveTextContent("Waiting");
 });
 
@@ -145,7 +145,7 @@ test("shows a completed trial without failure wording", () => {
 
 test("shows that a role succeeded on its second attempt, and why the first failed", () => {
   show(retriedTrial);
-  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Done on attempt 2");
+  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Completed on attempt 2");
   expect(card("Tyrion Lannister")).toHaveTextContent(
     "Attempt 1 failed. The reply wasn’t in the required format (2 problems).",
   );
@@ -344,8 +344,8 @@ test("keeps back the verdicts of a running trial until all three are in", () => 
   ) as Trial["roles"];
   show({ ...trialFixture, status: "running_judges", roles });
   expect(document.body).not.toHaveTextContent(/JUSTIFIED/);
-  expect(roleProgress("Judge A")).toHaveTextContent("Done");
-  expect(roleProgress("Judge C")).toHaveTextContent("Working");
+  expect(roleProgress("Judge A")).toHaveTextContent("Completed");
+  expect(roleProgress("Judge C")).toHaveTextContent("Generating response");
   expect(card("Jon Snow")).toHaveTextContent("Position of jon_snow");
 });
 
@@ -364,9 +364,9 @@ const icon = (name: string) => roleProgress(name)!.querySelector("svg")!.outerHT
 
 test("tells apart who is working, who waits for a turn and who waits to try again", () => {
   show(takingTurnsTrial);
-  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Working");
+  expect(roleProgress("Tyrion Lannister")).toHaveTextContent("Generating response");
   expect(roleProgress("Daenerys Targaryen")).toHaveTextContent("Waiting for its turn");
-  expect(roleProgress("Jon Snow")).toHaveTextContent("Waiting to try again. The service was busy");
+  expect(roleProgress("Jon Snow")).toHaveTextContent("Waiting to retry. The service was busy");
   expect(roleProgress("Judge A")).toHaveTextContent("Waiting for the arguments");
   expect(document.body).not.toHaveTextContent(/failed/i);
   expect(icon("Jon Snow")).toBe(icon("Grey Worm"));
@@ -458,3 +458,12 @@ test.each(["deadline_passed", "budget_refused", "storage_failed", "interrupted",
     expect(trialState({ ...busyTrial, error_category }).text).toMatch(/new trial|runs this app/);
   },
 );
+
+test("uses friendly model names in the results and exact IDs in the execution details", () => {
+  const roles = trialFixture.roles.map((role) => ({ ...role, model: "openai/gpt-oss-120b" }));
+  render(<TrialView trial={{ ...trialFixture, roles }} />);
+  expect(seat("Judge A")).toHaveTextContent("GPT-OSS 120B");
+  expect(seat("Judge A")).not.toHaveTextContent("openai/");
+  const details = screen.getByRole("region", { name: "Execution details" });
+  expect(details).toHaveTextContent("openai/gpt-oss-120b");
+});

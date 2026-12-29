@@ -149,3 +149,33 @@ test("has no detectable accessibility violations when loaded", async () => {
   });
   expect(violations).toEqual([]);
 });
+
+const paragraphs = ["Kettles matter in this <b>invented</b> land.", "Nobody owns one."];
+
+test("offers a background that is closed at first and marked as no evidence", async () => {
+  stubFetch(async () => json({ ...caseFixture, background: paragraphs }));
+  render(<CaseBriefing />);
+  const summary = await screen.findByText("New to Game of Thrones?");
+  const background = summary.closest("details")!;
+  expect(summary.tagName).toBe("SUMMARY");
+  expect(background).not.toHaveAttribute("open");
+  fireEvent.click(summary);
+  expect(background).toHaveAttribute("open");
+  for (const paragraph of paragraphs) expect(within(background).getByText(paragraph)).toBeVisible();
+  expect(background).toHaveTextContent(/isn’t evidence.*participants never see it/);
+  // The label comes before the text, so nobody reads the text as part of the record.
+  const label = within(background).getByText(/isn’t evidence/);
+  const first = within(background).getByText(paragraphs[0]!);
+  expect(label.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  // Near the beginning, and outside the official record.
+  const record = screen.getByRole("heading", { level: 3, name: "Case overview" });
+  expect(background.compareDocumentPosition(record)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(background.closest(".case-record")).toBeNull();
+});
+
+test.each([undefined, null, []])("leaves the background out if there is none (%s)", async (background) => {
+  stubFetch(async () => json({ ...caseFixture, background }));
+  render(<CaseBriefing />);
+  await screen.findByRole("heading", { level: 2, name: "The missing kettle" });
+  expect(screen.queryByText("New to Game of Thrones?")).toBeNull();
+});

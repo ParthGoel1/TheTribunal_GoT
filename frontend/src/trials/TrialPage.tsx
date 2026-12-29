@@ -1,7 +1,14 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, isSignedOut } from "../api";
 import { CaseDrawer } from "../case/CaseDrawer";
-import { formatCost, formatDate, formatDuration, formatUtc } from "../format";
+import {
+  formatCost,
+  formatDate,
+  formatDuration,
+  formatExactCost,
+  formatUtc,
+  UNCONFIRMED,
+} from "../format";
 import { foreseen } from "../results/CallDetails";
 import { trialParts } from "../results/trialParts";
 import { TrialStatus, TrialView } from "../results/TrialView";
@@ -165,8 +172,10 @@ function Overview({ trial }: { trial: StoredTrial }) {
       </Fact>
       <Fact name={trial.cost ? "Actual cost" : "Cost"}>
         {formatCost(trial.cost)}
-        {trial.cost && !trial.cost.complete && (
-          <>. {unknown > 0 ? costUnknown(unknown) : "Some costs are unknown."}</>
+        {trial.cost && (
+          <span className="fact-note">
+            {trial.cost.complete ? "How much the model providers reported charging." : unconfirmed(unknown)}
+          </span>
         )}
       </Fact>
       {!trial.simulated && trial.identity === "verified" && (
@@ -177,8 +186,8 @@ function Overview({ trial }: { trial: StoredTrial }) {
   );
 }
 
-const costUnknown = (calls: number) =>
-  calls === 1 ? "The cost of 1 call is unknown." : `The cost of ${calls} calls is unknown.`;
+const unconfirmed = (calls: number) =>
+  calls > 0 ? `${UNCONFIRMED}: ${calls} ${calls === 1 ? "call" : "calls"}.` : `${UNCONFIRMED}.`;
 
 function TrialFacts({ trial }: { trial: StoredTrial }) {
   return (
@@ -192,6 +201,7 @@ function TrialFacts({ trial }: { trial: StoredTrial }) {
       <Fact name="List of approved models">{trial.allowlist_version}</Fact>
       <Fact name="Started">{formatUtc(trial.created_at)}</Fact>
       {trial.finished_at && <Fact name="Finished">{formatUtc(trial.finished_at)}</Fact>}
+      {trial.cost && <Fact name="Actual cost">{formatExactCost(trial.cost)}</Fact>}
       {trial.cost && <Fact name="Estimated before the start">{foreseen(trial.cost)}</Fact>}
       <Fact name="Reusing earlier arguments">
         {trial.recovery_allowed ? "Allowed for this trial" : "Not allowed for this trial"}

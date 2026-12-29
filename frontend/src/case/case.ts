@@ -22,6 +22,8 @@ export type CaseBriefingData = {
   question: string;
   charge_sheet: Asset;
   profiles: Profile[];
+  /** For readers who are new to the story. It is no evidence, and a trial's own case has none. */
+  background?: string[] | null;
 };
 
 export type CaseProblem = "missing" | "invalid" | "failed";

@@ -6,6 +6,7 @@ import { outcomeNote } from "../results/wording";
 import { participants, roleNames } from "../setup/roles";
 import { Reader } from "../ui/Reader";
 import type { Pair } from "./comparison";
+import { modelName } from "../models";
 
 /** One judge at a time, with everything both trials recorded for that judge. */
 export function PairedJudgments({ pair }: { pair: Pair }) {
@@ -149,7 +150,7 @@ function Model({ role }: { role: RoleResult }) {
   const note = role.recovered_from ? "Reused from a trial before it" : outcomeNote(role);
   return (
     <>
-      <p className="paired-model">{role.model}</p>
+      <p className="paired-model">{modelName(role.model)}</p>
       {note && <p className="note">{note}</p>}
     </>
   );

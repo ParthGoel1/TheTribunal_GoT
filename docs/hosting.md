@@ -47,6 +47,7 @@ Open the web service, then **Environment**. Each command copies one secret, so p
 |---|---|---|
 | Variable | `TRIBUNAL_DATABASE_URL` | Paste after `uv run python -m tools.hosted app-url` |
 | Secret file | `case-bundle.json` | Paste after `uv run python -m tools.hosted case ../private-assets/trb-js-001` |
+| Secret file, optional | `background.json` | Paste after `pbcopy < ../private-assets/background.json`. It introduces the story to readers. Without it the briefing leaves that part out |
 | Variable | `TRIBUNAL_ASSET_DIR` | `/etc/secrets` |
 | Variable | `TRIBUNAL_CLIENT_ADDRESS_HEADER` | `CF-Connecting-IP` |
 | Variable | `TRIBUNAL_LIVE_INFERENCE` | `disabled` |

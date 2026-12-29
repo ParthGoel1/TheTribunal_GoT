@@ -94,7 +94,7 @@ def create_app(
 
     app.include_router(session_router(access, SignInLimiter(), client_address_header))
     get_case = partial(approved_case, asset_dir, manifest_path)
-    app.include_router(case_router(get_case, gate))
+    app.include_router(case_router(get_case, gate, asset_dir))
     allowlist = live.allowlist if live else load_allowlist(MODEL_ALLOWLIST)
     fake_model = model_factory or partial(SampleModel, seconds=SIMULATED_SECONDS)
     app.include_router(trial_router(store, runner, gate, get_case, allowlist, fake_model, live))

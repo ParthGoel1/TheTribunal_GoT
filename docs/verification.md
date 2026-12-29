@@ -1529,3 +1529,43 @@ Two earlier tries of the rehearsal had mistakes in the test program and count fo
 **After these changes:** 1,540 backend tests passed and 2 were skipped. The first version of the pull request had passed GitHub Actions at `916893d`.
 
 **Not rehearsed:** Render itself, including its rollback button.
+
+## Turn 11.1, second part: usability (29 December 2026, 13:35 to 13:55)
+
+**Improvements that arose from the owner's own testing.** The checks below are the agent's, not a human review. Nothing was deployed and no paid call was made. Branch: `review/turn-11-1-owner-review`, stacked on `fix/rate-limit-scheduling`. Pre-run commit: `916893d`, later merged with its rollback fix `362c2af`.
+
+**Task, in short:** the owner's instructions for Turn 11.1 cover reliability, a background for newcomers, model guidance, cost explanations and an assessment of the judges' reasoning. A second session had already built the reliability part (above), so this part adds the rest and doesn't repeat it. Decisions DEC-89 to DEC-92, all proposed. **Covers:** FR-01, FR-04, FR-11, NFR-02, NFR-03, NFR-05; AC-01.
+
+**Status of the live trials:** the owner confirmed that both extra trials of 29 December were theirs. The seven unknown charges stay reserved. That the provider was short of capacity remains a hypothesis.
+
+### RED and GREEN
+
+| Part | RED | GREEN |
+|---|---|---|
+| Background | 11 of 12 backend tests and 1 interface test failed. The one that passed checks that signed-out visitors get nothing | All pass |
+| Names, costs, progress words | 22 interface tests failed and one file couldn't be loaded | All pass |
+
+**A regression found by the full run:** one earlier test expected `GET /api/case` and a trial's own case to be equal. They now differ by the background, on purpose. The test was changed to demand exactly that.
+
+### Regression, run locally
+
+| Check | Result |
+|---|---|
+| Backend tests with real PostgreSQL, in four parallel parts | 1,554 passed and 1 failed (above). After the change, its file and the background tests passed again: 49 |
+| Frontend tests, type check, build | 379 passed; both passed |
+| Ruff lint and format; container smoke test | Passed |
+
+### In a browser
+
+Headless Chrome at 1440, 1024 and 390 pixels, with the real app and OpenRouter client, **a simulated provider** and a disposable database. Seen: the briefing with the background closed and open, both setups, a trial with one participant waiting to retry and three waiting for their turn, a Version 2 trial with four advocates at work together, a completed trial with its details, the rerun drawer, and a trial in which every call was refused. No sideways scrolling, no console errors, and no axe violations on the eight kinds of page that were checked with it. The background opens with the keyboard. A missing gap between its paragraphs was found by looking and fixed.
+
+### Sources of the model descriptions
+
+The makers' own pages, read on 29 December 2026: the model cards of `gpt-oss-120b`, `Qwen3-235B-A22B-Instruct-2507`, `Mistral-Small-3.2-24B-Instruct-2506` and `DeepSeek-V4-Flash` on Hugging Face, OpenAI's page for GPT-6 Luna, and Google's pages for both Gemini models. For Gemini 3 Flash, "reason through several steps" follows OpenRouter's description, because Google's text page gave little more than the name.
+
+### Limits
+
+- The background has 198 words. It follows the charge sheet and the profiles, except for its first paragraph about Westeros, which is general knowledge of the series. The owner approved the approach and asked for a neutral, accurate opening. The agent rewrote it, and the label "It isn’t evidence" now comes before the text. The owner still has to read the final 198 words
+- The background isn't on the hosted site. It needs a secret file there (`docs/hosting.md`)
+- Not checked: a real screen reader, Safari, Firefox, and any real provider
+- The judges' prompts and formats are unchanged. The assessment, and a limitation that the owner found in a real judgment, are in `docs/assessment-judge-output.md`

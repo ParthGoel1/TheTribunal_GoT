@@ -112,7 +112,7 @@ An original, restrained tribunal/courtroom-inspired visual identity with clear t
 
 | ID | Requirement |
 |---|---|
-| FR-01 | Load and display the exact fixed, versioned case and seven official profiles. |
+| FR-01 | Load and display the exact fixed, versioned case and seven official profiles. An optional private introduction for readers may stand beside them, marked as no evidence and kept out of the case, prompts and snapshots (DEC-89). |
 | FR-02 | Validate version 1: all seven roles use one assigned model. |
 | FR-03 | Validate version 2: all seven roles use seven distinct approved model IDs. |
 | FR-04 | Create a durable owner-scoped trial with a unique ID, immutable snapshot reference, actual mode, model configuration, timestamps and initial status before starting inference. |

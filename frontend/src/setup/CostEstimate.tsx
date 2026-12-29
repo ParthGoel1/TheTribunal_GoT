@@ -1,11 +1,11 @@
 import { useContext, useEffect, useState } from "react";
 import { ApiError, isSignedOut } from "../api";
-import { formatReserved, formatRoughly } from "../format";
 import { SessionEnd } from "../session/session";
 import { refusal } from "../trials/refusal";
 import { StatusMessage } from "../ui/StatusMessage";
 import { loadEstimate, type Estimate } from "./api";
 import type { Assignments, Issue, Mode } from "./configuration";
+import { PlannedCost } from "./PlannedCost";
 import { issueText } from "./roles";
 
 type Answer = { setup: string; estimate: Estimate | null; problem: string | null };
@@ -45,20 +45,11 @@ export function CostEstimate({ mode, assignments, complete }: CostEstimateProps)
       {current?.problem && <StatusMessage kind="error">{current.problem}</StatusMessage>}
       {estimate && (
         <>
-          <dl>
-            <div>
-              <dt>Estimated cost</dt>
-              <dd>{formatRoughly(estimate.estimated_usd)}</dd>
-            </div>
-            <div>
-              <dt>Reserved from the budget</dt>
-              <dd>{formatReserved(estimate.maximum_usd)}</dd>
-            </div>
-          </dl>
+          <PlannedCost estimate={estimate} />
           <p>
             {estimate.synthetic
               ? "These amounts use invented prices, to show how costs will appear. A simulated trial costs nothing."
-              : "The reserved amount is a cautious calculation with two full-length attempts for every role. A trial can’t start unless the budget covers it. The provider sets the real cost, which could be higher."}
+              : "A trial can’t start unless the budget covers the reserved amount. The provider sets the real cost, which could be higher."}
           </p>
           {estimate.refusal && (
             <StatusMessage kind="error">{refusal(estimate.refusal)}</StatusMessage>

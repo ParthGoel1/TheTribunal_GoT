@@ -396,6 +396,12 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
 
+.fact-note {
+  display: block;
+  color: var(--color-ink-soft);
+  font-size: var(--text-small);
+}
+
 :is(.calls, .facts, .overview) dt {
   color: var(--color-ink-soft);
 }

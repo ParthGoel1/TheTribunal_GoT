@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, isSignedOut } from "../api";
-import { formatReserved, formatRoughly } from "../format";
+import { modelName } from "../models";
+import { PlannedCost } from "../setup/PlannedCost";
 import { navigate } from "../router";
 import { SessionEnd } from "../session/session";
 import { roleNames, roleIds } from "../setup/roles";
@@ -134,29 +135,20 @@ function Confirmation({ trial, plan, onClose }: RerunDialogProps & { plan: Rerun
         {chosen.length === 1 ? (
           <div>
             <dt>All seven participants</dt>
-            <dd>{chosen[0]}</dd>
+            <dd>{modelName(chosen[0]!)}</dd>
           </div>
         ) : (
           roleIds.map((role) => (
             <div key={role}>
               <dt>{roleNames[role]}</dt>
-              <dd>{plan.assignments[role]}</dd>
+              <dd>{modelName(plan.assignments[role]!)}</dd>
             </div>
           ))
         )}
       </dl>
 
       <h3>Cost at current prices</h3>
-      <dl>
-        <div>
-          <dt>Estimated cost</dt>
-          <dd>{formatRoughly(estimate.estimated_usd)}</dd>
-        </div>
-        <div>
-          <dt>Reserved from the budget</dt>
-          <dd>{formatReserved(estimate.maximum_usd)}</dd>
-        </div>
-      </dl>
+      <PlannedCost estimate={estimate} />
       <p className="note">
         {estimate.synthetic
           ? "These amounts use invented prices. Nothing is charged."

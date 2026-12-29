@@ -32,6 +32,8 @@ This table is the current status. Until 28 December 2026 this file wrongly said 
 | DEC-78 to DEC-82 | Approved as proposed | 29 December 2026 | Acceptance of Turn 11, by number. DEC-80 narrows AC-22, subject to a new assessment of operational scheduling compatibility in Turn 11.1 |
 | DEC-83 to DEC-86 | Approved with the owner's revisions, for local implementation and testing. **Not yet for deployment** | 29 December 2026 | The owner's answer to the diagnosis of the failed live trial |
 | DEC-87, DEC-88 | Approved as proposed | 29 December 2026 | Approval to open the pull request of Turn 11.1, by number |
+| DEC-89 to DEC-92 | Approved as proposed. For DEC-89 the owner asked that the sentence about Westeros is neutral, accurate and clearly set apart from evidence | 29 December 2026 | Turn 11.1, second part, by number |
+| DEC-93, DEC-94 | Decided by the owner | 29 December 2026 | The same message |
 
 **About this evidence:** the coding agent wrote every acceptance entry, from the owner's messages. The owner's own review notes belong in `docs/owner-review.md`, which only the owner writes (A7-18).
 
@@ -162,6 +164,19 @@ An engineering change that arose from the owner's own testing: a live trial of V
 | DEC-88 | Once the budget, the deadline or a storage failure has stopped a trial, no role that is still waiting asks. | Let each one find out for itself | With turns, roles can wait for minutes. The budget is still enforced by PostgreSQL. | NFR-01, NFR-03 |
 
 Two details that the rehearsal of the deployment added, as part of DEC-83 and DEC-86: the limit is saved beside the model entries of a trial, so that the app of Turn 11 can still read it, and the protocol export has version `1.1`.
+
+### Second part: usability
+
+The first part (PR 7) covers reliability. This part answers the other observations of the owner's independent testing. **What the owner observed:** the page assumes that a reader knows the story, model names mean little to most people, and the cost terms aren't explained. **What the owner asked for:** a short background, one sentence for each model, short cost explanations and named progress states. The choices below are the agent's.
+
+| ID | Choice | Alternatives | Reason | Affected |
+|---|---|---|---|---|
+| DEC-89 | The background is a private file, `background.json`, beside the case files. `GET /api/case` returns it behind sign-in, and the briefing shows it collapsed, labeled as no evidence. It isn't part of the case, its hashes, any prompt or any snapshot, and the case record of a trial never contains it. If the file is missing or malformed, the briefing works without it. | Put the text in the code; add it to the approved case files | The code is public. A change to the case files would change the case and its snapshots. An aid for readers must never be able to stop a trial. | FR-01, NFR-02, NFR-05, AC-01 |
+| DEC-90 | Friendly names and one sentence for each model are kept in the interface (`frontend/src/models.ts`). Execution details, call details and exports keep the exact IDs. A model without an entry shows its ID and no sentence. | Add them to the approved model list | That list is saved with every trial and decides what may be called. Wording for readers doesn't belong in either. | FR-04, NFR-05 |
+| DEC-91 | Summaries show costs with four decimals, and "Less than $0.0001" for anything smaller. Execution details and exports keep every digit. | All digits everywhere, as before | Eight decimals are hard to read. A charge must never look like zero. | FR-11, NFR-03, NFR-05 |
+| DEC-92 | Progress uses the owner's words: Generating response, Waiting to retry, Completed, Failed, Reused. "Waiting" also says what for. | The words of the first part | They say more plainly what happens. | FR-11, NFR-05 |
+| DEC-93 | **Both changes to the judges' output are deferred:** the plain justification and the stronger instruction for the doubt. Prompts, formats and the rerun of earlier trials stay as they are. The limitation the owner found is documented instead. | Build both before the live trials, as the agent had recommended | Earlier trials stay comparable and can be rerun. | FR-06, FR-13, AC-13 |
+| DEC-94 | Ten live trials are a planning target, not a quota. No further paid calls are made for the submission, and features are frozen. | Run the remaining trials | The live trials so far cover both versions, and money and time are limited. | AC-21 |
 
 ## Revisions in Turn 8A.1
 

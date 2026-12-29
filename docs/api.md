@@ -13,7 +13,7 @@ Code: `backend/app/session_api.py`, `trial_api.py`, `case_api.py`, `access.py`, 
 | `GET /api/session` | No | Whether the caller is `signed_in` or `signed_out`, or sign-in is `unavailable`. |
 | `POST /api/session` | No | Sign in with `{"code": "…"}`. |
 | `DELETE /api/session` | No | Sign out. Harmless without a session. |
-| `GET /api/case` | **Yes** | The case, participant profiles and snapshot hash. |
+| `GET /api/case` | **Yes** | The case, participant profiles and snapshot hash, and `background`: paragraphs for readers who are new to the story, or `null`. A trial’s own case never has it. |
 | `POST /api/trial-estimates` | **Yes** | The estimated and reserved cost of a setup, and whether it would be refused now. Starts and saves nothing. |
 | `POST /api/trials` | **Yes** | Save a trial and start it. Answers 202 with `trial_id` before the trial finishes. |
 | `GET /api/trials?limit=20&before=ID` | **Yes** | The reviewer's own trials, newest first. `next` is the `before` value of the next page. |

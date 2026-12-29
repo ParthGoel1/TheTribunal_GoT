@@ -193,7 +193,11 @@ test("shows the estimate and the maximum of a paid trial", async () => {
   await open([], "signed_in", live, async () => json({ ...roughly, synthetic: false }));
   const cost = await screen.findByRole("region", { name: "Cost of this trial" });
   await vi.waitFor(() => expect(cost).toHaveTextContent("Estimated cost$0.0214"));
-  expect(cost).toHaveTextContent("Reserved from the budget$0.1568");
+  expect(cost).toHaveTextContent("Reserved amount$0.1568");
+  expect(cost).toHaveTextContent("How much this trial is expected to cost.");
+  expect(cost).toHaveTextContent(
+    "Money temporarily set aside for longer responses and possible retries. Unused amounts are released after the trial, except for unresolved charges.",
+  );
   expect(cost).toHaveTextContent(/The provider sets the real cost, which could be higher/);
   expect(cost).not.toHaveTextContent(/maximum|at most|guarantee/i);
   expect(cost).not.toHaveTextContent(/invented/);
@@ -270,10 +274,13 @@ test("starts with the approved model of every role, which can still be changed",
   fireEvent.click(screen.getByRole("radio", { name: /Version 2/ }));
   expect(screen.getByLabelText("Jon Snow")).toHaveValue(model(8));
   expect(screen.getByLabelText(/^Judge C/)).toHaveValue(model(2));
-  expect(screen.getByText(/starts with the approved model for each role/)).toBeVisible();
+  expect(screen.getByText(unsure)).toBeVisible();
   fireEvent.change(screen.getByLabelText("Jon Snow"), { target: { value: model(1) } });
   expect(screen.getByLabelText("Jon Snow")).toHaveValue(model(1));
 });
+
+const unsure =
+  "Not sure which model to choose? The default selection has been tested with this case. You can start a trial without changing anything.";
 
 test("doesn't start with an approved model that can't be used now", async () => {
   const list = live.models.map((each, index) =>
@@ -281,6 +288,28 @@ test("doesn't start with an approved model that can't be used now", async () => 
   );
   await open([], "signed_in", { ...live, models: list, default_assignments: defaults });
   expect(screen.getByLabelText("Model for all seven roles")).toHaveValue(model(1));
+  expect(screen.queryByText(unsure)).toBeNull(); // It would no longer be true.
+});
+
+test("says nothing about a tested selection where no real model is used", async () => {
+  await open([], "signed_in", { ...models, default_assignments: defaults });
+  expect(screen.queryByText(unsure)).toBeNull();
+});
+
+test("describes the chosen model in one sentence below its field", async () => {
+  const known = [
+    ["openai/gpt-oss-120b", "GPT-OSS 120B (registry label)"],
+    ["google/gemini-3.1-flash-lite", "Gemini 3.1 Flash Lite (registry label)"],
+  ].map(([id, label]) => ({ id, label, underlying_model: id, problem: null }));
+  await open([], "signed_in", { ...live, models: [...known, ...live.models] });
+  const field = screen.getByLabelText("Model for all seven roles");
+  expect(field).toHaveAccessibleDescription(/from OpenAI/);
+  expect(screen.getByRole("option", { name: "GPT-OSS 120B" })).toHaveValue("openai/gpt-oss-120b");
+  fireEvent.change(field, { target: { value: "google/gemini-3.1-flash-lite" } });
+  expect(field).toHaveAccessibleDescription(/Google/);
+  fireEvent.change(field, { target: { value: model(1) } });
+  expect(field).not.toHaveAccessibleDescription();
+  expect(screen.getByRole("option", { name: "Synthetic model 1" })).toBeInTheDocument();
 });
 
 test("says in simulation mode that live trials can still be opened", async () => {

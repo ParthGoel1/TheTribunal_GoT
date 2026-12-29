@@ -160,6 +160,12 @@
   border: 2px solid var(--color-danger);
 }
 
+.field-about {
+  margin-top: 0.25rem;
+  color: var(--color-ink-soft);
+  font-size: var(--text-small);
+}
+
 .field-problem {
   margin-top: 0.25rem;
   color: var(--color-danger);
@@ -211,8 +217,9 @@
 
 .cost dl > div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: 0 var(--space-4);
 }
 
 .cost :is(dt, p) {
@@ -222,6 +229,17 @@
 .cost dd {
   margin: 0;
   font-weight: 700;
+}
+
+.cost dd.cost-note {
+  flex-basis: 100%;
+  max-width: var(--measure);
+  font-weight: inherit;
+}
+
+.cost-note {
+  color: var(--color-ink-soft);
+  font-size: var(--text-small);
 }
 
 .cost .status {

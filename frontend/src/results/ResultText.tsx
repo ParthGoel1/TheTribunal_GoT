@@ -3,6 +3,7 @@ import { formatDate, formatDuration } from "../format";
 import { participants, roleNames } from "../setup/roles";
 import type { AdvocateRole, JudgeRole, RecoverySource, RoleResult, Trial } from "./trial";
 import { attemptProblem, missingResult, sourceDoubt } from "./wording";
+import { modelName } from "../models";
 
 type ResultTextProps = { trial: Trial; tag?: string };
 
@@ -107,7 +108,7 @@ function ResultText({ role, about, trial, tag, children }: FrameProps) {
             {tag && <span className="tag">{tag}</span>}
           </div>
           {about}
-          <p className="model">Model: {role.model}</p>
+          <p className="model">Model: {modelName(role.model)}</p>
           {answeredBy && answeredBy !== role.model && !role.recovered_from && (
             <p className="model">Answered by: {answeredBy}</p>
           )}

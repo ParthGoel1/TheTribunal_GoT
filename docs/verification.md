@@ -1326,3 +1326,66 @@ The owner started one trial of each version on the hosted site, with the officia
 - **Not checked:** OpenRouter's own bills for these calls, because the agent didn't use the key. The quality of the arguments is the owner's to judge.
 
 **Turn 10 closed** on the owner's instruction, once these checks had passed. The cold start stays unverified.
+
+## Turn 11: comparison, exports and rerun (29 December 2026, 12:41 to 13:10)
+
+**Agent checks only. The owner hasn't reviewed this turn yet.** Pre-run commit: `97ff086`, equal to `main` on GitHub, with a clean tree. Branch: `review/turn-11-comparison-exports-rerun`.
+
+**Task, in short:** let a reviewer compare two of their completed trials, download a trial's protocol and call ledger, and run a setup again after a confirmation. Defer publication. No paid calls, and no change to prompts, models, the hosted site, its database or its budget.
+
+**Covers:** FR-13, FR-14, FR-16; AC-13, AC-14, AC-16; the rerun part of AC-22, as narrowed by DEC-80 (proposed). **Not met:** FR-20 and AC-25, deferred by the owner in DEC-77.
+
+### What was built
+
+| Commit | Content |
+|---|---|
+| `f064f35` | The approved scope, the deferral, and proposals DEC-78 to DEC-82 |
+| `63cd9fa` | Exports, rerun checks, and separate hashes of case, prompts, output format and settings |
+| `9701102` | Comparison page, download buttons and rerun drawer |
+
+No migration and no new dependency.
+
+### RED and GREEN
+
+| Part | RED | GREEN |
+|---|---|---|
+| Backend | 40 of 73 tests failed before the code existed | All pass |
+| Frontend | 7 tests failed, and 2 test files couldn't load the missing pages | All pass |
+
+Five backend tests failed once more in the first full run. The mistake was in a test helper: it rejected every decimal number, including a temperature of 0.7. It now checks what it was meant to, that no amount is a number.
+
+### Regression, run locally
+
+| Check | Result |
+|---|---|
+| Backend tests with real PostgreSQL, in four parallel parts | 1,469 passed |
+| Frontend tests | 328 passed |
+| Type check, build, Ruff lint and format | Passed |
+| Container smoke test, now with exports and a rerun | Passed. Its first run failed because the new check expected JSON without spaces |
+
+### In Chrome, at 1440, 768 and 390 px
+
+The app ran in simulation mode on a disposable copy of the private database. The agent looked at screenshots of these pages, not only at test results.
+
+| Checked | Observed |
+|---|---|
+| Comparison of the two private live trials, one of each version | Models, verdicts, texts, time, tokens and costs beside each other. The one different verdict is marked. The unknown cost is named |
+| Comparison with a retried and with a recovered trial | Second attempts and the reused argument are shown. A recovered trial is offered only after the extra choice |
+| Same trial twice, a missing one, a failed one | Refused, each with its own explanation |
+| Both downloads | Two valid files with the expected names. Only two reading requests were sent |
+| A failed download | Clear message, and nothing else changes |
+| Rerun of a simulated trial, with two clicks at once | One request, one new trial, completed. The records of another trial read before and after are identical |
+| Rerun of a live trial in simulation mode | Refused with the reason, no start button |
+| Keyboard | Arrow keys change tabs. Escape closes the drawer and returns the focus |
+| Layout and console | No sideways scrolling. The only console errors were the 404 answers for the trial that was deliberately missing |
+
+**Private data in exports:** six files, four of them from the live trials, contain none of the 27 private values in that database (the provider's request IDs, reviewer IDs and reviewer names). Two earlier tries of this check were invalid, because their query failed and they searched for nothing.
+
+**Original records:** the trials, calls and judgments in `tribunal-live-dev` have the same fingerprints as before the turn. It was only read.
+
+### Not verified
+
+- **A rerun with real models.** Its rules are tested offline, and it uses the same start as any other trial. Nobody has paid for one
+- Any of this on the hosted site, which still runs the code of Turn 10
+- A real screen reader, Safari, Firefox and physical phones
+- That a person finds the comparison clear. That is the owner's to judge
